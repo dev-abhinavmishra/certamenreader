@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <title>Tournaments - Certamen Reader</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Run and join certamen tournaments on Certamen Reader.">
+
+    <link href="/apple-touch-icon.png" rel="apple-touch-icon">
+    <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
+    <link type="image/x-icon" href="/favicon.ico" rel="icon">
+
+    <!-- Load only the active theme's stylesheet. light.css and dark.css are
+         ~348 KB each and near-identical, so linking both doubled the CSS
+         payload to render one of them. Written with document.write so the link is
+         parser-inserted and blocks first paint; a link added with
+         createElement does not, which flashed an unstyled page. -->
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
+    <script type="module" src="/apply-theme.js"></script>
+    <link rel="stylesheet" href="/tournaments/tournaments.css">
+    <link rel="stylesheet" href="/tournaments/lobby-team.css">
+</head>
+
+<body>
+<body>
+    <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
+        <div class="container-fluid">
+            <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
+                <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
+            </a>
+            <button class="navbar-toggler" data-bs-target="#navbarSupportedContent" data-bs-toggle="collapse"
+                type="button" aria-controls="navbarSupportedContent" aria-expanded="false"
+                aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarSupportedContent">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/singleplayer">Singleplayer</a>
+                    </li>
+                    <li class="nav-item dropdown nav-multiplayer">
+                        <a class="nav-link" href="/multiplayer">Multiplayer</a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="/multiplayer">Solo</a></li>
+                            <li><a class="dropdown-item" href="/multiplayer/team">Team Mode</a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item dropdown nav-database">
+                        <a class="nav-link" href="/db">Database</a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="/db">Search questions</a></li>
+                            <li><a class="dropdown-item" href="/db/sets">Browse sets</a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/source-check">Source Check</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/leaderboards">Leaderboards</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/about">About</a>
+                    </li>
+                </ul>
+                <div class="d-flex">
+                    <ul class="navbar-nav mb-2 mb-lg-0">
+                        <li class="nav-item">
+                            <a class="nav-link" href="/user/login" id="login-link">Log in</a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="tn-page" id="main-content">
+        <header class="tn-hdr">
+            <div>
+                <span class="ed-eyebrow">Tournaments</span>
+                <h1>Tournaments</h1>
+                <p>Play in scheduled tournaments run on private sets. Team tournaments put three teams in a live room each round; individual tournaments have every player play each round on their own at the scheduled time.</p>
+            </div>
+        </header>
+
+        <div class="tn-grid-2">
+            <div class="tn-col">
+                <div id="tn-list" aria-live="polite"></div>
+            </div>
+
+            <div class="tn-col">
+                <section class="tn-card" aria-labelledby="join-title">
+                    <div class="tn-card-hdr"><h2 id="join-title">Join with a link or code</h2></div>
+                    <form id="join-form" class="tn-form" novalidate>
+                        <p class="tn-hint tl-join-scope">Invite links and codes are for <b>individual</b> tournaments.</p>
+                        <div>
+                            <label class="form-label" for="join-link">Invite link or tournament ID</label>
+                            <input class="form-control" id="join-link" type="text" autocomplete="off" spellcheck="false"
+                                placeholder="https://…/tournaments/…?code=…">
+                        </div>
+                        <div>
+                            <label class="form-label" for="join-code">Join code <span class="tn-muted">(not needed if you pasted the full link)</span></label>
+                            <input class="form-control" id="join-code" type="text" autocomplete="off" spellcheck="false">
+                        </div>
+                        <div id="join-error"></div>
+                        <div class="tn-form-actions">
+                            <button type="submit" class="btn btn-outline-primary">Open tournament</button>
+                        </div>
+                    </form>
+                    <div class="tl-join-team" role="note">
+                        <span class="tl-format" data-format="team">Team</span>
+                        <p><b>Joining a team tournament?</b> There is no code. Sign in with the email address you put on the sign-up form and it appears under Playing on this page.</p>
+                        <p class="tn-hint" id="join-account" hidden></p>
+                    </div>
+                </section>
+
+                <section class="tn-card" aria-labelledby="create-title" id="create-card" hidden>
+                    <div class="tn-card-hdr"><h2 id="create-title">Create a tournament</h2></div>
+                    <form id="create-form" class="tn-form" novalidate>
+                        <div>
+                            <label class="form-label" for="create-name">Name</label>
+                            <input class="form-control" id="create-name" type="text" maxlength="120" required
+                                placeholder="e.g. Spring Invitational 2027">
+                        </div>
+                        <div>
+                            <label class="form-label" for="create-description">Description <span class="tn-muted">(optional)</span></label>
+                            <textarea class="form-control" id="create-description" rows="3" maxlength="2000"
+                                placeholder="Who it's for, divisions, anything players should know."></textarea>
+                        </div>
+                        <fieldset>
+                            <legend class="form-label">Format</legend>
+                            <div class="tn-choice-group">
+                                <label class="tn-choice">
+                                    <input type="radio" name="create-format" value="team" checked>
+                                    <span class="tn-choice-title">Team</span>
+                                    <span class="tn-choice-desc">Three teams to a room, played live: first buzz answers, captains answer boni.</span>
+                                </label>
+                                <label class="tn-choice">
+                                    <input type="radio" name="create-format" value="individual">
+                                    <span class="tn-choice-title">Individual</span>
+                                    <span class="tn-choice-desc">Each player plays the round alone, any time in its join window.</span>
+                                </label>
+                            </div>
+                            <p class="tn-hint">The format can't be changed after the tournament is created.</p>
+                        </fieldset>
+                        <fieldset>
+                            <legend class="form-label">Mode</legend>
+                            <div class="tn-choice-group">
+                                <label class="tn-choice">
+                                    <input type="radio" name="create-mode" value="text" checked>
+                                    <span class="tn-choice-title">Text</span>
+                                    <span class="tn-choice-desc">Questions appear word by word; players buzz and type answers.</span>
+                                </label>
+                                <label class="tn-choice">
+                                    <input type="radio" name="create-mode" value="voice" disabled>
+                                    <span class="tn-choice-title">Voice <span class="tn-soon">Coming soon</span></span>
+                                    <span class="tn-choice-desc">Questions read aloud; answer by voice. Not available yet.</span>
+                                </label>
+                            </div>
+                        </fieldset>
+                        <p class="tn-hint" id="create-hint">You'll pick sets and schedule rounds on the next page. Tournaments start as drafts, hidden from players until you open them. Only your private uploaded sets can be used.</p>
+                        <div id="create-error"></div>
+                        <div class="tn-form-actions">
+                            <a class="btn btn-outline-secondary" href="/upload">Upload a set</a>
+                            <button type="submit" class="btn btn-primary" id="create-btn">Create tournament</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="tn-card" aria-labelledby="organize-title" id="organize-note" hidden>
+                    <div class="tn-card-hdr"><h2 id="organize-title">Running a tournament?</h2></div>
+                    <p class="tn-hint" style="margin: 0;">Tournaments are created and managed by site admins and tournament organizers. If you're organizing one, ask a site admin to make your account a tournament organizer.</p>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
+    <script type="module" src="/script.js"></script>
+    <script type="module" src="/tournaments/index.js"></script>
+</body>
+
+</html>
