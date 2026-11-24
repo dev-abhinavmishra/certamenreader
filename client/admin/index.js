@@ -7,7 +7,7 @@ let allUsers = [];
 function renderUsers (users) {
   const tbody = document.getElementById('users-tbody');
   if (users.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center">No users found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center">No users found.</td></tr>';
     return;
   }
 
@@ -31,6 +31,7 @@ function renderUsers (users) {
           ${adminBtnText}
         </button>
       </td>
+      <td>${organizerCell(user)}</td>
       <td>
         <button class="btn btn-sm btn-outline-primary view-stats-btn"
                 data-username="${escapeAttr(user.username || user.email)}"
@@ -44,6 +45,10 @@ function renderUsers (users) {
   // Attach event listeners
   document.querySelectorAll('.admin-toggle-btn').forEach(btn => {
     btn.addEventListener('click', handleAdminToggle);
+  });
+
+  document.querySelectorAll('.organizer-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', handleOrganizerToggle);
   });
 
   document.querySelectorAll('.view-stats-btn').forEach(btn => {
@@ -90,6 +95,53 @@ async function handleAdminToggle (event) {
     alert('Failed to update admin status.');
     btn.disabled = false;
     btn.textContent = currentlyAdmin ? 'Remove Admin' : 'Make Admin';
+  }
+}
+
+// Tournament organizers can create tournaments and manage the ones they
+// organize. Admins can already manage every tournament, so they need no toggle.
+function organizerCell (user) {
+  if (user.admin) {
+    return '<span class="text-muted small">Admin: all tournaments</span>';
+  }
+  const on = user.tournamentOrganizer === true;
+  return `<button class="btn btn-sm ${on ? 'btn-info' : 'btn-outline-secondary'} organizer-toggle-btn"
+                data-user-id="${escapeAttr(user._id)}"
+                data-is-organizer="${on ? 'true' : 'false'}">
+          ${on ? 'Remove organizer' : 'Make organizer'}
+        </button>`;
+}
+
+async function handleOrganizerToggle (event) {
+  const btn = event.currentTarget;
+  const userId = btn.dataset.userId;
+  const currentlyOrganizer = btn.dataset.isOrganizer === 'true';
+  const user = allUsers.find(u => u._id === userId);
+  const who = user?.username || user?.email || 'this user';
+
+  const message = currentlyOrganizer
+    ? `Remove the tournament organizer role from ${who}? They will no longer be able to create tournaments or manage the ones they organize. Their tournaments stay, and admins can still manage them.`
+    : `Make ${who} a tournament organizer? They will be able to create tournaments and manage the ones they organize.`;
+  if (!confirm(message)) {
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Updating...';
+
+  const response = await fetch(`/admin/api/users/${encodeURIComponent(userId)}/set-tournament-organizer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tournamentOrganizer: !currentlyOrganizer })
+  });
+
+  if (response.ok) {
+    if (user) user.tournamentOrganizer = !currentlyOrganizer;
+    renderUsers(filterUsers(document.getElementById('search-users').value));
+  } else {
+    alert('Failed to update the tournament organizer role.');
+    btn.disabled = false;
+    btn.textContent = currentlyOrganizer ? 'Remove organizer' : 'Make organizer';
   }
 }
 
@@ -224,7 +276,7 @@ fetch('/admin/api/users')
   })
   .catch(() => {
     document.getElementById('users-tbody').innerHTML =
-      '<tr><td colspan="9" class="text-center text-danger">Failed to load users.</td></tr>';
+      '<tr><td colspan="10" class="text-center text-danger">Failed to load users.</td></tr>';
   });
 
 // Search filter

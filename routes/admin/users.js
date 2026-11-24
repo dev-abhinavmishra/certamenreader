@@ -1,5 +1,7 @@
 import getAllUsers from '../../database/account-info/get-all-users.js';
 import setAdmin from '../../database/account-info/set-admin.js';
+import setTournamentOrganizer from '../../database/account-info/set-tournament-organizer.js';
+import { parseObjectId } from '../../server/validate.js';
 import getCategoryStats from '../../database/account-info/user-stats/get-category-stats.js';
 import getUserId from '../../database/account-info/get-user-id.js';
 import { bonusData, tossupData } from '../../database/account-info/collections.js';
@@ -110,6 +112,18 @@ router.get('/:username/boni-records', async (req, res) => {
   }).sort({ recordedAt: -1 }).limit(200).toArray();
 
   res.json({ records });
+});
+
+// Grant or remove the tournament organizer role: lets a non-admin create
+// tournaments and manage the ones they organize.
+router.post('/:userId/set-tournament-organizer', async (req, res) => {
+  const userId = parseObjectId(req.params.userId);
+  const { tournamentOrganizer } = req.body ?? {};
+  if (!userId || typeof tournamentOrganizer !== 'boolean') {
+    res.sendStatus(400);
+    return;
+  }
+  res.sendStatus(await setTournamentOrganizer(userId, tournamentOrganizer) ? 200 : 404);
 });
 
 // Toggle admin status
