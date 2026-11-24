@@ -5,6 +5,7 @@ import { createAndReturnTeamRoom } from './TeamTossupRoom.js';
 import { getRankedConnection } from '../ranked/matchmaking.js';
 import { RANKED_ENABLED } from '../../constants.js';
 import { getVerifiedUsernameFromCookie, sessionKeys } from '../authentication.js';
+import { handleTournamentConnection } from '../tournament/index.js';
 
 import getRandomName from '../../get-random-name.js';
 
@@ -25,6 +26,13 @@ function playerIdFor (verifiedUsername) {
  */
 export default function handleWssConnection (ws, req) {
   const parsedUrl = new url.URL(req.url, process.env.BASE_URL ?? 'http://localhost');
+
+  // Tournament rounds have their own protocol (server/tournament/).
+  if (parsedUrl.pathname === '/tournament-ws') {
+    handleTournamentConnection(ws, req, parsedUrl);
+    return true;
+  }
+
   const isPrivate = parsedUrl.searchParams.get('private') === 'true';
   const roomName = parsedUrl.searchParams.get('roomName');
   const rankedTicket = parsedUrl.searchParams.get('rankedTicket');
