@@ -75,7 +75,13 @@ app.use(compression());
 
 app.use(securityHeaders);
 
-app.use(express.json());
+// Request bodies are capped at Express's 100 kB default. The one exception is
+// a tournament organizer importing the CSV of their Google Form's sign-ups,
+// which for a large tournament runs past that; those two paths get 1 MB.
+const jsonBody = express.json();
+const csvImportBody = express.json({ limit: '1mb' });
+const CSV_IMPORT_PATH = /^\/api\/tournaments\/[0-9a-f]{24}\/import(\/preview)?$/;
+app.use((req, res, next) => (CSV_IMPORT_PATH.test(req.path) ? csvImportBody : jsonBody)(req, res, next));
 
 // Planned downtime (MAINTENANCE_AT / MAINTENANCE_MODE); see server/maintenance.js.
 app.use(maintenanceMiddleware);
@@ -122,6 +128,9 @@ function isAuthExempt (path) {
     // Internal design review — reviewers on a local dev build have no account.
     path === '/review' ||
     path === '/api/set-list' ||
+    // Google Forms sign-ups for team tournaments, posted by the organizer's
+    // Apps Script with no session; the import key in the body is checked there.
+    /^\/api\/tournaments\/[0-9a-f]{24}\/import\/form-response$/.test(path) ||
     path.startsWith('/auth/') ||
     path === '/login' ||
     path === '/login/' ||

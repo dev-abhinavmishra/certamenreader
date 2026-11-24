@@ -13,6 +13,7 @@ import rankedRouter from './ranked.js';
 import settingsRouter from './settings.js';
 import sourceCheckRouter from './source-check.js';
 import singleplayerRouter from './singleplayer/index.js';
+import tournamentsRouter from './tournaments.js';
 import loginRouter from './login.js';
 import uploadRouter from './upload.js';
 import userRouter from './user.js';
@@ -144,6 +145,7 @@ router.use('/ranked', RANKED_ENABLED ? rankedRouter : (req, res) => res.redirect
 router.use('/settings', settingsRouter);
 router.use('/source-check', sourceCheckRouter);
 router.use('/singleplayer', singleplayerRouter);
+router.use('/tournaments', tournamentsRouter);
 router.use('/upload', uploadRouter);
 router.use('/user', userRouter);
 
