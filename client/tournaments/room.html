@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <title>Tournament Room - Certamen Reader</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+
+    <link href="/apple-touch-icon.png" rel="apple-touch-icon">
+    <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
+    <link type="image/x-icon" href="/favicon.ico" rel="icon">
+
+    <!-- Load only the active theme's stylesheet. light.css and dark.css are
+         ~348 KB each and near-identical, so linking both doubled the CSS
+         payload to render one of them. Written with document.write so the link is
+         parser-inserted and blocks first paint; a link added with
+         createElement does not, which flashed an unstyled page. -->
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
+    <script type="module" src="/apply-theme.js"></script>
+    <link rel="stylesheet" href="/tournaments/play.css">
+    <link rel="stylesheet" href="/tournaments/room.css">
+</head>
+
+<!-- Like the round screen, the room has no site navbar: every link on it
+     would be a way out of the match. -->
+<body class="tp-body rm-body">
+    <div class="tp-app rm-app" id="app">
+        <header class="tp-header rm-header">
+            <div class="tp-title">
+                <span class="tp-brand">Certamen<b>Reader</b></span>
+                <span class="tp-tournament" id="tournament-name"></span>
+                <span class="tp-round" id="round-name">Tournament room</span>
+                <span class="rm-roomno" id="room-number"></span>
+                <span class="rm-watching" id="watching" hidden></span>
+            </div>
+            <dl class="tp-stats">
+                <div><dt>Question</dt><dd id="hdr-question">–</dd></div>
+                <div id="hdr-violations-wrap" hidden><dt>Violations</dt><dd id="hdr-violations">0</dd></div>
+                <div><dt>Connection</dt><dd><span class="tp-conn" id="hdr-conn" data-state="connecting">Connecting…</span></dd></div>
+            </dl>
+        </header>
+
+        <main class="rm-main" id="main" tabindex="-1">
+            <div class="rm-stage" id="stage">
+                <!-- Before the start -->
+                <section class="rm-screen rm-lobby" id="screen-lobby" aria-labelledby="lobby-title" hidden>
+                    <div class="rm-lobby-clock">
+                        <p class="rm-lobby-eyebrow" id="lobby-when">&nbsp;</p>
+                        <p class="rm-lobby-count" id="lobby-count" role="timer" aria-live="off">&nbsp;</p>
+                        <p class="rm-lobby-sub" id="lobby-sub"></p>
+                        <div class="rm-gate" id="gate-box">
+                            <button class="btn btn-primary btn-lg" id="gate" type="button" hidden>Enter fullscreen and take your seat</button>
+                            <p class="rm-gate-done" id="gate-done" hidden>You're seated. Stay on this tab until the match ends.</p>
+                            <p class="tp-error" id="gate-error" role="alert" hidden></p>
+                        </div>
+                    </div>
+                    <div class="rm-lobby-body">
+                        <h1 id="lobby-title">Room <span id="lobby-room"></span></h1>
+                        <p id="lobby-intro"></p>
+                        <ul class="tp-rules rm-rules" id="lobby-rules"></ul>
+                        <p class="rm-lineup-note" id="lineup-note"></p>
+                        <p class="tp-note" id="gate-nofs" hidden>This browser cannot go fullscreen (for example, Safari on iPhone). You can still play, but leaving this tab or app is still recorded as a violation.</p>
+                        <p><a class="tp-link" id="lobby-link" href="/tournaments">Back to the tournament</a></p>
+                    </div>
+                </section>
+
+                <!-- A question -->
+                <section class="rm-screen rm-question" id="screen-question" hidden>
+                    <div class="rm-question-main">
+                        <div class="tp-qhead">
+                            <span class="tp-qlabel" id="q-label"></span>
+                            <span class="tp-phase" id="q-phase"></span>
+                        </div>
+                        <div class="tp-surface rm-surface" id="surface">
+                            <div class="tp-canvas-wrap" id="canvas-wrap">
+                                <canvas class="tp-canvas rm-canvas" id="question-canvas" role="img"
+                                    aria-label="Question text. It is drawn as an image during tournament rounds and cannot be read aloud by assistive technology."></canvas>
+                            </div>
+                            <div class="tp-progress" aria-hidden="true"><span id="read-progress"></span></div>
+                            <div class="rm-verdict" id="verdict" hidden>
+                                <p class="rm-verdict-title" id="verdict-title"></p>
+                                <p class="rm-verdict-detail" id="verdict-detail"></p>
+                                <p class="rm-reveal" id="reveal" hidden><span>Answer</span> <b id="reveal-text"></b></p>
+                            </div>
+                            <div class="rm-paused" id="paused" hidden>
+                                <p class="rm-paused-title">Paused</p>
+                                <p>The organizer paused the match. It carries on from the next question when they resume.</p>
+                            </div>
+                            <div class="tp-concealed" id="concealed" hidden>
+                                <p class="tp-concealed-title">Question hidden</p>
+                                <p class="tp-concealed-why" id="concealed-why"></p>
+                                <button class="btn btn-primary" id="concealed-return" type="button" hidden>Return to fullscreen</button>
+                            </div>
+                        </div>
+                    </div>
+                    <aside class="rm-chat" id="chat" aria-labelledby="chat-title" hidden>
+                        <h2 class="rm-chat-title" id="chat-title">Team chat</h2>
+                        <p class="rm-chat-hint" id="chat-hint">Only your table sees this. It closes when the bonus ends.</p>
+                        <ol class="rm-chat-log" id="chat-log" aria-live="polite"></ol>
+                        <form class="rm-chat-form" id="chat-form" autocomplete="off">
+                            <label class="visually-hidden" for="chat-input">Message your team</label>
+                            <input class="form-control" id="chat-input" type="text" maxlength="200"
+                                placeholder="Message your team, Enter to send" autocomplete="off" autocorrect="off"
+                                autocapitalize="off" spellcheck="false" enterkeyhint="send"
+                                data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
+                                data-lpignore="true" data-1p-ignore="true">
+                        </form>
+                    </aside>
+                </section>
+
+                <!-- Challenge window and review -->
+                <section class="rm-screen rm-challenge" id="screen-challenge" aria-labelledby="ch-title" hidden>
+                    <div class="rm-ch-head">
+                        <div>
+                            <h1 id="ch-title">Challenges</h1>
+                            <p class="rm-ch-intro" id="ch-intro"></p>
+                        </div>
+                        <div class="rm-ch-clock">
+                            <span class="rm-ch-clock-label" id="ch-clock-label">Time left</span>
+                            <span class="rm-ch-clock-time" id="ch-clock" role="timer">–</span>
+                        </div>
+                    </div>
+                    <p class="rm-ch-free" id="ch-free">You may leave this tab to check a source: nothing is counted against you until the next question starts. Come back before it does.</p>
+                    <div class="rm-ch-status" id="ch-status"></div>
+                    <div class="rm-ch-grid">
+                        <section class="rm-ch-log" aria-labelledby="ch-log-title">
+                            <h2 id="ch-log-title">Questions so far</h2>
+                            <ol class="rm-log" id="ch-log"></ol>
+                        </section>
+                        <section class="rm-ch-filed" aria-labelledby="ch-filed-title">
+                            <h2 id="ch-filed-title">Filed in this room</h2>
+                            <ul class="rm-filed" id="ch-filed"></ul>
+                            <div class="rm-ch-actions" id="ch-actions">
+                                <p class="rm-ch-quota" id="ch-quota"></p>
+                                <button class="btn btn-outline-primary" id="ch-done" type="button" hidden>No more challenges</button>
+                            </div>
+                        </section>
+                    </div>
+                </section>
+
+                <!-- The match is over -->
+                <section class="rm-screen rm-finished" id="screen-finished" aria-labelledby="fin-title" hidden>
+                    <h1 id="fin-title">Final scores</h1>
+                    <ol class="rm-podium" id="fin-list"></ol>
+                    <p class="rm-fin-note" id="fin-note"></p>
+                    <a class="btn btn-primary btn-lg" id="fin-lobby" href="/tournaments">Back to the tournament</a>
+                </section>
+
+                <!-- Replaced or a fatal error -->
+                <section class="rm-screen tp-end rm-end" id="screen-end" aria-labelledby="end-title" hidden>
+                    <h1 id="end-title"></h1>
+                    <p id="end-body"></p>
+                    <a class="btn btn-primary btn-lg" id="end-lobby" href="/tournaments">Back to the tournament</a>
+                </section>
+            </div>
+
+            <div class="rm-bar" id="bar">
+                <div class="rm-callout" id="callout" data-kind="idle">
+                    <span class="rm-callout-code" id="callout-code" aria-hidden="true"></span>
+                    <span class="rm-callout-text">
+                        <span class="rm-callout-main" id="callout-main"></span>
+                        <span class="rm-callout-sub" id="callout-sub"></span>
+                    </span>
+                </div>
+                <div class="rm-controls">
+                    <div class="tp-countdown rm-countdown" id="countdown" hidden>
+                        <span class="tp-countdown-label" id="countdown-label"></span>
+                        <span class="tp-countdown-bar"><span id="countdown-bar"></span></span>
+                        <span class="tp-countdown-text" id="countdown-text"></span>
+                    </div>
+                    <p class="tp-prompt" id="prompt-text" hidden></p>
+                    <form class="tp-answer rm-answer" id="answer-form" autocomplete="off" hidden>
+                        <label class="visually-hidden" for="answer-input">Your answer</label>
+                        <input class="form-control form-control-lg" id="answer-input" type="text" maxlength="200"
+                            placeholder="Type your answer, then Enter" autocomplete="off" autocorrect="off"
+                            autocapitalize="off" spellcheck="false" enterkeyhint="send"
+                            data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
+                            data-lpignore="true" data-1p-ignore="true">
+                        <button class="btn btn-success btn-lg" id="answer-submit" type="submit">Submit</button>
+                    </form>
+                    <div class="rm-defer" id="defer" hidden>
+                        <span class="rm-defer-label" id="defer-label">Pass the answer to</span>
+                        <span class="rm-defer-options" id="defer-options"></span>
+                    </div>
+                    <button class="tp-buzz rm-buzz" id="buzz" type="button" hidden disabled>Buzz <kbd>Space</kbd></button>
+                    <p class="rm-buzz-why" id="buzz-why" hidden></p>
+                    <p class="tp-offline" id="offline-note" hidden>Reconnecting… the match keeps going without you.</p>
+                </div>
+            </div>
+
+            <div class="rm-tables-wrap">
+                <div id="tables"></div>
+            </div>
+        </main>
+
+        <div class="visually-hidden" id="live" aria-live="polite"></div>
+        <div class="rm-toast" id="toast" role="status" hidden></div>
+    </div>
+
+    <div class="tp-modal-backdrop" id="violation-modal" hidden>
+        <div class="tp-modal" role="alertdialog" aria-modal="true" aria-labelledby="vm-title" aria-describedby="vm-what">
+            <h2 id="vm-title">You're out for this question</h2>
+            <p id="vm-what"></p>
+            <p id="vm-effect"></p>
+            <p class="tp-modal-count" id="vm-count"></p>
+            <button class="btn btn-primary btn-lg" id="vm-continue" type="button">Return to fullscreen and continue</button>
+        </div>
+    </div>
+
+    <div class="tp-modal-backdrop" id="challenge-modal" hidden>
+        <form class="tp-modal rm-ch-modal" id="challenge-form" role="dialog" aria-modal="true" aria-labelledby="cm-title">
+            <h2 id="cm-title">Challenge</h2>
+            <p class="rm-cm-what" id="cm-what"></p>
+            <label class="form-label" for="cm-reason">Why should the ruling change?</label>
+            <textarea class="form-control" id="cm-reason" rows="4" maxlength="500" required
+                placeholder="For example: the answer given should have been accepted because…"></textarea>
+            <p class="rm-cm-count" id="cm-count">0 / 500</p>
+            <p class="tp-error" id="cm-error" role="alert" hidden></p>
+            <div class="rm-cm-actions">
+                <button class="btn btn-outline-secondary" id="cm-cancel" type="button">Cancel</button>
+                <button class="btn btn-primary" id="cm-submit" type="submit">File challenge</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="tp-print-notice">Printing is disabled during tournament rounds.</div>
+    <noscript><p class="tp-noscript">JavaScript is required to join a tournament room.</p></noscript>
+
+    <script type="module" src="/tournaments/room.js"></script>
+</body>
+
+</html>
