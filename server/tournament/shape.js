@@ -5,6 +5,17 @@
 import { countedViolations, hasWindowClosed, normalizeSettings, toTime, tournamentFormat, violationLimit } from './logic.js';
 
 /**
+ * What a user account may do with tournaments: admins create and manage all
+ * of them; tournament organizers create tournaments and manage their own.
+ * @param {{ admin?: boolean, tournamentOrganizer?: boolean } | null} user
+ * @returns {{ admin: boolean, organizer: boolean }}
+ */
+export function accessOf (user) {
+  const admin = user?.admin === true;
+  return { admin, organizer: admin || user?.tournamentOrganizer === true };
+}
+
+/**
  * 'organizer' | 'admin' | null — staff may manage the tournament. The
  * tournament's organizer counts only while they still hold the tournament
  * organizer role (or are an admin); site admins manage every tournament.

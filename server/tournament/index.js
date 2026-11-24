@@ -5,6 +5,8 @@ import * as data from '../../database/tournaments/tournaments.js';
 import * as teams from '../../database/tournaments/teams.js';
 import { getPacketQuestions } from '../../database/tournaments/questions.js';
 import getUser from '../../database/account-info/get-user.js';
+import { users } from '../../database/account-info/collections.js';
+import { emailKey } from '../email-address.js';
 import { getVerifiedUsernameFromCookie } from '../authentication.js';
 import { parseObjectId } from '../validate.js';
 import { createTournamentConnectionHandler } from './connection.js';
@@ -12,6 +14,7 @@ import { buildRoundQuestions } from './questions.js';
 import { registry } from './registry.js';
 import { createRoomConnectionHandler } from './room-connection.js';
 import { roomRegistry } from './room-registry.js';
+import { accessOf } from './shape.js';
 
 /** The questions a round reads, in order (server memory only). */
 export async function loadRoundQuestions (round) {
@@ -43,9 +46,21 @@ export async function tournamentAccess (username) {
   if (process.env.LOCAL_DEV_BYPASS_AUTH === 'true' && username === (process.env.DEV_USERNAME || 'local@dev')) {
     return { admin: true, organizer: true };
   }
-  const user = await getUser(username);
-  const admin = user?.admin === true;
-  return { admin, organizer: admin || user?.tournamentOrganizer === true };
+  return accessOf(await getUser(username));
+}
+
+/**
+ * The account a tournament can be handed to, found by username or else by
+ * email address (Gmail dots and +tags ignored, as at sign-in).
+ * @param {string} identifier
+ * @returns {Promise<{ username: string, admin?: boolean, tournamentOrganizer?: boolean } | null>}
+ */
+export async function findAccount (identifier) {
+  const projection = { username: 1, admin: 1, tournamentOrganizer: 1 };
+  const byName = await users.findOne({ username: identifier }, { projection });
+  if (byName) return byName;
+  const key = emailKey(identifier);
+  return key ? await users.findOne({ emailKey: key }, { projection }) : null;
 }
 
 /** What a team room reads and writes (server/tournament/room-session.js). */

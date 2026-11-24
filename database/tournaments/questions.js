@@ -7,10 +7,14 @@ import { bonuses, packets, sets, tossups } from '../certamenreader/collections.j
 /**
  * Private (uploaded) sets: the owner's, or every one when owner is null (admins).
  * @param {string | null} owner
+ * @param {{ alsoNames?: string[] }} [options] - also list these private sets
+ *   whoever owns them (sets a tournament's rounds already use)
  * @returns {Promise<{ name: string, year: number, packetCount: number, owner: string }[]>}
  */
-export async function listPrivateSets (owner) {
-  const filter = owner === null ? { private: true } : { private: true, owner };
+export async function listPrivateSets (owner, { alsoNames = [] } = {}) {
+  const filter = owner === null
+    ? { private: true }
+    : { private: true, $or: [{ owner }, { name: { $in: alsoNames.filter(n => typeof n === 'string') } }] };
   const found = await sets
     .find(filter, { projection: { name: 1, year: 1, owner: 1, createdAt: 1 } })
     .sort({ createdAt: -1 })

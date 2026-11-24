@@ -29,7 +29,7 @@ const state = {
   tournament: null,
   role: null,
   entries: [],
-  sets: null, // GET /my-sets → sets, loaded lazily
+  sets: null, // GET /:id/sets → sets this tournament may use, loaded lazily
   setsError: null,
   selectedRoundId: null,
   attempts: null,
@@ -122,6 +122,7 @@ function renderShell () {
   el.details = h('div');
   el.invite = h('div');
   el.settings = h('div');
+  el.organizer = h('div');
   el.danger = h('div');
 
   clear(root,
@@ -129,7 +130,7 @@ function renderShell () {
     el.notice,
     h('div', { class: 'tn-grid-2' },
       h('div', { class: 'tn-col' }, el.rounds, el.attempts, el.players),
-      h('div', { class: 'tn-col' }, el.details, el.invite, el.settings, el.danger)));
+      h('div', { class: 'tn-col' }, el.details, el.invite, el.settings, el.organizer, el.danger)));
 
   renderHeader();
   renderNotice();
@@ -139,6 +140,7 @@ function renderShell () {
   renderDetails();
   renderInvite();
   renderSettings();
+  renderOrganizer();
   renderDanger();
 }
 
@@ -193,6 +195,7 @@ function renderTeamShell () {
   el.rounds = h('div');
   el.details = h('div');
   el.settings = h('div');
+  el.organizer = h('div');
   el.danger = h('div');
   el.tabButtons = {};
   el.panels = {};
@@ -219,7 +222,7 @@ function renderTeamShell () {
   el.panels.setup = h('div', { class: 'mt-panel', id: 'mt-panel-setup', role: 'tabpanel', 'aria-labelledby': 'mt-tab-setup' },
     h('div', { class: 'tn-grid-2' },
       h('div', { class: 'tn-col' }, el.rounds, el.settings),
-      h('div', { class: 'tn-col' }, el.details, el.danger)));
+      h('div', { class: 'tn-col' }, el.details, el.organizer, el.danger)));
 
   clear(root, el.header, el.notice, rooms.el.banner, nav, el.panels.rooms, el.panels.teams, el.panels.setup);
 
@@ -244,6 +247,7 @@ function renderTeamShell () {
   renderRounds();
   renderDetails();
   renderSettings();
+  renderOrganizer();
   renderDanger();
   teams.render();
 
@@ -584,7 +588,7 @@ function renderRounds () {
 async function loadSets () {
   if (state.sets) return state.sets;
   try {
-    const res = await api('/my-sets');
+    const res = await api(`${base}/sets`);
     state.sets = Array.isArray(res.sets) ? res.sets : [];
     state.setsError = null;
   } catch (err) {
@@ -1192,6 +1196,86 @@ async function regrade (round, attempt, questionIndex, bonusIndex, item, result,
   } catch (err) {
     await alertDialog('Could not regrade', err.message);
   }
+}
+
+// ── Organizer ─────────────────────────────────────────────────────────────
+// Hand the tournament to another organizer: someone with the tournament
+// organizer role, or an admin. The previous organizer loses access unless
+// they are an admin.
+
+function renderOrganizer (message = null) {
+  const t = state.tournament;
+  const actingAsAdmin = state.role === 'admin';
+  const input = h('input', {
+    class: 'form-control',
+    id: 'o-to',
+    type: 'text',
+    maxlength: 100,
+    autocomplete: 'off',
+    spellcheck: 'false',
+    placeholder: 'Username or email address'
+  });
+  const errorBox = h('div');
+  const btn = h('button', { type: 'submit', class: 'btn btn-outline-primary', text: 'Hand over' });
+
+  const form = h('form', { class: 'tn-form', novalidate: true },
+    h('p', { class: 'tn-hint', style: 'margin: 0;' },
+      'Organized by ', h('b', { text: t.organizer || '—' }),
+      '. Only the organizer and site admins can manage this tournament.'),
+    h('div', null,
+      h('label', { class: 'form-label', for: 'o-to', text: 'Hand it to' }),
+      input,
+      h('div', {
+        class: 'tn-hint',
+        text: 'They need to be a tournament organizer or a site admin. Rounds keep the sets they already use, and the schedule, teams, players and results stay as they are.'
+      })),
+    errorBox,
+    h('div', { class: 'tn-form-actions' }, btn));
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const to = input.value.trim();
+    if (!to) {
+      flash(errorBox, 'danger', "Enter the new organizer's username or email address.");
+      input.focus();
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Hand this tournament to ${to}?`,
+      body: [
+        h('p', { text: `${to} becomes its organizer and can manage it from now on.` }),
+        h('p', {
+          text: actingAsAdmin
+            ? `${t.organizer || 'The current organizer'} will no longer be able to manage it unless they are a site admin. As a site admin you keep access.`
+            : 'You will no longer be able to manage it. Only the new organizer or a site admin can hand it back.'
+        })
+      ],
+      confirmLabel: 'Hand over'
+    });
+    if (!ok) return;
+    flash(errorBox, null);
+    setBusy(btn, true, 'Handing over…');
+    try {
+      const res = await api(`${base}/organizer`, { method: 'POST', body: { to } });
+      if (!STAFF_ROLES.includes(res.role)) {
+        // We were the organizer and aren't an admin: this page is no longer
+        // ours. Not its lobby either, which a draft hides from non-staff.
+        window.location.href = '/tournaments';
+        return;
+      }
+      state.tournament = res.tournament;
+      state.role = res.role;
+      renderHeader();
+      renderNotice();
+      renderOrganizer(`${res.tournament.organizer} now organizes this tournament.`);
+    } catch (err) {
+      flash(errorBox, 'danger', err.message);
+      setBusy(btn, false);
+    }
+  });
+
+  clear(el.organizer, sectionCard('organizer-title', 'Organizer', {}, form));
+  if (message) flash(errorBox, 'success', message);
 }
 
 // ── Danger zone ───────────────────────────────────────────────────────────

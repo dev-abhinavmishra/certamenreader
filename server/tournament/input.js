@@ -183,6 +183,12 @@ export function parseRegister (input) {
   return { code: b.code };
 }
 
+/** POST /:id/organizer: the username or email address of the new organizer. */
+export function parseOrganizerTransfer (input) {
+  const b = body(input ?? {});
+  return { to: readString(b.to, { label: 'The new organizer', max: USERNAME_MAX, required: true, allowAngles: false }) };
+}
+
 /** POST .../reinstate */
 export function parseReinstate (input) {
   const b = input === undefined || input === null ? {} : body(input);

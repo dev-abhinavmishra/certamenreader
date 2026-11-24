@@ -1,14 +1,14 @@
 // Pure tournament rules, request validation and what each role is shown.
 
 import {
-  InputError, parseCreateTournament, parseRegister, parseRegrade, parseReinstate, parseRound, parseUpdateTournament, readSettings
+  InputError, parseCreateTournament, parseOrganizerTransfer, parseRegister, parseRegrade, parseReinstate, parseRound, parseUpdateTournament, readSettings
 } from '../server/tournament/input.js';
 import {
   applyRegrade, computeScore, forfeitUnresolved, normalizeSettings, windowState, wordDelayMs
 } from '../server/tournament/logic.js';
 import { buildRoundQuestions } from '../server/tournament/questions.js';
 import {
-  buildStandings, playerTournamentView, staffRole, staffTournamentView, tournamentSummary, visitorTournamentView
+  accessOf, buildStandings, playerTournamentView, staffRole, staffTournamentView, tournamentSummary, visitorTournamentView
 } from '../server/tournament/shape.js';
 import { isVoiceAvailable } from '../server/tournament/voice.js';
 
@@ -258,5 +258,27 @@ mocha.describe('who manages a tournament', () => {
     assert.isNull(staffRole(tournament, 'player', none));
     assert.isNull(staffRole({ organizer: undefined }, undefined, organizerRole));
     assert.isNull(staffRole(tournament, 'olivia', undefined));
+  });
+});
+
+mocha.describe('handing a tournament to another organizer', () => {
+  mocha.it('only admins and tournament organizers can receive one', () => {
+    assert.deepEqual(accessOf({ admin: true }), { admin: true, organizer: true });
+    assert.deepEqual(accessOf({ tournamentOrganizer: true }), { admin: false, organizer: true });
+    assert.deepEqual(accessOf({ tournamentOrganizer: 'yes' }), { admin: false, organizer: false });
+    assert.deepEqual(accessOf({}), { admin: false, organizer: false });
+    assert.deepEqual(accessOf(null), { admin: false, organizer: false });
+  });
+
+  mocha.it('reads the new organizer as a trimmed username or email', () => {
+    assert.deepEqual(parseOrganizerTransfer({ to: '  tom ' }), { to: 'tom' });
+    assert.deepEqual(parseOrganizerTransfer({ to: 'Tom@Example.org' }), { to: 'Tom@Example.org' });
+  });
+
+  mocha.it('rejects anything but a short line of text', () => {
+    for (const to of [undefined, '', '   ', 42, ['tom'], { $ne: '' }, 'x'.repeat(101), 'a\nb', '<tom>']) {
+      assert.throws(() => parseOrganizerTransfer({ to }), InputError);
+    }
+    assert.throws(() => parseOrganizerTransfer(null), InputError);
   });
 });

@@ -12,11 +12,11 @@ import * as data from '../../database/tournaments/tournaments.js';
 import * as teamData from '../../database/tournaments/teams.js';
 import { getSetByName, listPrivateSets } from '../../database/tournaments/questions.js';
 import { getVerifiedUsername } from '../../server/authentication.js';
-import { loadRoundQuestions, registry, tournamentAccess } from '../../server/tournament/index.js';
+import { findAccount, loadRoundQuestions, registry, tournamentAccess } from '../../server/tournament/index.js';
 import {
   CSV_MAX_ROWS, DEFAULT_TEAM_SIZE, InputError, MAX_ROUNDS, MAX_TEAMS, isRoundId, isUsernameParam,
   parseAutoMatches, parseCreateTournament, parseFormResponse, parseImport, parseImportMapping, parseImportPreview,
-  parseLineup, parseRegister, parseRegrade, parseReinstate, parseRooms, parseRosterMember, parseRound, parseTeam,
+  parseLineup, parseOrganizerTransfer, parseRegister, parseRegrade, parseReinstate, parseRooms, parseRosterMember, parseRound, parseTeam,
   parseUpdateTournament
 } from '../../server/tournament/input.js';
 import {
@@ -25,7 +25,7 @@ import {
 import { sessionKey } from '../../server/tournament/registry.js';
 import { roomRegistry } from '../../server/tournament/room-registry.js';
 import {
-  buildStandings, playerTournamentView, staffAttemptView, staffRole, staffTournamentView,
+  accessOf, buildStandings, playerTournamentView, staffAttemptView, staffRole, staffTournamentView,
   tournamentSummary, visitorTournamentView
 } from '../../server/tournament/shape.js';
 import {
@@ -194,7 +194,7 @@ async function loadTournament (req) {
   return { tournament, admin: access.admin, role: staffRole(tournament, req.username, access) };
 }
 
-/** Creating tournaments and choosing their sets is for admins and tournament organizers only. */
+/** Creating tournaments is for admins and tournament organizers only. */
 async function requireOrganizerRole (req, res, next) {
   req.access = await tournamentAccess(req.username);
   if (!req.access.organizer) {
@@ -267,15 +267,21 @@ const leadsTeam = (row, teamId) => Boolean(row) && String(row.teamId) === String
 
 const viewerOf = row => row ? { teamId: row.teamId, canEditLineup: row.role === 'coach' || (row.role === 'player' && row.captain === true) } : null;
 
+/** Names of the sets this tournament's rounds already use. */
+const setsInUse = tournament => [...new Set((tournament.rounds ?? []).map(r => r.setName).filter(Boolean))];
+
 /**
  * Checks that a round's packet comes from a private set this tournament may
- * use (the organizer's own, or any private set when an admin is editing), and
- * counts its tossups.
+ * use, and counts its tossups. A tournament may use its organizer's own sets,
+ * any set its rounds already use (they stay usable after the tournament is
+ * handed to another organizer), and any private set when an admin is editing.
  */
 async function roundQuestionCount (tournament, admin, setName, packetNumber) {
   const set = await getSetByName(setName);
   if (!set || set.private !== true) throw new InputError('Tournaments can only use private uploaded sets.');
-  if (set.owner !== tournament.organizer && !admin) throw new InputError('You can only use sets you uploaded.');
+  if (set.owner !== tournament.organizer && !admin && !setsInUse(tournament).includes(setName)) {
+    throw new InputError('You can only use sets you uploaded.');
+  }
   const questions = await loadRoundQuestions({ setName, packetNumber });
   if (!questions.length) throw new InputError(`That set has no tossups in packet ${packetNumber}.`);
   return questions.length;
@@ -333,10 +339,6 @@ router.post('/', requireOrganizerRole, createLimit, handle(async (req, res) => {
   }
   const tournament = await data.createTournament(doc);
   res.json({ tournament: staffTournamentView(tournament) });
-}));
-
-router.get('/my-sets', requireOrganizerRole, handle(async (req, res) => {
-  res.json({ sets: await listPrivateSets(req.access.admin ? null : req.username) });
 }));
 
 router.get('/:id', handle(async (req, res) => {
@@ -397,6 +399,35 @@ router.patch('/:id', handle(async (req, res) => {
   const updated = await data.updateTournament(tournament._id, input);
   if (!updated) throw new HttpError(404, NOT_FOUND);
   res.json({ tournament: staffTournamentView(updated) });
+}));
+
+// The private sets this tournament's rounds may use (see roundQuestionCount).
+router.get('/:id/sets', handle(async (req, res) => {
+  const { tournament, admin } = await loadAsStaff(req);
+  res.json({ sets: await listPrivateSets(admin ? null : tournament.organizer, { alsoNames: setsInUse(tournament) }) });
+}));
+
+// Hand the tournament to another organizer. The new organizer must be an
+// admin or hold the tournament organizer role. The previous organizer loses
+// access unless they are an admin; the tournament, its rounds and results are
+// unchanged.
+router.post('/:id/organizer', handle(async (req, res) => {
+  const { to } = parseOrganizerTransfer(req.body);
+  const { tournament } = await loadAsStaff(req);
+  const account = await findAccount(to);
+  if (!account || typeof account.username !== 'string') {
+    throw new InputError('No account has that username or email address.');
+  }
+  if (account.username === tournament.organizer) {
+    throw new InputError(`${account.username} already organizes this tournament.`);
+  }
+  if (!accessOf(account).organizer) {
+    throw new InputError(`${account.username} isn't a tournament organizer. Ask a site admin to give them the role first.`);
+  }
+  const updated = await data.updateTournament(tournament._id, { organizer: account.username });
+  if (!updated) throw new HttpError(404, NOT_FOUND);
+  const access = await tournamentAccess(req.username);
+  res.json({ tournament: staffTournamentView(updated), role: staffRole(updated, req.username, access) });
 }));
 
 router.delete('/:id', handle(async (req, res) => {
