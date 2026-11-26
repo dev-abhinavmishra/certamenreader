@@ -23,6 +23,7 @@ BOOK_CATEGORY = {
     "tripp": "Mythology", "morford-lenardon": "Mythology", "march": "Mythology", "grimal": "Mythology",
     "cary-scullard": "Roman History", "ward-heichelheim": "Roman History",
     "matyszak-republic": "Roman History", "scarre-emperors": "Roman History",
+    **{f"livy-{n}": "Roman History" for n in range(1, 6)},
     "conte": "Latin Literature", "hadas": "Latin Literature",
     "adkins-handbook": "Culture", "johnston-private-life": "Culture", "claridge-rome": "Culture",
     "allen-greenough": "Language", "ehrlich-amo-amas-amat": "Language", "lodge-vocabulary": "Language",
