@@ -841,6 +841,7 @@ export default class TossupRoom {
     const { directive, directedPrompt, matchedIndex } = hasContent
       ? checkAnswer(this.tossup.answer, givenAnswer, {
         category: this.tossup.category,
+        question: this.tossup.question,
         acceptedAnswers: this.tossup.acceptedAnswers,
         promptAnswers: this.tossup.promptAnswers,
         rejectAnswers: this.tossup.rejectAnswers

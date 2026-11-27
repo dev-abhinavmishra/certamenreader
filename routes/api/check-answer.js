@@ -3,8 +3,11 @@ import checkAnswer from '../../lib/answer-checker.js';
 
 const router = Router();
 
+// The question's text only steers word–meaning answers; long ones are cut.
+const MAX_QUESTION_LENGTH = 4000;
+
 router.get('/', (req, res) => {
-  const { answerline, givenAnswer, category } = req.query;
+  const { answerline, givenAnswer, category, question } = req.query;
   // acceptedAnswers / promptAnswers / rejectAnswers: JSON arrays, when the question's answers are split into a list.
   const list = name => {
     try {
@@ -21,6 +24,7 @@ router.get('/', (req, res) => {
   }
   const { directive, directedPrompt, matchedIndex } = checkAnswer(answerline, givenAnswer, {
     category: typeof category === 'string' ? category : undefined,
+    question: typeof question === 'string' ? question.slice(0, MAX_QUESTION_LENGTH) : undefined,
     acceptedAnswers: list('acceptedAnswers'),
     promptAnswers: list('promptAnswers'),
     rejectAnswers: list('rejectAnswers')

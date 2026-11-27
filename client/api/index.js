@@ -47,13 +47,14 @@ export default class api {
         * directedPrompt: String | null
     * }>}
     */
-  static async checkAnswer (answerline, givenAnswer, { category, acceptedAnswers, promptAnswers, rejectAnswers } = {}) {
+  static async checkAnswer (answerline, givenAnswer, { category, question, acceptedAnswers, promptAnswers, rejectAnswers } = {}) {
     if (typeof givenAnswer !== 'string' || givenAnswer.trim() === '') {
       return { directive: 'reject', directedPrompt: null };
     }
 
     const params = new URLSearchParams({ answerline, givenAnswer });
     if (typeof category === 'string') params.set('category', category);
+    if (typeof question === 'string') params.set('question', question.slice(0, 4000));
     if (Array.isArray(acceptedAnswers)) params.set('acceptedAnswers', JSON.stringify(acceptedAnswers));
     if (Array.isArray(promptAnswers)) params.set('promptAnswers', JSON.stringify(promptAnswers));
     if (Array.isArray(rejectAnswers)) params.set('rejectAnswers', JSON.stringify(rejectAnswers));

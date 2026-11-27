@@ -37,6 +37,7 @@ export function defaultGrade (question, givenAnswer) {
   }
   return checkAnswer(question.answer, givenAnswer, {
     category: question.category,
+    question: Array.isArray(question.words) ? question.words.join(' ') : undefined,
     acceptedAnswers: question.acceptedAnswers,
     promptAnswers: question.promptAnswers,
     rejectAnswers: question.rejectAnswers

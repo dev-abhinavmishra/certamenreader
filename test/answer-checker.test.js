@@ -228,6 +228,71 @@ mocha.describe('answer-checker', () => {
     });
   });
 
+  mocha.describe('word–meaning pairs (differentiate / derivation)', () => {
+    const grade = (line, given, question) =>
+      checkAnswer(line, given, { category: 'Language', question }).directive;
+    const differentiate = 'Differentiate in meaning between the verbs tollo and tolero.';
+    const tollo = 'Tollo – Lift; Tolero – Endure';
+
+    mocha.it('accepts just the English meanings, in order', () => {
+      assert.equal(grade(tollo, 'lift, endure', differentiate), 'accept');
+      assert.equal(grade('volo, volare: to fly, volo, velle: to want/wish', 'to fly and to want',
+        'Differentiate in meaning between volō, volāre and volō, velle.'), 'accept');
+      assert.equal(grade('Incendō – To Burn, Set On Fire // Incēdō – To March', 'burn march',
+        'Distinguish in meaning between incendō and incēdō.'), 'accept');
+      assert.equal(grade('Ars = art, skill artus = joint', 'skill, joint', 'Distinguish by meaning between ars and artus.'), 'accept');
+      assert.equal(grade('Vestigium, Footstep; Vestimentum, Clothing', 'footstep and clothing',
+        'Differentiate in meaning between vestigium and vestimentum.'), 'accept');
+    });
+    mocha.it('accepts each word with its meaning, in any order', () => {
+      assert.equal(grade(tollo, 'tollo lift, tolero endure', differentiate), 'accept');
+      assert.equal(grade(tollo, 'tolero - endure; tollo - lift', differentiate), 'accept');
+    });
+    mocha.it('rejects meanings given in the wrong order or wrongly', () => {
+      assert.notEqual(grade(tollo, 'endure, lift', differentiate), 'accept');
+      assert.notEqual(grade('Lātus - wide laetus - happy', 'latus - long, laetus - happy',
+        'Differentiate in meaning between the adjectives lātus and laetus.'), 'accept');
+    });
+    mocha.it('gives no credit for the words the question already gives', () => {
+      assert.notEqual(grade(tollo, 'tollo, tolero', differentiate), 'accept');
+    });
+    mocha.it('accepts just the Latin when the question gives the English', () => {
+      const question = 'From what Latin words do we derive “curious” and “concur”?';
+      assert.equal(grade('Curious – cūra; concur – currō', 'cura, curro', question), 'accept');
+      assert.notEqual(grade('Curious – cūra; concur – currō', 'curious, concur', question), 'accept');
+    });
+    mocha.it('accepts either half of a derivation answer', () => {
+      const question = 'From what Latin verb, with what meaning, do we derive “tradition”?';
+      assert.equal(grade('Dō – Give', 'give', question), 'accept');
+      assert.equal(grade('Dō – Give', 'do, to give', question), 'accept');
+      assert.equal(grade('Vitrum - Glass', 'vitrum', 'From what Latin noun is “vitriol” derived?'), 'accept');
+      assert.notEqual(grade('Vitrum - Glass', 'vitrum, poison', 'From what Latin noun is “vitriol” derived?'), 'accept');
+    });
+    mocha.it('needs both halves when the question asks for the Latin and the English', () => {
+      const line = 'Ad Astra Per Aspera – To The Stars Through Difficulties';
+      const question = 'Give both the Latin and English for the motto of Kansas.';
+      assert.notEqual(grade(line, 'ad astra per aspera', question), 'accept');
+      assert.equal(grade(line, 'ad astra per aspera, to the stars through difficulties', question), 'accept');
+      assert.notEqual(grade('Modus operandī = method of working', 'modus operandi',
+        'What Latin phrase with what English meaning describes the way a criminal always commits a crime?'), 'accept');
+    });
+    mocha.it('leaves answers that are not about meanings alone', () => {
+      assert.notEqual(grade('Star Wars: The Force Awakens', 'star wars',
+        'What 2015 mega-release might be known to the Romans as Bellum Astrōrum: Vīs Exsurgit?'), 'accept');
+      assert.notEqual(grade('Ans: Dūrē, dūriter', 'ans', 'Give two adverbs formed from dūrus.'), 'accept');
+      assert.notEqual(checkAnswer('Tarquinius Priscus - must have both names', 'must have both names',
+        { category: 'Roman History' }).directive, 'accept');
+    });
+    mocha.it('reads the whole answerline when the answer list splits the pairs', () => {
+      const res = checkAnswer('Incendō – To Burn, Set On Fire // Incēdō – To March', 'burn, march', {
+        category: 'Language',
+        question: 'Distinguish in meaning between incendō and incēdō.',
+        acceptedAnswers: ['Incendō – To Burn, Set On Fire', 'Incēdō – To March']
+      });
+      assert.equal(res.directive, 'accept');
+    });
+  });
+
   mocha.describe('split answer lists', () => {
     const lang = { category: 'Language' };
     const check = (line, given, options) => checkAnswer(line, given, options);
