@@ -160,8 +160,12 @@ export function initSetSelector ({ sets, state, on, fetchPackets, isNew, isPriva
   yearMinEl.max = maxYearBound;
   yearMaxEl.min = minYearBound;
   yearMaxEl.max = maxYearBound;
+  // A null upper year means no limit: the input shows the newest year, and a
+  // range left at the top is reported as null, so sets from a year added later
+  // aren't filtered out.
+  const shownMaxYear = maxYear => (Number.isFinite(maxYear) && maxYear < maxYearBound ? maxYear : maxYearBound);
   yearMinEl.value = state.minYear ?? minYearBound;
-  yearMaxEl.value = state.maxYear ?? maxYearBound;
+  yearMaxEl.value = shownMaxYear(state.maxYear);
 
   // Sync difficulty checkboxes from state and reflect on the editorial chip wrapper.
   for (const input of difficultyInputs) {
@@ -465,10 +469,10 @@ export function initSetSelector ({ sets, state, on, fetchPackets, isNew, isPriva
       yearMaxEl.value = yMax;
     }
     state.minYear = yMin;
-    state.maxYear = yMax;
+    state.maxYear = yMax >= maxYearBound ? null : yMax;
     renderSetList();
     refreshOpener();
-    on.onYearRangeChange?.(yMin, yMax);
+    on.onYearRangeChange?.(yMin, state.maxYear);
   }
   yearMinEl.addEventListener('change', emitYearChange);
   yearMaxEl.addEventListener('change', emitYearChange);
@@ -506,9 +510,9 @@ export function initSetSelector ({ sets, state, on, fetchPackets, isNew, isPriva
         state.minYear = next.minYear;
         yearMinEl.value = next.minYear;
       }
-      if (Number.isFinite(next.maxYear)) {
+      if (Number.isFinite(next.maxYear) || next.maxYear === null) {
         state.maxYear = next.maxYear;
-        yearMaxEl.value = next.maxYear;
+        yearMaxEl.value = shownMaxYear(next.maxYear);
       }
       if (Array.isArray(next.packetNumbers)) {
         state.packetNumbers = next.packetNumbers.slice();

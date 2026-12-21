@@ -7,7 +7,8 @@ const DEFAULT_QUERY_RETURN_LENGTH = 25;
 const MAX_QUERY_RETURN_LENGTH = 10000;
 
 const DEFAULT_MIN_YEAR = 2010;
-const DEFAULT_MAX_YEAR = 2025;
+// No upper limit by default: a fixed year here hid every newer set.
+const DEFAULT_MAX_YEAR = null;
 
 const DIFFICULTIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 

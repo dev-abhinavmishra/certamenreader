@@ -242,7 +242,7 @@ const defaults = {
   categories: [],
   difficulties: [],
   minYear: 2010,
-  maxYear: 2025,
+  maxYear: null, // no upper limit, so newly added years show up
   packetNumbers: [],
   rounds: [],
   setName: '',
@@ -261,6 +261,12 @@ if (!window.localStorage.getItem('singleplayer-tossup-query')) {
     query = defaults;
     window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
   }
+}
+// 2025 was the old fixed default upper year, saved into every query; it hid
+// every set from 2026 on, in the set picker and in random questions.
+if (query.maxYear === 2025) {
+  query.maxYear = null;
+  window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
 }
 
 if (!Array.isArray(query.setNames)) {

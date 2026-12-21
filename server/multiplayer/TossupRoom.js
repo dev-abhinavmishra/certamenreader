@@ -502,7 +502,7 @@ export default class TossupRoom {
         // Names outside the public set list are only allowed when this player
         // is the verified owner of that private uploaded set.
         for (const name of message.setNames) {
-          if (this.setList?.includes(name)) continue;
+          if (await this.isPublicSet(name)) continue;
           if (!(await isPrivateSetOwner(name, this.verifiedUsernames[userId]))) {
             return;
           }
@@ -671,14 +671,15 @@ export default class TossupRoom {
         break;
 
       case 'year-range': {
-        const minYear = isNaN(message.minYear)
+        const minYear = message.minYear == null || isNaN(message.minYear)
           ? DEFAULT_MIN_YEAR
           : parseInt(message.minYear);
-        const maxYear = isNaN(message.maxYear)
+        // null (the picker's top year) means no upper limit, so newer sets are included.
+        const maxYear = message.maxYear == null || isNaN(message.maxYear)
           ? DEFAULT_MAX_YEAR
           : parseInt(message.maxYear);
 
-        if (maxYear < minYear) {
+        if (maxYear != null && maxYear < minYear) {
           return this.sendPrivateMessage(userId, {
             type: 'year-range',
             minYear: this.query.minYear,
@@ -1047,6 +1048,14 @@ export default class TossupRoom {
       if (ownerOnly && this.verifiedUsernames[userId] !== owner) continue;
       socket.send(message);
     }
+  }
+
+  // The room loads the public set list when it's created, so a set added since
+  // (rooms can live for days) isn't in it yet: reload the list before deciding.
+  async isPublicSet (name) {
+    if (this.setList?.includes(name)) return true;
+    this.setList = (await getSetList()).setList;
+    return this.setList.includes(name);
   }
 
   // Whether every player connected to the room is signed in as this user.

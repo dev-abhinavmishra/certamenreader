@@ -17,7 +17,7 @@ import * as types from '../../types.js';
  * @param {string[]} [object.rounds] - an array of allowed rounds (see ROUNDS). Pass a 0-length array, null, or undefined to select any round.
  * @param {number} [object.number=1] - how many random bonuses to return. Default: 1.
  * @param {number} [object.minYear=2010] - the minimum year to select from. Default: 2010.
- * @param {number} [object.maxYear=2025] - the maximum year to select from. Default: 2025.
+ * @param {number | null} [object.maxYear=null] - the maximum year to select from; null for no limit.
  * @param {number} [object.bonusLength] - if not null or undefined, only return bonuses with number of parts equal to `bonusLength`.
  * @param {boolean} [object.standardOnly=false]
  * @param {string | null} [object.username=null] - verified requester; private uploads are only sampled for their owner.
@@ -38,8 +38,11 @@ async function getRandomBonuses ({
 } = {}) {
   // The privacy clause lives in $and so it can't collide with the sibling
   // filter keys assigned below.
+  const year = {};
+  if (minYear != null) year.$gte = minYear;
+  if (maxYear != null) year.$lte = maxYear; // null: no upper limit
   const aggregation = [
-    { $match: { 'set.year': { $gte: minYear, $lte: maxYear }, $and: [questionPrivacyFilter(username)] } },
+    { $match: { ...(Object.keys(year).length && { 'set.year': year }), $and: [questionPrivacyFilter(username)] } },
     { $sample: { size: number } },
     { $project: { reports: 0 } }
   ];
