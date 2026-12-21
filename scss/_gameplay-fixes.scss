@@ -3,6 +3,122 @@
    Imported after _gameplay-ux.scss.
    ========================================================================== */
 
+/* ── 0. Singleplayer: Hideable Options Sidebar & Centered Reader Stage ──── */
+.sp-options-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 0.28rem 0.62rem;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.sp-options-toggle.is-active {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--ed-border));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sp-hdr-timer {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 3.9rem;
+  padding: 0.22rem 0.65rem !important;
+  border-radius: 8px;
+  background: var(--ed-bg-sunken);
+  border: 1.5px solid var(--ed-border);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 1.15rem !important;
+  line-height: 1.1;
+  color: var(--ed-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-hdr-timer .fraction {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+
+.sp-hdr-timer.timer-green {
+  border-color: color-mix(in oklab, var(--correct) 55%, transparent);
+  background: color-mix(in oklab, var(--correct) 12%, var(--ed-bg-raised));
+  color: var(--correct);
+}
+
+.sp-hdr-timer.timer-yellow {
+  border-color: color-mix(in oklab, var(--power, #d97706) 60%, transparent);
+  background: color-mix(in oklab, var(--power, #d97706) 14%, var(--ed-bg-raised));
+  color: var(--power, #b45309);
+}
+
+.sp-hdr-timer.timer-red {
+  border-color: color-mix(in oklab, var(--incorrect) 65%, transparent);
+  background: color-mix(in oklab, var(--incorrect) 14%, var(--ed-bg-raised));
+  color: var(--incorrect);
+}
+
+@media (min-width: 992px) {
+  .reader-wrap {
+    transition: grid-template-columns var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+
+  .reader-wrap > .sidebar-col {
+    overflow-x: hidden;
+    transition:
+      opacity var(--dur-2, 180ms) var(--ease-standard, ease),
+      transform var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+      border-color var(--dur-2, 180ms) var(--ease-standard, ease),
+      padding var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+
+  .reader-wrap.is-options-hidden {
+    grid-template-columns: minmax(0, 1fr) 0px;
+  }
+
+  .reader-wrap.is-options-hidden > .sidebar-col {
+    opacity: 0;
+    transform: translateX(24px);
+    pointer-events: none;
+    border-left-color: transparent !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .reader-wrap > .reader-main {
+    transition:
+      max-width var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+      margin var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+
+  .reader-wrap.is-options-hidden > .reader-main {
+    width: 100%;
+    max-width: min(820px, calc(100% - 2rem));
+    margin-inline: auto;
+  }
+
+  .reader-wrap ~ .buzz-bar-fixed,
+  body:has(.reader-wrap) .buzz-bar-fixed {
+    transition: right var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+
+  .reader-wrap.is-options-hidden ~ .buzz-bar-fixed,
+  body:has(.reader-wrap.is-options-hidden) .buzz-bar-fixed {
+    right: 0 !important;
+  }
+}
+
+@media (max-width: 991.98px) {
+  .reader-wrap.is-options-hidden > .sidebar-col {
+    display: none;
+  }
+}
+
 /* ── 1. Singleplayer: Bonus Scroll Clearance Above Fixed Buzz Bar ────────── */
 .reader-wrap > .reader-main,
 .reader-main {

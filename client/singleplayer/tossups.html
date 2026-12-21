@@ -100,10 +100,6 @@
     <div class="reader-wrap" id="info">
         <aside class="sidebar-col" id="options">
             <div class="sidebar">
-                <div class="timer d-none p-2 text-center" id="tossup-timer">
-                    <span class="face">5</span><span class="fraction">.0</span>
-                </div>
-
                 <div class="sb-sec" id="set-settings">
                     <div class="sb-sec-hdr"><span>Current set</span>
                         <a id="open-set-modal" class="link" data-bs-toggle="modal" data-bs-target="#set-modal">Choose</a>
@@ -212,9 +208,26 @@
                     <span id="tossup-num-hdr" hidden></span>
                 </div>
                 <div class="reader-hdr-right">
+                    <div class="timer sp-hdr-timer d-none" id="tossup-timer" aria-live="off">
+                        <span class="face">5</span><span class="fraction">.0</span>
+                    </div>
                     <span class="cat-chip question-cat-badge d-none" id="question-category"></span>
                     <span class="level-badge d-none" id="question-level"></span>
-                    <button class="btn btn-sm btn-outline-secondary d-lg-none m-pressable" id="toggle-options" type="button">Options</button>
+                    <button
+                        class="btn btn-sm btn-outline-secondary sp-options-toggle m-pressable"
+                        id="toggle-options"
+                        type="button"
+                        data-custom-toggle="true"
+                        aria-controls="options"
+                        aria-expanded="true"
+                        title="Toggle options sidebar (O)"
+                    >
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="1.5" y="2.5" width="13" height="11" rx="2"></rect>
+                            <line x1="10.5" y1="2.5" x2="10.5" y2="13.5"></line>
+                        </svg>
+                        <span id="toggle-options-label">Hide options</span>
+                    </button>
                 </div>
             </div>
 

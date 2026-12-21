@@ -289,7 +289,8 @@ const settings = (() => {
     showHistory: true,
     typeToAnswer: true,
     readBoni: true,
-    boniOnDrop: false
+    boniOnDrop: false,
+    hideOptions: false
   };
   try {
     const saved = window.localStorage.getItem('singleplayer-tossup-settings');
@@ -322,6 +323,39 @@ document.getElementById('toggle-standard-only').checked = Boolean(query.standard
 document.querySelectorAll('.toggle-row input[type="checkbox"]').forEach(cb => {
   const row = cb.closest('.toggle-row');
   if (row) row.setAttribute('data-on', cb.checked ? 'true' : 'false');
+});
+
+// Hideable Options Sidebar (smoothly collapses & centers reader + buzz bar)
+const readerWrapEl = document.getElementById('info');
+const optionsSidebarEl = document.getElementById('options');
+const toggleOptionsBtn = document.getElementById('toggle-options');
+const toggleOptionsLabelEl = document.getElementById('toggle-options-label');
+
+function applyOptionsVisibility (hidden, { persist = false } = {}) {
+  const isHidden = Boolean(hidden);
+  settings.hideOptions = isHidden;
+  if (readerWrapEl) readerWrapEl.classList.toggle('is-options-hidden', isHidden);
+  if (optionsSidebarEl) {
+    optionsSidebarEl.inert = isHidden;
+    optionsSidebarEl.setAttribute('aria-hidden', isHidden ? 'true' : 'false');
+  }
+  if (toggleOptionsBtn) {
+    toggleOptionsBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+    toggleOptionsBtn.classList.toggle('is-active', isHidden);
+  }
+  if (toggleOptionsLabelEl) {
+    toggleOptionsLabelEl.textContent = isHidden ? 'Show options' : 'Hide options';
+  }
+  if (persist) {
+    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  }
+}
+
+applyOptionsVisibility(Boolean(settings.hideOptions));
+
+toggleOptionsBtn?.addEventListener('click', () => {
+  toggleOptionsBtn.blur();
+  applyOptionsVisibility(!settings.hideOptions, { persist: true });
 });
 
 function selectedSetNames () {
@@ -2093,6 +2127,10 @@ document.addEventListener('keydown', (event) => {
         event.preventDefault();
         gradeNoBtn.click();
       }
+      break;
+    case 'o':
+      event.preventDefault();
+      applyOptionsVisibility(!settings.hideOptions, { persist: true });
       break;
     case 't':
       event.preventDefault();
