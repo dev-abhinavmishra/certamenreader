@@ -16,6 +16,7 @@
  *   --sample N             shows Gemini's re-casing for N answers (no writes)
  *   --run [--write]        dry run by default; LOCAL database only. Old values are
  *                          saved to out/recase_backup_<stamp>.jsonl.
+ *   --batch <batchId>      with any of the above: only that import-ocr-sets.mjs batch
  *   --undo <backup.jsonl> [--write]
  */
 
@@ -154,7 +155,9 @@ async function run (write) {
     const work = []; let copiedOnly = 0;
     for (const [coll, type] of [['tossups', 'tossup'], ['bonuses', 'bonus']]) {
       const projection = type === 'tossup' ? { answer: 1, ...Object.fromEntries(LISTS.map(k => [k, 1])) } : { answers: 1, ...Object.fromEntries(LISTS.map(k => [k, 1])) };
-      for await (const doc of db.collection(coll).find({ 'set.private': { $ne: true } }, { projection })) {
+      const batch = process.argv.includes('--batch') ? process.argv[process.argv.indexOf('--batch') + 1] : null;
+      const filter = { 'set.private': { $ne: true }, ...(batch ? { 'ocrImport.batchId': batch } : {}) };
+      for await (const doc of db.collection(coll).find(filter, { projection })) {
         for (const unit of unitsOf(doc, type)) {
           const { next, ask } = prepare(unit);
           const changed = JSON.stringify(next) !== JSON.stringify({ answer: unit.answer, lists: unit.lists });
