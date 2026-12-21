@@ -1,73 +1,88 @@
-// Wires the editorial set-modal into the React-rendered Database page.
-// The form's submit handler reads document.getElementById('set-name').value, so
-// all we have to do is keep that hidden input + the visible button label in
-// sync with the user's selection in the modal.
+// Wires the editorial #set-modal into the Database page with 2-way sync
+// between the modal and React state (no polling hack).
 
 import api from '../api/index.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { setsInSeries } from '../utilities/set-series.js';
 
-// Resolved on every call rather than cached at import time: this module can
-// load before React has rendered the form, and React replaces these nodes on
-// re-render, so cached references end up pointing at detached elements and
-// writes silently go nowhere.
-const el = id => document.getElementById(id);
-
-function selectionLabel (setNames) {
-  if (setNames.length === 0) return 'Any set';
-  if (setNames.length === 1) return setNames[0];
-  if (setNames.length <= 3) return setNames.join(', ');
-  return `${setNames.slice(0, 3).join(', ')} +${setNames.length - 3} more`;
-}
-
-function applySelection (setNames) {
-  setNames = Array.isArray(setNames) ? setNames : (setNames ? [setNames] : []);
-  const hiddenEl = el('set-name');
-  const hiddenSetNamesEl = el('set-names');
-  const labelEl = el('db-set-picker-label');
-  if (hiddenEl) hiddenEl.value = setNames.length === 1 ? setNames[0] : '';
-  if (hiddenSetNamesEl) hiddenSetNamesEl.value = JSON.stringify(setNames);
-  if (labelEl) {
-    labelEl.textContent = selectionLabel(setNames);
-    labelEl.classList.toggle('is-empty', setNames.length === 0);
+function normalizeNames (names) {
+  if (Array.isArray(names)) {
+    return [...new Set(names.map(s => String(s || '').trim()).filter(Boolean))];
   }
+  const s = String(names || '').trim();
+  return s ? [s] : [];
 }
 
-initSetSelector({
+function initialSetNamesFromUrl () {
+  if (Array.isArray(window.__dbInitialSetNames)) {
+    return normalizeNames(window.__dbInitialSetNames);
+  }
+  const params = new URLSearchParams(window.location.search);
+  const series = params.get('series');
+  if (series) {
+    return setsInSeries(api.getSetList(), series);
+  }
+  const rawList = params.get('setNames');
+  if (rawList) {
+    try {
+      const parsed = JSON.parse(rawList);
+      if (Array.isArray(parsed)) return normalizeNames(parsed);
+    } catch {
+      return normalizeNames(rawList.split(','));
+    }
+  }
+  const single = params.get('setName');
+  return single ? normalizeNames([single]) : [];
+}
+
+const initialSetNames = initialSetNamesFromUrl();
+
+function notifyReact (setNames) {
+  const normalized = normalizeNames(setNames);
+  window.dispatchEvent(new CustomEvent('db-sets-changed', {
+    detail: { setNames: normalized }
+  }));
+}
+
+const selector = initSetSelector({
   sets: api.getSetList(),
   isNew: api.isSetNew,
-  state: { setName: '', setNames: [], difficulties: [], minYear: undefined, maxYear: undefined },
+  isPrivate: api.isSetPrivate,
+  state: {
+    setName: initialSetNames.length === 1 ? initialSetNames[0] : '',
+    setNames: initialSetNames,
+    difficulties: [],
+    minYear: undefined,
+    maxYear: null
+  },
   on: {
-    onSetNamesChange: (setNames) => applySelection(setNames),
-    // Difficulty / year filters here just narrow what shows up in the modal
-    // list — they don't affect the database search itself.
+    onSetNamesChange: (setNames) => notifyReact(setNames),
+    // Difficulty / year filters inside the modal only narrow the modal's set list.
     onDifficultiesChange () {},
     onYearRangeChange () {}
   }
 });
 
-applySelection([]);
-
-// Deep link from the home page's Sets rows: /db?series=Harvard preselects
-// every set in that tournament series and runs the search. Until now the
-// `series` parameter was written by the home page and read by nobody, so
-// those rows navigated here and silently showed unfiltered results.
-const series = new URLSearchParams(window.location.search).get('series');
-if (series) {
-  const matching = setsInSeries(api.getSetList(), series);
-  if (matching.length > 0) {
-    // Wait for the React form to exist before selecting and submitting —
-    // the search handler reads the hidden inputs, and pushState later
-    // rewrites the URL, so this only gets one chance.
-    const run = (tries = 0) => {
-      const form = document.querySelector('form');
-      if (!form || !el('set-name')) {
-        if (tries < 40) return setTimeout(() => run(tries + 1), 50);
-        return;
-      }
-      applySelection(matching);
-      form.requestSubmit();
-    };
-    run();
+// Expose a clean bridge so React can push URL / chip-removal / clear-all updates
+// back into #set-modal without touching hidden inputs or DOM polling.
+window.__dbSetPicker = {
+  setNames (names) {
+    const normalized = normalizeNames(names);
+    selector.setState({
+      setNames: normalized,
+      setName: normalized.length === 1 ? normalized[0] : ''
+    });
+  },
+  getInitialSetNames () {
+    return initialSetNames.slice();
   }
-}
+};
+
+// Re-sync when React asks after mount (in case set-picker loaded first).
+window.addEventListener('db-sets-sync', (event) => {
+  const names = normalizeNames(event.detail?.setNames);
+  selector.setState({
+    setNames: names,
+    setName: names.length === 1 ? names[0] : ''
+  });
+});

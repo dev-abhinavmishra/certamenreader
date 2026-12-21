@@ -2,10 +2,10 @@
 <html lang="en">
 
 <head>
-    <title>Certamen Reader</title>
+    <title>Database — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Search through the database that powers QB Reader.">
+    <meta name="description" content="Search Certamen Reader's question database by clue, answerline, set, category, difficulty, and round.">
 
     <link href="/apple-touch-icon.png" rel="apple-touch-icon">
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
@@ -13,10 +13,9 @@
 
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
-         payload to render one of them. Written with document.write so the link is
-         parser-inserted and blocks first paint; a link added with
-         createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+         payload to render one of them. Injected synchronously here so it
+         still blocks paint — no flash of unstyled content. -->
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;var l=document.createElement('link');l.id='custom-css';l.rel='stylesheet';l.href='/bootstrap/'+t+'.css';document.head.appendChild(l)})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
 </head>
@@ -26,7 +25,7 @@
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
-                <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
+                <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="373" height="669" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
             </a>
             <button class="navbar-toggler" data-bs-target="#navbarSupportedContent" data-bs-toggle="collapse" type="button"
                 aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
@@ -60,12 +59,6 @@
                     <li class="nav-item">
                         <a class="nav-link" href="/about">About</a>
                     </li>
-                    <!-- <li class="nav-item">
-                        <a class="nav-link" href="/frequency-list">Frequency List</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="/api-docs">API</a>
-                    </li> -->
                 </ul>
                 <div class="d-flex">
                     <ul class="navbar-nav mb-2 mb-lg-0">
@@ -77,6 +70,7 @@
             </div>
         </div>
     </nav>
+
     <main id="main-content" class="db-page">
         <header class="db-hdr">
             <div>
@@ -90,32 +84,23 @@
             <a class="db-tab" href="/db/sets">Browse sets</a>
         </nav>
 
-
         <div id="root"></div>
-    </div>
+    </main>
 
     <div class="toast-container position-fixed top-0 end-0 p-3">
-        <div id="clipboard-toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+        <div id="star-toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
             <div class="toast-header">
-                <strong class="me-auto">Question copied to clipboard.</strong>
-                <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
-            </div>
-        </div>
-    </div>
-    <div class="toast-container position-fixed top-0 end-0 p-3">
-        <div id="funny-toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
-            <div class="toast-header" style="background-color: yellow;">
-                <h1 id="funny-toast-text" class="me-auto text-danger"></h1>
+                <strong class="me-auto">Sign in to star questions.</strong>
                 <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
             </div>
         </div>
     </div>
 
-    <div class="modal" id="report-question-modal" tabindex="-2">
+    <div class="modal fade" id="report-question-modal" tabindex="-1" aria-labelledby="report-question-title" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">Report Question</h5>
+                    <h5 class="modal-title" id="report-question-title">Report Question</h5>
                     <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -126,7 +111,7 @@
                         </div>
                         <div class="mb-3">
                             <label class="col-form-label" for="report-question-reason">Reason:</label>
-                            <select class="form-select" id="report-question-reason" aria-label="Default select example">
+                            <select class="form-select" id="report-question-reason" aria-label="Report reason">
                                 <option value="wrong-category" selected>Wrong category/subcategory</option>
                                 <option value="answer-checking">Incorrect answer checking</option>
                                 <option value="text-error">Error in question or answer text</option>
@@ -134,8 +119,7 @@
                             </select>
                         </div>
                         <div>
-                            <label class="col-form-label" for="report-question-description">Additional
-                                Information:</label>
+                            <label class="col-form-label" for="report-question-description">Additional Information:</label>
                             <textarea class="form-control" id="report-question-description" rows="3"></textarea>
                         </div>
                     </form>
@@ -148,11 +132,11 @@
         </div>
     </div>
 
-    <div class="modal" id="tossup-stats-modal" tabindex="-3">
+    <div class="modal fade" id="tossup-stats-modal" tabindex="-1" aria-labelledby="tossup-stats-title" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">Tossup Stats</h5>
+                    <h5 class="modal-title" id="tossup-stats-title">Tossup Stats</h5>
                     <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -160,24 +144,44 @@
                         <label class="col-form-label" for="tossup-stats-question-id">Question ID:</label>
                         <input class="form-control" id="tossup-stats-question-id" type="text" disabled>
                     </div>
-                    <div class="mb-3" id="tossup-stats-body">
-                    </div>
+                    <div class="mb-3" id="tossup-stats-body"></div>
                 </div>
                 <div class="modal-footer">
-                    <button class="btn btn-secondary" id="report-question-close" data-bs-dismiss="modal" type="button">Close</button>
+                    <button class="btn btn-secondary" id="tossup-stats-close" data-bs-dismiss="modal" type="button">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="bonus-stats-modal" tabindex="-1" aria-labelledby="bonus-stats-title" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="bonus-stats-title">Bonus Stats</h5>
+                    <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="col-form-label" for="bonus-stats-question-id">Question ID:</label>
+                        <input class="form-control" id="bonus-stats-question-id" type="text" disabled>
+                    </div>
+                    <div class="mb-3" id="bonus-stats-body"></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" id="bonus-stats-close" data-bs-dismiss="modal" type="button">Close</button>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Editorial set picker — same modal markup as the singleplayer reader. -->
-    <div class="modal modal-lg ed-modal" id="set-modal" tabindex="-1">
+    <div class="modal fade modal-lg ed-modal" id="set-modal" tabindex="-1" aria-labelledby="set-modal-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
                     <div>
                         <span class="ed-eyebrow">Filter by set</span>
-                        <h5 class="modal-title">Pick a <em>set</em>, or search across everything.</h5>
+                        <h5 class="modal-title" id="set-modal-title">Pick a <em>set</em>, or search across everything.</h5>
                     </div>
                     <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
@@ -228,36 +232,8 @@
         </div>
     </div>
 
-    <div class="modal" id="bonus-stats-modal" tabindex="-4">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Bonus Stats</h5>
-                    <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="col-form-label" for="bonus-stats-question-id">Question ID:</label>
-                        <input class="form-control" id="bonus-stats-question-id" type="text" disabled>
-                    </div>
-                    <div class="mb-3" id="bonus-stats-body">
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" id="report-question-close" data-bs-dismiss="modal" type="button">Close</button>
-                </div>
-            </div>
-        </div>
-    </main>
-
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
     <script type="module" src="/script.js"></script>
-
-    <!-- <script type="module" src="/react/umd/react.development.js"></script>
-    <script type="module" src="/react-dom/umd/react-dom.development.js"></script>
-    <script type="module" src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script data-type="module" src="/database/index.jsx" type="text/babel"></script> -->
-
     <script type="module" src="/react/umd/react.production.min.js"></script>
     <script type="module" src="/react-dom/umd/react-dom.production.min.js"></script>
     <script type="module" src="/database/index.js"></script>
