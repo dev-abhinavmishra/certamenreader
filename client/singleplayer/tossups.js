@@ -1,5 +1,6 @@
 import account from '../accounts.js';
 import questionStats from '../auth/question-stats.js';
+import star from '../auth/star.js';
 import api from '../api/index.js';
 import audio from '../audio/index.js';
 import { createTossupCard } from '../utilities/index.js';
@@ -8,6 +9,15 @@ import { insertTokensIntoHTML } from '../utilities/insert-tokens-into-html.js';
 import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { formatAnswerline, formatAnswerList } from '../utilities/strings.js';
+import {
+  flipLayout,
+  nudgeElement,
+  setReveal,
+  renderLoading,
+  clearLoadingTimer,
+  renderLoadError,
+  showToast
+} from '../utilities/motion.js';
 
 const CERTAMEN_CATEGORIES = ['Mythology', 'Roman History', 'Latin Literature', 'Language', 'Culture'];
 let userIsAdmin = false;
@@ -59,152 +69,96 @@ function renderQuestionCategoryBadge (tossup, { adminClickable = false } = {}) {
 }
 
 function showAdminToast (message) {
-  document.getElementById('admin-save-toast-text').textContent = message;
-  const toast = new bootstrap.Toast(document.getElementById('admin-save-toast'));
-  toast.show();
+  showToast(message, { type: 'success' });
 }
 
 // Check admin status on load
 (async () => {
-  await account.getUsername(); // ensure session data is fetched
+  await account.getUsername();
   userIsAdmin = await account.isAdmin();
 })();
 
-// Functions and variables specific to the tossups page.
+// ── DOM References ──────────────────────────────────────────────────────────
+const buzzBarEl = document.getElementById('buzz-bar');
+const buzzMorphEl = document.getElementById('buzz-morph');
+const buzzTimerBarEl = document.getElementById('buzz-morph-timer');
+const buzzBtn = document.getElementById('buzz');
+const buzzLabelEl = document.getElementById('buzz-label');
+const buzzKbdEl = document.getElementById('buzz-kbd');
+const pauseBtn = document.getElementById('pause');
+const pauseLabelEl = document.getElementById('pause-label');
+const secondaryBtn = document.getElementById('bar-secondary');
+const secondaryLabelEl = document.getElementById('bar-secondary-label');
+const secondaryKbdEl = document.getElementById('bar-secondary-kbd');
+const buzzHintEl = document.getElementById('buzz-bar-hint');
 
-// Status variables
+const answerForm = document.getElementById('answer-form');
+const answerInput = document.getElementById('answer-input');
+const answerSubmitBtn = document.getElementById('answer-submit');
+const answerSubmitLabel = document.getElementById('answer-submit-label');
+const promptBannerEl = document.getElementById('answer-prompt-banner');
+const promptTextEl = document.getElementById('answer-prompt-text');
+
+const gradeYesBtn = document.getElementById('grade-yes');
+const gradeNoBtn = document.getElementById('grade-no');
+
+const questionStageEl = document.getElementById('question-stage');
+let questionEl = document.getElementById('question');
+const answerRevealEl = document.getElementById('answer-reveal');
+const answerCardEl = document.getElementById('answer-card');
+const answerEl = document.getElementById('answer');
+const ppSlotEl = document.getElementById('pp-slot');
+const actionStarBtn = document.getElementById('action-star');
+const actionStarIcon = document.getElementById('action-star-icon');
+const actionStarLabel = document.getElementById('action-star-label');
+const actionCopyIdBtn = document.getElementById('action-copy-id');
+const actionRoundLink = document.getElementById('action-round-link');
+
+const bonusRevealWrapEl = document.getElementById('bonus-reveal-wrap');
+const bonusPartsEl = document.getElementById('bonus-parts');
+const bonusBodyEl = document.getElementById('bonus-body');
+const bonusQuestionEl = document.getElementById('bonus-question');
+const bonusAnswerRevealEl = document.getElementById('bonus-answer-reveal');
+const bonusAnswerEl = document.getElementById('bonus-answer');
+const bonusScoreEl = document.getElementById('bonus-score');
+const bonusProgressEl = document.getElementById('bonus-progress');
+
+const setChangedNoteEl = document.getElementById('set-changed-note');
+const setApplyNowBtn = document.getElementById('set-apply-now');
+
+// ── Gameplay State ──────────────────────────────────────────────────────────
 let buzzpointIndex = -1;
 let currentlyBuzzing = false;
 let started = false;
 let useSetMode = false;
+let setSelectionDirty = false;
 let maxPacketNumber = 24;
 let paused = false;
-let questionNumber = 0; // WARNING: 1-indexed
-/**
- * An array of random questions.
- * We get 20 random questions at a time so we don't have to make an HTTP request between every question.
- */
+let questionNumber = 0; // 1-indexed within current packet
 let randomTossups = [];
 let randomTossupsRequestId = 0;
 let timeoutID = -1;
-
-// Only one reading loop may type into the question. Each new question or
-// reveal bumps readGeneration, and a loop from an older generation stops at
-// its next step. (Two loops used to run at once after quick skips, typing
-// letters from different words into each other.)
 let readGeneration = 0;
-// The word being typed, so a pause or a wrong buzz resumes mid-word
-// instead of dropping the rest of it: { word, chars, index }.
 let typing = null;
-// A skip is loading the next question; further skips wait for it.
 let nextInFlight = false;
+let tossupRevealed = false;
+let currentStarred = false;
+
+// Morphing bar phase:
+// 'idle' | 'reading' | 'answering' | 'checking' | 'self-grade-await' |
+// 'self-grade-tossup' | 'resolved' | 'bonus-input' | 'bonus-reveal-wait' |
+// 'self-grade-bonus' | 'bonus-next'
+let barPhase = 'idle';
 
 let tossups = [{}];
+let activePacketQueue = [];
 let tossupText = '';
 let tossupTextSplit = [];
 let tossupTotalWords = 0;
 
-// Both the packet and random paths load a tossup through here so the
-// celerity bar always knows the new question's length.
-function setTossupText (text) {
-  tossupText = text;
-  tossupTextSplit = tossupText.split(' ').filter(word => word !== '');
-  tossupTotalWords = tossupTextSplit.length;
-  updateCelerity();
-}
-
-function updateCelerity () {
-  const fill = document.getElementById('celerity-fill');
-  const value = document.getElementById('celerity-value');
-  if (!fill || !value || !tossupTotalWords) return;
-  // Same characters-remaining measure updateScore records, so the value
-  // shown at the buzz is the celerity that gets saved.
-  const remaining = tossupTextSplit.join(' ').length / tossupText.length;
-  const progress = Math.max(0, Math.min(1, 1 - remaining));
-  fill.style.width = (progress * 100).toFixed(1) + '%';
-  value.textContent = (1 - progress).toFixed(2);
-}
-
-const DIFFICULTY_LABELS = {
-  1: 'Novice',
-  2: 'Novice',
-  3: 'Novice',
-  4: 'Intermediate',
-  5: 'Intermediate',
-  6: 'Intermediate',
-  7: 'Advanced',
-  8: 'Advanced',
-  9: 'Advanced',
-  10: 'Advanced'
-};
-
-/** Populate the reader header: set · round · #num, plus category + level badges. */
-function updateReaderHeader (tossup) {
-  const setSpan = document.getElementById('set-name-info-hdr');
-  const pktSpan = document.getElementById('packet-info-hdr');
-  const pktDot = document.getElementById('hdr-dot-packet');
-  const roundSpan = document.getElementById('round-info-hdr');
-  const roundDot = document.getElementById('hdr-dot-round');
-  const numSpan = document.getElementById('tossup-num-hdr');
-  const numDot = document.getElementById('hdr-dot-num');
-  const lvlBadge = document.getElementById('question-level');
-
-  // Set name
-  const setName = tossup?.set?.name || query.setName || 'No set selected';
-  if (setSpan) setSpan.textContent = setName;
-
-  // A packet is a round. Its label links to the whole round as a document
-  // (new tab, so the reader keeps its place). Falls back to the active
-  // packet filter before the first question loads.
-  const packet = tossup?.packet ?? (query.packetNumbers?.[0] ? { number: query.packetNumbers[0] } : null);
-  if (pktSpan) {
-    pktSpan.replaceChildren();
-    if (packet) {
-      const label = roundLabel(packet);
-      const setForLink = tossup?.set?.name;
-      if (setForLink && packet.number) {
-        const link = document.createElement('a');
-        link.href = roundPageUrl(setForLink, packet.number);
-        link.target = '_blank';
-        link.title = 'Read the whole round';
-        link.textContent = label;
-        pktSpan.appendChild(link);
-      } else {
-        pktSpan.textContent = label;
-      }
-    }
-    pktSpan.hidden = !packet;
-  }
-  if (pktDot) pktDot.hidden = !packet;
-  if (roundSpan) roundSpan.hidden = true;
-  if (roundDot) roundDot.hidden = true;
-
-  // Question number (tossup number within the packet)
-  const tossupNum = tossup?.questionNumber ?? tossup?.number;
-  const showNum = tossupNum != null;
-  if (numSpan) {
-    numSpan.textContent = `#${String(tossupNum).padStart(2, '0')}`;
-    numSpan.hidden = !showNum;
-  }
-  if (numDot) numDot.hidden = !showNum;
-
-  // Category badge
-  renderQuestionCategoryBadge(tossup);
-
-  // Level / difficulty badge
-  if (lvlBadge) {
-    const diff = tossup?.set?.difficulty ?? tossup?.difficulty;
-    const label = DIFFICULTY_LABELS[diff] || (typeof diff === 'string' ? diff : null);
-    if (label) {
-      lvlBadge.textContent = label;
-      lvlBadge.classList.remove('d-none');
-    } else {
-      lvlBadge.classList.add('d-none');
-    }
-  }
-}
 let tossupTimerInterval = null;
 let tossupTimerTenths = 0;
+let tossupTimerMax = 200;
 let tossupTimerPhase = 'reading'; // 'reading' or 'answer'
 
 // Bonus state
@@ -213,28 +167,32 @@ let currentBonusPart = 0;
 let bonusCorrect = 0;
 let bonusTotal = 0;
 let bonusPointsPerPart = [];
+let bonusPartStates = []; // 'upcoming' | 'active' | 'correct' | 'missed'
 let inBonusPhase = false;
 
-// NJCL-only scoring: tossup = 10 (correct) / 0 (otherwise). No power, no neg.
 const previous = {
   isCorrect: true,
   endOfQuestion: false,
   celerity: 0,
-  givenAnswer: ''
+  givenAnswer: '',
+  recorded: false
 };
 
 const stats = (() => {
   const cached = window.sessionStorage.getItem('tossup-stats');
   const base = { tens: 0, dead: 0, points: 0, totalCorrectCelerity: 0 };
   if (!cached) return base;
-  const parsed = JSON.parse(cached);
-  // Roll any legacy power counts forward as tens, drop negs.
-  return {
-    tens: (parsed.tens ?? 0) + (parsed.powers ?? 0),
-    dead: parsed.dead ?? 0,
-    points: parsed.points ?? 0,
-    totalCorrectCelerity: parsed.totalCorrectCelerity ?? 0
-  };
+  try {
+    const parsed = JSON.parse(cached);
+    return {
+      tens: (parsed.tens ?? 0) + (parsed.powers ?? 0),
+      dead: parsed.dead ?? 0,
+      points: parsed.points ?? 0,
+      totalCorrectCelerity: parsed.totalCorrectCelerity ?? 0
+    };
+  } catch {
+    return base;
+  }
 })();
 
 const defaults = {
@@ -242,7 +200,7 @@ const defaults = {
   categories: [],
   difficulties: [],
   minYear: 2010,
-  maxYear: null, // no upper limit, so newly added years show up
+  maxYear: null, // no upper limit, so 2026+ sets show up automatically
   packetNumbers: [],
   rounds: [],
   setName: '',
@@ -254,16 +212,19 @@ const defaults = {
 
 let query;
 if (!window.localStorage.getItem('singleplayer-tossup-query')) {
-  query = defaults;
+  query = { ...defaults };
 } else {
-  query = JSON.parse(window.localStorage.getItem('singleplayer-tossup-query'));
-  if (query.version !== defaults.version) {
-    query = defaults;
-    window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
+  try {
+    query = JSON.parse(window.localStorage.getItem('singleplayer-tossup-query'));
+    if (query.version !== defaults.version) {
+      query = { ...defaults };
+      window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
+    }
+  } catch {
+    query = { ...defaults };
   }
 }
-// 2025 was the old fixed default upper year, saved into every query; it hid
-// every set from 2026 on, in the set picker and in random questions.
+// Migrate old hardcoded 2025 upper year to unbounded null
 if (query.maxYear === 2025) {
   query.maxYear = null;
   window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
@@ -273,16 +234,16 @@ if (!Array.isArray(query.setNames)) {
   query.setNames = query.setName ? [query.setName] : [];
 }
 query.setNames = [...new Set(query.setNames.map(s => String(s || '').trim()).filter(Boolean))];
+query.setName = query.setNames.length === 1 ? query.setNames[0] : '';
 
-// Signed-out visitors get 10 fixed sample questions (with their bonuses), served
-// by /api/guest-tossups; after the tenth, or on choosing any set, they're asked
-// to sign in. The count persists across reloads. The server allows nothing else.
+// Guest sample mode
 const GUEST_LIMIT = 10;
 const GUEST_PLAYED_KEY = 'guest-tossups-played';
 const isGuest = !(await account.getUsername().catch(() => null));
 let guestTossups = null;
 if (isGuest) {
   query.setNames = [];
+  query.setName = '';
   updateGuestNote();
 }
 
@@ -292,6 +253,7 @@ function guestPlayed () {
 
 function updateGuestNote () {
   const note = document.getElementById('guest-note');
+  if (!note) return;
   note.hidden = false;
   const played = Math.min(guestPlayed(), GUEST_LIMIT);
   document.getElementById('guest-note-count').textContent = played === 0
@@ -309,8 +271,6 @@ async function nextGuestTossup () {
   return guestTossups[played];
 }
 
-query.setName = query.setNames.length === 1 ? query.setNames[0] : '';
-
 const categoryManager = new CategoryManager(query.categories, query.subcategories, query.alternateSubcategories, query.rounds);
 
 function persistCategoryQuery () {
@@ -320,94 +280,60 @@ function persistCategoryQuery () {
   window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
 }
 
-const settings = window.localStorage.getItem('singleplayer-tossup-settings')
-  ? JSON.parse(window.localStorage.getItem('singleplayer-tossup-settings'))
-  : {
-      tossupTimer: false,
-      readingSpeed: 50,
-      rebuzz: false,
-      selectBySetName: false,
-      showHistory: true,
-      typeToAnswer: true
-    };
+const settings = (() => {
+  const base = {
+    tossupTimer: false,
+    readingSpeed: 50,
+    rebuzz: false,
+    selectBySetName: false,
+    showHistory: true,
+    typeToAnswer: true,
+    readBoni: true,
+    boniOnDrop: false
+  };
+  try {
+    const saved = window.localStorage.getItem('singleplayer-tossup-settings');
+    if (!saved) return base;
+    const parsed = { ...base, ...JSON.parse(saved) };
+    if ('njclMode' in parsed) delete parsed.njclMode;
+    return parsed;
+  } catch {
+    return base;
+  }
+})();
 
-// NJCL is the only scoring mode now; clean up legacy field if present.
-if ('njclMode' in settings) delete settings.njclMode;
+// Hydrate sidebar controls cleanly (fixed stale localStorage.speed bug)
+const initialSpeed = Number.isFinite(Number(settings.readingSpeed)) ? Number(settings.readingSpeed) : 50;
+settings.readingSpeed = initialSpeed;
+document.getElementById('reading-speed-display').textContent = String(initialSpeed);
+document.getElementById('reading-speed').value = String(initialSpeed);
 
-if (settings.tossupTimer === undefined) {
-  settings.tossupTimer = false;
-}
+document.getElementById('toggle-rebuzz').checked = Boolean(settings.rebuzz);
+document.getElementById('toggle-show-history').checked = Boolean(settings.showHistory);
+if (!settings.showHistory) document.getElementById('room-history').classList.add('d-none');
+document.getElementById('toggle-tossup-timer').checked = Boolean(settings.tossupTimer);
+document.getElementById('type-to-answer').checked = Boolean(settings.typeToAnswer);
+document.getElementById('toggle-rebuzz').disabled = !settings.typeToAnswer;
+document.getElementById('toggle-read-boni').checked = Boolean(settings.readBoni);
+document.getElementById('toggle-boni-on-drop').checked = Boolean(settings.boniOnDrop);
+document.getElementById('toggle-standard-only').checked = Boolean(query.standardOnly);
 
-if (settings.readBoni === undefined) {
-  settings.readBoni = true;
-}
-
-if (settings.boniOnDrop === undefined) {
-  settings.boniOnDrop = false;
-}
-
-if (window.localStorage.getItem('questionNumberTossupSave')) {
-  questionNumber = parseInt(window.localStorage.getItem('questionNumberTossupSave'));
-  document.getElementById('question-number').value = questionNumber;
-}
-
-// Load query and settings first so user doesn't see the default settings
-if (settings.readingSpeed) {
-  document.getElementById('reading-speed-display').textContent = window.localStorage.speed;
-  document.getElementById('reading-speed').value = window.localStorage.speed;
-}
-
-if (settings.rebuzz) {
-  document.getElementById('toggle-rebuzz').checked = true;
-}
-
-// selectBySetName is now auto-detected from whether set-name is filled
-
-if (!settings.showHistory) {
-  document.getElementById('toggle-show-history').checked = false;
-  document.getElementById('room-history').classList.add('d-none');
-}
-
-if (settings.tossupTimer) {
-  document.getElementById('toggle-tossup-timer').checked = true;
-}
-
-if (!settings.typeToAnswer) {
-  document.getElementById('type-to-answer').checked = false;
-  document.getElementById('toggle-rebuzz').disabled = true;
-}
-
-if (settings.readBoni) {
-  document.getElementById('toggle-read-boni').checked = true;
-} else {
-  document.getElementById('toggle-read-boni').checked = false;
-}
-
-if (settings.boniOnDrop) {
-  document.getElementById('toggle-boni-on-drop').checked = true;
-}
+// Sync editorial toggle-row visual states after programmatic hydration
+document.querySelectorAll('.toggle-row input[type="checkbox"]').forEach(cb => {
+  const row = cb.closest('.toggle-row');
+  if (row) row.setAttribute('data-on', cb.checked ? 'true' : 'false');
+});
 
 function selectedSetNames () {
   return Array.isArray(query.setNames) ? query.setNames.filter(Boolean) : (query.setName ? [query.setName] : []);
 }
 
-function selectedSetSummary (noneText = 'No set selected') {
-  const names = selectedSetNames();
-  if (names.length === 0) return noneText;
-  if (names.length === 1) return names[0];
-  if (names.length <= 3) return names.join(', ');
-  return `${names.slice(0, 3).join(', ')} +${names.length - 3} more`;
-}
-
 if (query.setName) {
   api.getNumPackets(query.setName).then(numPackets => {
     maxPacketNumber = numPackets;
-  });
+  }).catch(() => {});
 }
 
-// Resolves the list of packets for a set; the modal uses this to render its
-// in-modal packet picker. Falls back to numbered packets when the API returns
-// an empty list but the count endpoint says there are some.
 async function fetchPacketsForSet (setName) {
   if (!setName) return [];
   let packets = await api.getPacketList(setName);
@@ -421,60 +347,325 @@ async function fetchPacketsForSet (setName) {
   return packets;
 }
 
+// ── Signature Morphing Action Bar Controller ────────────────────────────────
+function setPromptBanner (text) {
+  if (text) {
+    promptTextEl.textContent = text;
+    promptBannerEl.classList.add('is-visible');
+  } else {
+    promptTextEl.textContent = '';
+    promptBannerEl.classList.remove('is-visible');
+  }
+}
+
+function setTimerHairline (fraction, { active = false, phase = 'answer' } = {}) {
+  if (!buzzTimerBarEl) return;
+  buzzTimerBarEl.classList.toggle('is-active', active);
+  buzzTimerBarEl.classList.remove('is-warn', 'is-urgent');
+  if (!active) {
+    buzzTimerBarEl.style.transform = 'scaleX(0)';
+    return;
+  }
+  const clamped = Math.max(0, Math.min(1, fraction));
+  buzzTimerBarEl.style.transform = `scaleX(${clamped.toFixed(4)})`;
+  if (phase === 'answer') {
+    if (clamped <= 0.25) buzzTimerBarEl.classList.add('is-urgent');
+    else if (clamped <= 0.55) buzzTimerBarEl.classList.add('is-warn');
+  }
+}
+
+function setBarPhase (nextPhase, opts = {}) {
+  barPhase = nextPhase;
+  const targets = [buzzMorphEl, pauseBtn, secondaryBtn];
+
+  flipLayout(targets, () => {
+    let dataBarState = 'idle';
+    let showPause = false;
+    let showSecondary = false;
+    let primaryLabel = 'Start';
+    let primaryKbd = 'S';
+    let primaryDisabled = false;
+    let secondaryLabel = 'Skip';
+    let secondaryKbd = 'N';
+    let hintHtml = 'Press <kbd>S</kbd> or click Start to begin';
+    let focusInput = false;
+
+    switch (nextPhase) {
+      case 'idle':
+        dataBarState = 'idle';
+        primaryLabel = 'Start';
+        primaryKbd = 'S';
+        setPromptBanner('');
+        setTimerHairline(0, { active: false });
+        hintHtml = 'Press <kbd>S</kbd> to start · Choose a set in the sidebar';
+        break;
+
+      case 'reading':
+        dataBarState = 'reading';
+        primaryLabel = 'Buzz';
+        primaryKbd = 'Space';
+        primaryDisabled = paused;
+        showPause = true;
+        showSecondary = true;
+        secondaryLabel = 'Skip';
+        secondaryKbd = 'N';
+        setPromptBanner('');
+        setTimerHairline(0, { active: false });
+        hintHtml = 'Tap <kbd>Space</kbd> to buzz · <kbd>P</kbd> pause · <kbd>N</kbd> skip';
+        break;
+
+      case 'answering':
+        dataBarState = 'answering';
+        answerInput.placeholder = opts.placeholder || 'Type your answer…';
+        answerInput.disabled = false;
+        answerSubmitBtn.disabled = false;
+        answerSubmitLabel.textContent = 'Submit';
+        if (opts.clearInput !== false) answerInput.value = '';
+        if (opts.promptText !== undefined) setPromptBanner(opts.promptText);
+        focusInput = true;
+        hintHtml = 'Press <kbd>Enter</kbd> to submit your answer';
+        break;
+
+      case 'checking':
+        dataBarState = 'checking';
+        answerInput.disabled = true;
+        answerSubmitBtn.disabled = true;
+        answerSubmitLabel.textContent = 'Checking…';
+        hintHtml = 'Checking answer…';
+        break;
+
+      case 'self-grade-await':
+        dataBarState = 'reading';
+        primaryLabel = 'Reveal Answer';
+        primaryKbd = 'Space';
+        setPromptBanner('');
+        hintHtml = 'Press <kbd>Space</kbd> to reveal the answer, then grade yourself';
+        break;
+
+      case 'self-grade-tossup':
+        dataBarState = 'self-grade';
+        setPromptBanner('');
+        setTimerHairline(0, { active: false });
+        hintHtml = 'Did you get it? Press <kbd>1</kbd> (Got it) or <kbd>2</kbd> (Missed it)';
+        break;
+
+      case 'bonus-input':
+        dataBarState = 'bonus-input';
+        answerInput.placeholder = opts.placeholder || `Bonus B${currentBonusPart + 1} answer…`;
+        answerInput.disabled = false;
+        answerSubmitBtn.disabled = false;
+        answerSubmitLabel.textContent = 'Submit';
+        if (opts.clearInput !== false) answerInput.value = '';
+        if (opts.promptText !== undefined) setPromptBanner(opts.promptText);
+        showSecondary = true;
+        secondaryLabel = 'Reveal';
+        secondaryKbd = 'R';
+        focusInput = true;
+        hintHtml = 'Press <kbd>Enter</kbd> to submit bonus · <kbd>Esc</kbd> or Reveal to self-grade';
+        break;
+
+      case 'bonus-reveal-wait':
+        dataBarState = 'resolved';
+        primaryLabel = `Reveal B${currentBonusPart + 1}`;
+        primaryKbd = 'Space';
+        setPromptBanner('');
+        hintHtml = 'Press <kbd>Space</kbd> or <kbd>R</kbd> to reveal the bonus answer';
+        break;
+
+      case 'self-grade-bonus':
+        dataBarState = 'self-grade';
+        setPromptBanner('');
+        hintHtml = 'Grade bonus part: <kbd>1</kbd> (Got it) or <kbd>2</kbd> (Missed it)';
+        break;
+
+      case 'bonus-next':
+        dataBarState = 'resolved';
+        primaryLabel = `Next Part (B${currentBonusPart + 2})`;
+        primaryKbd = 'N';
+        setPromptBanner('');
+        hintHtml = 'Press <kbd>N</kbd> or <kbd>Enter</kbd> for the next bonus part';
+        break;
+
+      case 'resolved':
+        dataBarState = 'resolved';
+        primaryLabel = 'Next Tossup';
+        primaryKbd = 'N';
+        setPromptBanner('');
+        setTimerHairline(0, { active: false });
+        hintHtml = 'Press <kbd>N</kbd> or <kbd>Enter</kbd> for next · <kbd>T</kbd> star · <kbd>Y</kbd> copy ID';
+        break;
+    }
+
+    buzzBarEl.dataset.barState = dataBarState;
+    buzzLabelEl.textContent = primaryLabel;
+    buzzKbdEl.textContent = primaryKbd;
+    buzzBtn.disabled = primaryDisabled;
+
+    pauseBtn.classList.toggle('is-collapsed', !showPause);
+    pauseBtn.inert = !showPause;
+    pauseBtn.disabled = !showPause || tossupTextSplit.length === 0;
+    pauseLabelEl.textContent = paused ? 'Resume' : 'Pause';
+
+    secondaryBtn.classList.toggle('is-collapsed', !showSecondary);
+    secondaryBtn.inert = !showSecondary;
+    secondaryBtn.disabled = !showSecondary;
+    secondaryLabelEl.textContent = secondaryLabel;
+    secondaryKbdEl.textContent = secondaryKbd;
+
+    buzzHintEl.innerHTML = hintHtml;
+
+    // Keyboard-first contract: focus synchronously inside flipLayout!
+    if (focusInput) {
+      answerInput.focus({ preventScroll: true });
+    }
+  });
+}
+
+// ── Celerity & Header ───────────────────────────────────────────────────────
+function setTossupText (text) {
+  tossupText = text || '';
+  tossupTextSplit = tossupText.split(' ').filter(word => word !== '');
+  tossupTotalWords = tossupTextSplit.length;
+  updateCelerity();
+}
+
+function updateCelerity () {
+  const fill = document.getElementById('celerity-fill');
+  const value = document.getElementById('celerity-value');
+  if (!fill || !value || !tossupTotalWords || !tossupText.length) return;
+  const remaining = tossupTextSplit.join(' ').length / tossupText.length;
+  const progress = Math.max(0, Math.min(1, 1 - remaining));
+  fill.style.transform = `scaleX(${progress.toFixed(4)})`;
+  value.textContent = (1 - progress).toFixed(2);
+}
+
+const DIFFICULTY_LABELS = {
+  1: 'Novice',
+  2: 'Novice',
+  3: 'Novice',
+  4: 'Intermediate',
+  5: 'Intermediate',
+  6: 'Intermediate',
+  7: 'Advanced',
+  8: 'Advanced',
+  9: 'Advanced',
+  10: 'Advanced'
+};
+
+function updateReaderHeader (tossup) {
+  const setSpan = document.getElementById('set-name-info-hdr');
+  const pktSpan = document.getElementById('packet-info-hdr');
+  const pktDot = document.getElementById('hdr-dot-packet');
+  const roundSpan = document.getElementById('round-info-hdr');
+  const roundDot = document.getElementById('hdr-dot-round');
+  const numSpan = document.getElementById('tossup-num-hdr');
+  const numDot = document.getElementById('hdr-dot-num');
+  const lvlBadge = document.getElementById('question-level');
+
+  const setName = tossup?.set?.name || query.setName || 'No set selected';
+  if (setSpan) setSpan.textContent = setName;
+
+  const packet = tossup?.packet ?? (query.packetNumbers?.[0] ? { number: query.packetNumbers[0] } : null);
+  if (pktSpan) {
+    pktSpan.replaceChildren();
+    if (packet) {
+      const label = roundLabel(packet);
+      const setForLink = tossup?.set?.name;
+      if (setForLink && packet.number) {
+        const link = document.createElement('a');
+        link.href = roundPageUrl(setForLink, packet.number);
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.title = 'Read the whole round';
+        link.textContent = label;
+        pktSpan.appendChild(link);
+      } else {
+        pktSpan.textContent = label;
+      }
+    }
+    pktSpan.hidden = !packet;
+  }
+  if (pktDot) pktDot.hidden = !packet;
+  if (roundSpan) roundSpan.hidden = true;
+  if (roundDot) roundDot.hidden = true;
+
+  const tossupNum = tossup?.questionNumber ?? tossup?.number;
+  const showNum = tossupNum != null;
+  if (numSpan) {
+    numSpan.textContent = `#${String(tossupNum).padStart(2, '0')}`;
+    numSpan.hidden = !showNum;
+  }
+  if (numDot) numDot.hidden = !showNum;
+
+  renderQuestionCategoryBadge(tossup);
+
+  if (lvlBadge) {
+    const diff = tossup?.set?.difficulty ?? tossup?.difficulty;
+    const label = DIFFICULTY_LABELS[diff] || (typeof diff === 'string' ? diff : null);
+    if (label) {
+      lvlBadge.textContent = label;
+      lvlBadge.classList.remove('d-none');
+    } else {
+      lvlBadge.classList.add('d-none');
+    }
+  }
+}
+
 updateStatDisplay();
 
+// ── Timers ──────────────────────────────────────────────────────────────────
 function updateTossupTimerDisplay (time) {
   const seconds = Math.floor(time / 10);
   const tenths = time % 10;
   document.querySelector('#tossup-timer .face').innerText = seconds;
   document.querySelector('#tossup-timer .fraction').innerText = '.' + tenths;
+  if (tossupTimerPhase === 'answer') {
+    setTimerHairline(time / tossupTimerMax, { active: true, phase: 'answer' });
+  }
 }
 
 function stopTossupTimer () {
   clearInterval(tossupTimerInterval);
   tossupTimerInterval = null;
   document.getElementById('tossup-timer').classList.add('d-none');
+  setTimerHairline(0, { active: false });
 }
 
 function pauseTossupTimer () {
   clearInterval(tossupTimerInterval);
   tossupTimerInterval = null;
-  // leave display visible, just frozen
 }
 
 function runTossupTimerInterval () {
   if (!settings.tossupTimer) return;
   const timerEl = document.getElementById('tossup-timer');
   timerEl.classList.remove('d-none');
+  tossupTimerMax = tossupTimerPhase === 'answer' ? 50 : 200;
   updateTossupTimerDisplay(tossupTimerTenths);
-  const max = tossupTimerPhase === 'answer' ? 50 : 200;
-  timerEl.classList.remove('timer-green', 'timer-yellow', 'timer-red');
-  if (tossupTimerTenths > max * 0.5) timerEl.classList.add('timer-green');
-  else if (tossupTimerTenths > max * 0.2) timerEl.classList.add('timer-yellow');
-  else timerEl.classList.add('timer-red');
+
+  const syncColor = () => {
+    timerEl.classList.remove('timer-green', 'timer-yellow', 'timer-red');
+    if (tossupTimerTenths > tossupTimerMax * 0.5) timerEl.classList.add('timer-green');
+    else if (tossupTimerTenths > tossupTimerMax * 0.2) timerEl.classList.add('timer-yellow');
+    else timerEl.classList.add('timer-red');
+  };
+  syncColor();
 
   tossupTimerInterval = setInterval(() => {
     tossupTimerTenths--;
     updateTossupTimerDisplay(tossupTimerTenths);
-    const max = tossupTimerPhase === 'answer' ? 50 : 200;
-    timerEl.classList.remove('timer-green', 'timer-yellow', 'timer-red');
-    if (tossupTimerTenths > max * 0.5) timerEl.classList.add('timer-green');
-    else if (tossupTimerTenths > max * 0.2) timerEl.classList.add('timer-yellow');
-    else timerEl.classList.add('timer-red');
+    syncColor();
 
     if (tossupTimerTenths <= 0) {
       clearInterval(tossupTimerInterval);
       tossupTimerInterval = null;
       timerEl.classList.add('d-none');
-      if (tossupTimerPhase === 'answer' && settings.typeToAnswer) {
-        document.getElementById('answer-input').value = '';
-        document.getElementById('answer-input-group').classList.add('d-none');
-      }
+      setTimerHairline(0, { active: false });
       clearTimeout(timeoutID);
       currentlyBuzzing = false;
       tossupTextSplit = [];
       updateScore(false);
-      revealQuestion();
+      revealQuestion({ verdict: 'incorrect', recordNow: true });
     }
   }, 100);
 }
@@ -497,6 +688,7 @@ function startAnswerTimer () {
   runTossupTimerInterval();
 }
 
+// ── History & Loading Stage Helpers ─────────────────────────────────────────
 function logBuzzResult (givenAnswer, directive) {
   const buzzBadge = document.createElement('span');
   buzzBadge.textContent = 'Buzz';
@@ -521,110 +713,168 @@ function logBuzzResult (givenAnswer, directive) {
   document.getElementById('room-history').prepend(li);
 }
 
-function queryLock () {
-  document.getElementById('question').innerHTML = 'Fetching questions...';
-  document.getElementById('next').disabled = false;
-  document.getElementById('pause').disabled = false;
-  document.getElementById('buzz').disabled = false;
+function ensureQuestionElement () {
+  clearLoadingTimer(questionStageEl);
+  let q = document.getElementById('question');
+  if (!q || !questionStageEl.contains(q)) {
+    q = document.createElement('div');
+    q.className = 'tossup';
+    q.id = 'question';
+    if (window.localStorage.getItem('font-size')) {
+      q.style.setProperty('font-size', `${window.localStorage.getItem('font-size')}px`);
+    }
+    if (window.localStorage.getItem('high-contrast-question-text') === 'true') {
+      q.classList.add('high-contrast-question-text');
+    }
+    questionStageEl.replaceChildren(q);
+  }
+  questionEl = q;
+  return q;
 }
 
-function queryUnlock () {
-  document.getElementById('question').innerHTML = '';
-  document.getElementById('next').disabled = false;
-  document.getElementById('pause').disabled = false;
-  document.getElementById('buzz').disabled = false;
+function showStageLoading (slowText = 'Fetching questions…') {
+  renderLoading(questionStageEl, 'stage', 1, { slowText });
+  buzzBtn.disabled = true;
+  pauseBtn.disabled = true;
+  secondaryBtn.disabled = true;
 }
 
-/**
- * @returns {Promise<boolean>} Whether or not there is a next question
- */
-async function advanceQuestion () {
+function showStageError (title, message) {
+  renderLoadError(questionStageEl, {
+    title,
+    message,
+    retryLabel: 'Try again',
+    onRetry: () => next()
+  });
+  setBarPhase('resolved');
+}
+
+// ── Question Queue & Mid-Session Set Hot-Swap ───────────────────────────────
+async function prepareModeFromQuery () {
+  const selectedNames = selectedSetNames();
+  useSetMode = selectedNames.length === 1;
+  setSelectionDirty = false;
+  if (setChangedNoteEl) setChangedNoteEl.hidden = true;
+
   if (useSetMode) {
-    // Get the next question if the current one is in the wrong category and subcategory
+    if (!api.getSetList().includes(query.setName)) {
+      showToast('Selected set was not found in the library.', { type: 'error' });
+      return false;
+    }
+    if (!maxPacketNumber) {
+      maxPacketNumber = await api.getNumPackets(query.setName);
+    }
+    activePacketQueue = query.packetNumbers.length > 0
+      ? query.packetNumbers.slice()
+      : Array.from({ length: maxPacketNumber }, (_, i) => i + 1);
+    questionNumber = 0;
+    tossups = [];
+    if (activePacketQueue.length === 0) {
+      showToast('No rounds available for this set.', { type: 'info' });
+      return false;
+    }
+    tossups = await api.getPacketTossups(query.setName, activePacketQueue[0]);
+  } else {
+    activePacketQueue = [];
+    questionNumber = 0;
+  }
+  return true;
+}
+
+async function advanceQuestion () {
+  if (setSelectionDirty) {
+    showStageLoading('Switching to new set…');
+    try {
+      const ok = await prepareModeFromQuery();
+      if (!ok) return false;
+    } catch {
+      showStageError('Could not load selected set', 'Check your connection and try again.');
+      return false;
+    }
+  }
+
+  if (useSetMode) {
     do {
       questionNumber++;
 
-      // Go to the next packet if you reach the end of this packet
       if (questionNumber > tossups.length) {
-        query.packetNumbers.shift();
-        if (query.packetNumbers.length === 0) {
-          window.alert('No more questions left');
-          document.getElementById('buzz').disabled = true;
-          document.getElementById('pause').disabled = true;
-          document.getElementById('next').disabled = true;
-          return false; // alert the user if there are no more packets
+        activePacketQueue.shift();
+        if (activePacketQueue.length === 0) {
+          ensureQuestionElement();
+          showToast('Reached the end of the selected rounds.', { type: 'info' });
+          setBarPhase('idle');
+          started = false;
+          return false;
         }
 
-        queryLock();
+        showStageLoading('Loading next round…');
         try {
-          tossups = await api.getPacketTossups(query.setName, query.packetNumbers[0]);
-        } finally {
-          queryUnlock();
+          tossups = await api.getPacketTossups(query.setName, activePacketQueue[0]);
+        } catch {
+          showStageError('Could not load next round', 'Check your connection and try again.');
+          return false;
         }
-
         questionNumber = 1;
       }
     } while (!categoryManager.isValidCategory(tossups[questionNumber - 1]));
 
-    if (Object.keys(tossups[0]).length > 0) {
+    if (tossups[questionNumber - 1]) {
       setTossupText(tossups[questionNumber - 1].question_sanitized);
-      // document.getElementById('question-number-info').textContent = questionNumber;
     }
   } else {
-    queryLock();
+    showStageLoading('Fetching next tossup…');
+    let nextQ;
     try {
-      tossups = await getRandomTossup(query);
-      tossups = [tossups];
-    } finally {
-      queryUnlock();
-    }
-
-    if (!tossups[0]) {
-      if (isGuest) promptGuestSignIn();
-      else window.alert('No questions found');
+      nextQ = await getRandomTossup(query);
+    } catch {
+      showStageError('Could not fetch questions', 'Check your connection and try again.');
       return false;
     }
 
-    // Don't mutate the user's filter just because *this* random tossup happens
-    // to come from a particular set/packet. Doing so silently locks them in
-    // when localStorage gets persisted later (e.g. after closing the category
-    // modal). Downstream code reads tossup.set.name / tossup.packet.number
-    // directly when it needs them.
+    if (!nextQ) {
+      ensureQuestionElement();
+      if (isGuest) {
+        promptGuestSignIn();
+      } else {
+        showStageError('No matching questions', 'Try loosening your category, year, or set filters.');
+      }
+      return false;
+    }
 
+    tossups = [nextQ];
     setTossupText(tossups[0].question_sanitized);
-    // document.getElementById('question-number-info').textContent = tossups[0].number;
     questionNumber = 1;
   }
 
+  ensureQuestionElement().innerHTML = '';
   return true;
 }
 
-/**
- * Called when the users buzzes.
- * The first "buzz" pauses the question, and the second "buzz" reveals the rest of the question
- * and updates the score.
- */
+// ── Buzz, Answer Checking & Self-Grading ────────────────────────────────────
 function buzz () {
-  // Stop the question reading
   clearTimeout(timeoutID);
   currentlyBuzzing = true;
   if (audio.soundEffects) audio.buzz.play();
 
-  buzzpointIndex = document.getElementById('question').innerText.length;
+  buzzpointIndex = questionEl.innerText.length;
 
-  // Include buzzpoint
   const buzSpan = document.createElement('span');
-  buzSpan.textContent = '(#) ';
-  document.getElementById('question').appendChild(buzSpan);
+  buzSpan.className = 'sp-buzzpoint';
+  buzSpan.title = 'Buzzpoint';
+  buzSpan.textContent = '#';
+  questionEl.appendChild(document.createTextNode(' '));
+  questionEl.appendChild(buzSpan);
+  questionEl.appendChild(document.createTextNode(' '));
 
-  document.getElementById('buzz').textContent = 'Reveal';
-  document.getElementById('next').disabled = true;
-  document.getElementById('pause').disabled = true;
+  if (settings.typeToAnswer) {
+    setBarPhase('answering', { clearInput: true, promptText: '' });
+    startAnswerTimer();
+  } else {
+    setBarPhase('self-grade-await');
+    startAnswerTimer();
+  }
 }
 
-/**
- * Clears user stats.
- */
 function clearStats () {
   stats.tens = 0;
   stats.dead = 0;
@@ -633,10 +883,11 @@ function clearStats () {
 
   updateStatDisplay();
   window.sessionStorage.removeItem('tossup-stats');
+  showToast('Session stats cleared.', { type: 'info' });
 }
 
 function stripHtml (html) {
-  return html.replace(/<[^>]*>/g, '');
+  return String(html || '').replace(/<[^>]*>/g, '');
 }
 
 function stringSimilarity (a, b) {
@@ -660,63 +911,90 @@ function stringSimilarity (a, b) {
 async function giveAnswer (givenAnswer) {
   stopTossupTimer();
   currentlyBuzzing = false;
-
   previous.givenAnswer = typeof givenAnswer === 'string' ? givenAnswer : '';
 
+  // Keep morphing input open in `checking` state — prevents flicker on prompt!
+  setBarPhase('checking');
+
   const tossup = tossups[questionNumber - 1];
-  let { directive, directedPrompt, matchedIndex } = await api.checkAnswer(tossup.answer, givenAnswer,
-    {
+  let result;
+  try {
+    result = await api.checkAnswer(tossup.answer, givenAnswer, {
       category: tossup.category,
       question: tossup.question,
       acceptedAnswers: tossup.acceptedAnswers,
       promptAnswers: tossup.promptAnswers,
       rejectAnswers: tossup.rejectAnswers
     });
+  } catch {
+    showToast('Could not check answer — try submitting again.', { type: 'error' });
+    currentlyBuzzing = true;
+    setBarPhase('answering', { clearInput: false });
+    return;
+  }
+
+  let { directive, directedPrompt, matchedIndex } = result;
   tossup.matchedAnswerIndex = matchedIndex;
 
-  // Fuzzy fallback: if rejected but ~90% similar to the main answer, accept
   if (directive === 'reject' && givenAnswer.trim()) {
-    const mainAnswer = stripHtml(tossups[questionNumber - 1].answer).split(/[[(]/)[0].trim();
+    const mainAnswer = stripHtml(tossup.answer).split(/[[(]/)[0].trim();
     if (stringSimilarity(mainAnswer, givenAnswer) >= 0.9) {
       directive = 'accept';
     }
   }
 
   switch (directive) {
-    case 'accept': {
+    case 'accept':
       updateScore(true);
-      if (audio.soundEffects) {
-        audio.correct.play();
-      }
+      if (audio.soundEffects) audio.correct.play();
       logBuzzResult(givenAnswer, 'accept');
-      revealQuestion();
+      revealQuestion({ verdict: 'correct', recordNow: true });
       break;
-    }
+
     case 'reject':
       updateScore(false);
       if (audio.soundEffects) audio.incorrect.play();
       logBuzzResult(givenAnswer, 'reject');
-      if (settings.rebuzz) {
-        document.getElementById('buzz').disabled = false;
-        document.getElementById('buzz').textContent = 'Buzz';
-        document.getElementById('next').disabled = false;
-        document.getElementById('pause').disabled = false;
+      if (settings.rebuzz && tossupTextSplit.length > 0) {
+        setBarPhase('reading');
         startReadingTimer();
         readQuestion();
       } else {
-        revealQuestion();
+        revealQuestion({ verdict: 'incorrect', recordNow: true });
       }
       break;
+
     case 'prompt':
-      document.getElementById('answer-input-group').classList.remove('d-none');
-      document.getElementById('answer-input').focus();
-      document.getElementById('answer-input').placeholder = directedPrompt ? `Prompt: "${directedPrompt}"` : 'Prompt';
+      currentlyBuzzing = true;
+      setBarPhase('answering', {
+        clearInput: true,
+        promptText: directedPrompt || 'Be more specific',
+        placeholder: 'Refine your answer…'
+      });
+      nudgeElement(buzzMorphEl);
+      startAnswerTimer();
       break;
   }
 }
 
+async function finishSelfGradedTossup (wasCorrect) {
+  previous.givenAnswer = '';
+  updateScore(wasCorrect);
+  answerCardEl.dataset.verdict = wasCorrect ? 'correct' : 'incorrect';
+  if (audio.soundEffects) {
+    if (wasCorrect) audio.correct.play();
+    else audio.incorrect.play();
+  }
+  await recordAndRenderPP(tossups[questionNumber - 1]);
+  const startedBonus = await startBonusPhase(wasCorrect);
+  if (!startedBonus) {
+    setBarPhase('resolved');
+  }
+}
+
+// ── Random Tossup Batch Loader ──────────────────────────────────────────────
 async function loadRandomTossups ({ alternateSubcategories, categories, difficulties, maxYear, minYear, number = 1, rounds, setNames, standardOnly, subcategories } = {}) {
-  if (isGuest) return; // guests play the fixed sample instead
+  if (isGuest) return;
   const requestId = ++randomTossupsRequestId;
   randomTossups = [];
   const tossupBatch = await api.getRandomTossup({ alternateSubcategories, categories, difficulties, maxYear, minYear, number, rounds, setNames, standardOnly, subcategories });
@@ -725,10 +1003,6 @@ async function loadRandomTossups ({ alternateSubcategories, categories, difficul
   }
 }
 
-/**
- * Get a random tossup.
- * @returns
- */
 async function getRandomTossup ({ alternateSubcategories, categories, difficulties, minYear, maxYear, rounds, setNames, subcategories, standardOnly } = {}) {
   if (isGuest) return await nextGuestTossup();
   if (randomTossups.length === 0) {
@@ -737,18 +1011,48 @@ async function getRandomTossup ({ alternateSubcategories, categories, difficulti
 
   const randomQuestion = randomTossups.pop();
 
-  // Begin loading the next batch of questions (asynchronously)
   if (randomTossups.length === 0) {
-    loadRandomTossups({ alternateSubcategories, categories, difficulties, maxYear, minYear, number: 20, rounds, setNames, subcategories, standardOnly });
+    loadRandomTossups({ alternateSubcategories, categories, difficulties, maxYear, minYear, number: 20, rounds, setNames, subcategories, standardOnly }).catch(() => {});
   }
 
   return randomQuestion;
 }
 
-async function next () {
+// ── Next / Start Lifecycle ──────────────────────────────────────────────────
+async function startSession () {
   if (nextInFlight) return;
   nextInFlight = true;
   try {
+    showStageLoading('Starting session…');
+    const ok = await prepareModeFromQuery();
+    if (!ok) {
+      ensureQuestionElement();
+      setBarPhase('idle');
+      return;
+    }
+    if (window.matchMedia('(max-width: 991.98px)').matches) {
+      document.getElementById('options').classList.add('d-none');
+    }
+    started = true;
+    await loadNextQuestion();
+  } catch {
+    showStageError('Could not start session', 'Check your connection and try again.');
+  } finally {
+    nextInFlight = false;
+  }
+}
+
+async function next () {
+  if (nextInFlight) return;
+  if (!started) {
+    return startSession();
+  }
+  nextInFlight = true;
+  try {
+    const prevTossup = tossups[questionNumber - 1];
+    if (prevTossup && Object.keys(prevTossup).length > 0 && tossupRevealed) {
+      createTossupCard(prevTossup, { isAdmin: userIsAdmin });
+    }
     await loadNextQuestion();
   } finally {
     nextInFlight = false;
@@ -756,100 +1060,85 @@ async function next () {
 }
 
 async function loadNextQuestion () {
-  // Stop reading the current question:
   stopTossupTimer();
   clearTimeout(timeoutID);
   readGeneration++;
   typing = null;
   currentlyBuzzing = false;
+  tossupRevealed = false;
+  buzzpointIndex = -1;
 
-  if (!previous.recorded && await account.getUsername() && document.getElementById('answer').innerHTML) {
+  if (!previous.recorded && await account.getUsername() && answerEl.innerHTML) {
     const pointValue = previous.isCorrect ? 10 : 0;
-    questionStats.recordTossup(tossups[questionNumber - 1], previous.isCorrect, pointValue, previous.celerity, false, previous.isCorrect ? buzzpointIndex : undefined, previous.givenAnswer);
+    questionStats.recordTossup(
+      tossups[questionNumber - 1],
+      previous.isCorrect,
+      pointValue,
+      previous.celerity,
+      false,
+      previous.isCorrect ? buzzpointIndex : undefined,
+      previous.givenAnswer
+    );
   }
   previous.recorded = false;
   previous.givenAnswer = '';
 
-  document.getElementById('answer').textContent = '';
-  document.getElementById('question').innerHTML = '';
-  document.getElementById('question-report-prompt').classList.add('d-none');
-
-  // Clean up bonus section
+  // Smoothly collapse previous answer & bonus cards
+  setReveal(answerRevealEl, false);
+  answerEl.textContent = '';
+  ppSlotEl.innerHTML = '';
+  answerCardEl.dataset.verdict = '';
   hideBonusSection();
-
-  // Remove admin edit controls from previous question
   clearAdminControls();
 
   const hasNextQuestion = await advanceQuestion();
-
-  if (!hasNextQuestion) {
-    return;
-  }
-
-  document.getElementById('buzz').textContent = 'Buzz';
-  document.getElementById('buzz').disabled = false;
-  document.getElementById('next').innerHTML = 'Skip<span class="kbd-hint">N</span>';
-  document.getElementById('pause').textContent = 'Pause';
-  document.getElementById('pause').disabled = false;
-  document.getElementById('question').innerHTML = '';
-  document.getElementById('set-name-info').textContent = selectedSetSummary();
+  if (!hasNextQuestion) return;
 
   const currentTossup = tossups[questionNumber - 1];
   updateReaderHeader(currentTossup);
+  syncStarAction(currentTossup);
 
   if (userIsAdmin) {
     showAdminControls();
   }
 
   paused = false;
+  setBarPhase('reading');
   startReadingTimer();
   readQuestion();
 }
 
-/**
- * Toggles pausing or resuming the tossup.
- */
 function pause () {
+  if (barPhase !== 'reading') return;
   if (paused) {
-    document.getElementById('buzz').removeAttribute('disabled');
-    document.getElementById('pause').textContent = 'Pause';
+    paused = false;
+    setBarPhase('reading');
     if (settings.tossupTimer && tossupTimerTenths > 0) {
       runTossupTimerInterval();
     }
     readQuestion();
   } else {
-    document.getElementById('buzz').setAttribute('disabled', 'disabled');
-    document.getElementById('pause').textContent = 'Resume';
+    paused = true;
     clearTimeout(timeoutID);
     pauseTossupTimer();
+    setBarPhase('reading');
   }
-  paused = !paused;
 }
 
-/**
- * Returns the base per-letter delay in ms, scaled by reading speed (0\u2013100).
- * Slow end (~speed 0) types around 90ms/letter; fast end (~speed 100) ~12ms/letter.
- */
+// ── Streaming Reader ────────────────────────────────────────────────────────
 function letterDelayMs () {
   const s = Math.max(0, Math.min(100, settings.readingSpeed ?? 50));
   return Math.max(10, 95 - s * 0.85);
 }
 
-/**
- * Reads the question one letter at a time at a steady cadence, with small
- * extra pauses on punctuation so sentences breathe. Cadence scales with
- * settings.readingSpeed.
- */
 function readQuestion () {
-  clearTimeout(timeoutID); // never two reading loops at once
-  if (currentlyBuzzing) {
-    document.getElementById('pause').disabled = true;
-    return;
-  }
+  clearTimeout(timeoutID);
+  if (currentlyBuzzing) return;
+
   if (!typing || typing.index >= typing.chars.length) {
     if (tossupTextSplit.length === 0) {
       typing = null;
-      document.getElementById('pause').disabled = true;
+      pauseBtn.disabled = true;
       return;
     }
     const word = tossupTextSplit.shift();
@@ -859,14 +1148,12 @@ function readQuestion () {
 
   const current = typing;
   const generation = readGeneration;
-  const questionEl = document.getElementById('question');
   const base = letterDelayMs();
 
   function renderNextLetter () {
     if (currentlyBuzzing || generation !== readGeneration || typing !== current) return;
 
     if (current.index >= current.chars.length) {
-      // Word finished. Pause longer on sentence-ending punctuation.
       const word = current.word;
       let extra = 0;
       const last = word.slice(-1);
@@ -876,9 +1163,9 @@ function readQuestion () {
         last2 === '.\u201d' || last2 === '!\u201d' || last2 === '?\u201d' ||
         last === '!' || last === '?'
       ) {
-        extra = base * 6; // sentence break
+        extra = base * 6;
       } else if (last === ',' || last2 === ',\u201d' || last === ';' || last === ':') {
-        extra = base * 2.5; // clause break
+        extra = base * 2.5;
       }
       timeoutID = window.setTimeout(readQuestion, extra);
       return;
@@ -896,101 +1183,179 @@ function readQuestion () {
   renderNextLetter();
 }
 
-async function revealQuestion () {
+// ── Smooth Single-Pass Answer Reveal ────────────────────────────────────────
+async function recordAndRenderPP (t) {
+  if (!t || previous.recorded) return;
+  if (!(await account.getUsername())) return;
+
+  const pointValue = previous.isCorrect ? 10 : 0;
+  const result = await questionStats.recordTossup(
+    t,
+    previous.isCorrect,
+    pointValue,
+    previous.celerity,
+    false,
+    previous.isCorrect ? buzzpointIndex : undefined,
+    previous.givenAnswer
+  );
+  previous.recorded = true;
+
+  if (previous.isCorrect && result) {
+    if (typeof result.pp === 'number' && result.pp > 0) {
+      ppSlotEl.innerHTML = `<span class="pp-pop">+${result.pp.toLocaleString()}<small>pp</small></span>`;
+    } else if (result.replay) {
+      ppSlotEl.innerHTML = '<span class="pp-pop pp-pop-replay" title="You have played this question before, so it earns no PP.">replay · 0 pp</span>';
+    } else if (result.ppReason === 'self-graded') {
+      ppSlotEl.innerHTML = '<span class="pp-pop pp-pop-replay" title="Turn on type-to-answer to earn PP.">self-graded · 0 pp</span>';
+    } else if (result.ppReason === 'before-question') {
+      ppSlotEl.innerHTML = '<span class="pp-pop pp-pop-replay" title="On a passage, buzzes before the question is read earn no PP.">before the question · 0 pp</span>';
+    }
+  }
+}
+
+async function syncStarAction (tossup) {
+  currentStarred = false;
+  updateStarButtonUI();
+  if (!tossup?._id) return;
+  try {
+    currentStarred = Boolean(await star.isStarredTossup(tossup._id));
+    updateStarButtonUI();
+  } catch { /* ignore */ }
+}
+
+function updateStarButtonUI () {
+  actionStarBtn.dataset.starred = currentStarred ? 'true' : 'false';
+  actionStarIcon.textContent = currentStarred ? '★' : '☆';
+  actionStarLabel.textContent = currentStarred ? 'Starred' : 'Star';
+}
+
+async function toggleCurrentStar () {
+  const t = tossups[questionNumber - 1];
+  if (!t?._id) {
+    document.getElementsByClassName('star-tossup')[0]?.click();
+    return;
+  }
+  if (currentStarred) {
+    await star.unstarTossup(t._id);
+    currentStarred = false;
+    updateStarButtonUI();
+    showToast('Removed from starred tossups.', { type: 'info' });
+  } else {
+    const ok = await star.starTossup(t._id);
+    if (ok) {
+      currentStarred = true;
+      updateStarButtonUI();
+      showToast('Saved to starred tossups.', { type: 'success' });
+    }
+  }
+}
+
+async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade = false } = {}) {
   clearTimeout(timeoutID);
   readGeneration++;
   typing = null;
+  tossupRevealed = true;
+
   const t = tossups[questionNumber - 1];
-  document.getElementById('question').innerHTML = insertTokensIntoHTML(t.question, t.question_sanitized, [[buzzpointIndex]], [' (#) ']);
-  document.getElementById('answer').innerHTML = 'ANSWER: ' + formatAnswerList(t.answer, t.acceptedAnswers, t.matchedAnswerIndex);
+  const buzzChip = '<span class="sp-buzzpoint" title="Buzzpoint">#</span>';
+  const renderedHtml = buzzpointIndex >= 0
+    ? insertTokensIntoHTML(t.question, t.question_sanitized, [[buzzpointIndex]], [` ${buzzChip} `])
+    : t.question;
+  questionEl.innerHTML = renderedHtml;
 
-  document.getElementById('buzz').disabled = true;
-  document.getElementById('buzz').textContent = 'Buzz';
-  document.getElementById('next').disabled = false;
-  document.getElementById('next').innerHTML = 'Next<span class="kbd-hint">N</span>';
+  answerEl.innerHTML = 'ANSWER: ' + formatAnswerList(t.answer, t.acceptedAnswers, t.matchedAnswerIndex);
+  answerCardEl.dataset.verdict = verdict;
+  ppSlotEl.innerHTML = '';
 
-  if (t._id) {
-    document.getElementById('question-report-prompt').classList.remove('d-none');
+  // Wire round link inside answer card
+  if (t.set?.name && t.packet?.number) {
+    actionRoundLink.href = roundPageUrl(t.set.name, t.packet.number);
+    actionRoundLink.hidden = false;
+  } else {
+    actionRoundLink.hidden = true;
   }
 
-  // Record this buzz now so we can render the server-computed PP without
-  // exposing the formula to the client. next() will skip its own record call.
-  if (await account.getUsername()) {
-    const pointValue = previous.isCorrect ? 10 : 0;
-    const result = await questionStats.recordTossup(
-      t, previous.isCorrect, pointValue, previous.celerity, false,
-      previous.isCorrect ? buzzpointIndex : undefined,
-      previous.givenAnswer
-    );
-    previous.recorded = true;
-    const ans = document.getElementById('answer');
-    if (previous.isCorrect && result) {
-      if (typeof result.pp === 'number' && result.pp > 0) {
-        ans.insertAdjacentHTML('beforeend',
-          ` <span class="pp-pop">+${result.pp.toLocaleString()}<small>pp</small></span>`);
-      } else if (result.replay) {
-        ans.insertAdjacentHTML('beforeend',
-          ' <span class="pp-pop pp-pop-replay" title="You have played this question before, so it earns no PP.">replay · 0 pp</span>');
-      } else if (result.ppReason === 'self-graded') {
-        ans.insertAdjacentHTML('beforeend',
-          ' <span class="pp-pop pp-pop-replay" title="Turn on type-to-answer to earn PP.">self-graded · 0 pp</span>');
-      } else if (result.ppReason === 'before-question') {
-        ans.insertAdjacentHTML('beforeend',
-          ' <span class="pp-pop pp-pop-replay" title="On a passage, buzzes before the question is read earn no PP.">before the question · 0 pp</span>');
-      }
-    }
+  setReveal(answerRevealEl, true);
+
+  if (awaitSelfGrade) {
+    setBarPhase('self-grade-tossup');
+    return;
   }
 
-  // Start bonus phase if applicable
-  startBonusPhase(previous.isCorrect);
+  if (recordNow) {
+    await recordAndRenderPP(t);
+  }
+
+  const startedBonus = await startBonusPhase(previous.isCorrect);
+  if (!startedBonus) {
+    setBarPhase('resolved');
+  }
 }
 
-// ── Bonus handling ──────────────────────────────────────────────────────────
-
+// ── Bonus Handling (Dynamic Part Chips + Unified Morph Bar) ─────────────────
 function hideBonusSection () {
-  document.getElementById('bonus-section').classList.add('d-none');
-  document.getElementById('bonus-answer-input-group').classList.add('d-none');
-  document.getElementById('bonus-got-it').classList.add('d-none');
-  document.getElementById('bonus-missed-it').classList.add('d-none');
-  document.getElementById('bonus-next-part').classList.add('d-none');
-  document.getElementById('bonus-done').classList.add('d-none');
-  document.getElementById('bonus-answer').textContent = '';
-  document.getElementById('bonus-question').textContent = '';
-  document.getElementById('bonus-score').textContent = '';
-  document.getElementById('bonus-progress').textContent = '';
+  setReveal(bonusRevealWrapEl, false);
+  setReveal(bonusAnswerRevealEl, false);
+  bonusAnswerEl.textContent = '';
+  bonusQuestionEl.textContent = '';
+  bonusScoreEl.textContent = '';
+  bonusProgressEl.textContent = '';
+  bonusPartsEl.innerHTML = '';
   inBonusPhase = false;
   currentBonus = null;
   currentBonusPart = 0;
   bonusPointsPerPart = [];
+  bonusPartStates = [];
+}
+
+function renderBonusPartChips () {
+  if (!currentBonus) return;
+  bonusPartsEl.innerHTML = '';
+  for (let i = 0; i < currentBonus.parts.length; i++) {
+    const state = bonusPartStates[i] || 'upcoming';
+    const chip = document.createElement('div');
+    chip.className = 'bonus-part-chip';
+    chip.dataset.part = String(i + 1);
+    chip.dataset.state = state;
+    if (state === 'correct') chip.innerHTML = `${i + 1} <span aria-label="correct">✓</span>`;
+    else if (state === 'missed') chip.innerHTML = `${i + 1} <span aria-label="missed">✗</span>`;
+    else chip.textContent = String(i + 1);
+    bonusPartsEl.appendChild(chip);
+  }
 }
 
 async function startBonusPhase (wasCorrect) {
-  if (!settings.readBoni) return;
-  if (!wasCorrect && !settings.boniOnDrop) return;
+  if (!settings.readBoni) return false;
+  if (!wasCorrect && !settings.boniOnDrop) return false;
 
   const tossup = tossups[questionNumber - 1];
-  if (!tossup) return;
+  if (!tossup) return false;
 
   const setName = tossup.set?.name || query.setName;
-  const packetNumber = tossup.packet?.number || query.packetNumbers[0];
+  const packetNumber = tossup.packet?.number || query.packetNumbers?.[0];
   const tossupNum = tossup.questionNumber || tossup.number;
 
-  if (!setName || !packetNumber || !tossupNum) return;
+  if (!setName || !packetNumber || !tossupNum) return false;
 
-  const bonus = await api.getBonusForTossup(setName, packetNumber, tossupNum);
-  if (!bonus || !bonus.parts || bonus.parts.length === 0) return;
+  let bonus;
+  try {
+    bonus = await api.getBonusForTossup(setName, packetNumber, tossupNum);
+  } catch {
+    return false;
+  }
+  if (!bonus || !bonus.parts || bonus.parts.length === 0) return false;
 
   currentBonus = bonus;
   currentBonusPart = 0;
   bonusCorrect = 0;
   bonusTotal = bonus.parts.length;
   bonusPointsPerPart = new Array(bonus.parts.length).fill(0);
+  bonusPartStates = new Array(bonus.parts.length).fill('upcoming');
   inBonusPhase = true;
 
-  document.getElementById('bonus-section').classList.remove('d-none');
-  document.getElementById('next').disabled = true;
-
+  setReveal(bonusRevealWrapEl, true);
   showBonusPart();
+  return true;
 }
 
 function showBonusPart () {
@@ -999,37 +1364,50 @@ function showBonusPart () {
     return;
   }
 
-  const partNum = currentBonusPart + 1;
-  document.getElementById('bonus-progress').textContent = `(B${partNum} of ${currentBonus.parts.length})`;
-  document.getElementById('bonus-question').textContent = `B${partNum}: ${currentBonus.parts[currentBonusPart]}`;
-  document.getElementById('bonus-answer').textContent = '';
+  bonusPartStates[currentBonusPart] = 'active';
+  renderBonusPartChips();
 
-  document.getElementById('bonus-reveal').classList.remove('d-none');
-  document.getElementById('bonus-reveal').disabled = false;
-  document.getElementById('bonus-next-part').classList.add('d-none');
-  document.getElementById('bonus-done').classList.add('d-none');
+  const partNum = currentBonusPart + 1;
+  bonusProgressEl.textContent = `(B${partNum} of ${currentBonus.parts.length})`;
+  bonusQuestionEl.textContent = `B${partNum}: ${currentBonus.parts[currentBonusPart]}`;
+  bonusAnswerEl.textContent = '';
+  setReveal(bonusAnswerRevealEl, false);
 
   if (settings.typeToAnswer) {
-    document.getElementById('bonus-answer-input-group').classList.remove('d-none');
-    document.getElementById('bonus-answer-input').value = '';
-    document.getElementById('bonus-answer-input').focus();
+    setBarPhase('bonus-input', {
+      clearInput: true,
+      promptText: '',
+      placeholder: `Bonus B${partNum} answer…`
+    });
+  } else {
+    setBarPhase('bonus-reveal-wait');
   }
 }
 
 async function giveBonusAnswer (givenAnswer) {
   if (!currentBonus) return;
 
+  setBarPhase('checking');
+
   const correctAnswer = currentBonus.answers[currentBonusPart];
-  let { directive, matchedIndex } = await api.checkAnswer(correctAnswer, givenAnswer, {
-    category: currentBonus.category,
-    question: currentBonus.parts[currentBonusPart],
-    acceptedAnswers: currentBonus.acceptedAnswers?.[currentBonusPart],
-    promptAnswers: currentBonus.promptAnswers?.[currentBonusPart],
-    rejectAnswers: currentBonus.rejectAnswers?.[currentBonusPart]
-  });
+  let result;
+  try {
+    result = await api.checkAnswer(correctAnswer, givenAnswer, {
+      category: currentBonus.category,
+      question: currentBonus.parts[currentBonusPart],
+      acceptedAnswers: currentBonus.acceptedAnswers?.[currentBonusPart],
+      promptAnswers: currentBonus.promptAnswers?.[currentBonusPart],
+      rejectAnswers: currentBonus.rejectAnswers?.[currentBonusPart]
+    });
+  } catch {
+    showToast('Could not check bonus answer — try again.', { type: 'error' });
+    setBarPhase('bonus-input', { clearInput: false });
+    return;
+  }
+
+  let { directive, directedPrompt, matchedIndex } = result;
   (currentBonus.matchedAnswerIndex ??= [])[currentBonusPart] = matchedIndex;
 
-  // Fuzzy fallback
   if (directive === 'reject' && givenAnswer.trim()) {
     const mainAnswer = stripHtml(correctAnswer).split(/[[(]/)[0].trim();
     if (stringSimilarity(mainAnswer, givenAnswer) >= 0.9) {
@@ -1037,20 +1415,26 @@ async function giveBonusAnswer (givenAnswer) {
     }
   }
 
-  if (directive === 'accept') {
+  if (directive === 'prompt') {
+    setBarPhase('bonus-input', {
+      clearInput: true,
+      promptText: directedPrompt || 'Be more specific',
+      placeholder: 'Refine bonus answer…'
+    });
+    nudgeElement(buzzMorphEl);
+    return;
+  }
+
+  const wasCorrect = directive === 'accept';
+  if (wasCorrect) {
     bonusCorrect++;
     bonusPointsPerPart[currentBonusPart] = 5;
     if (audio.soundEffects) audio.correct.play();
-  } else if (directive === 'prompt') {
-    document.getElementById('bonus-answer-input-group').classList.remove('d-none');
-    document.getElementById('bonus-answer-input').focus();
-    document.getElementById('bonus-answer-input').placeholder = 'Prompt - be more specific';
-    return;
   } else {
     if (audio.soundEffects) audio.incorrect.play();
   }
 
-  revealBonusAnswer(directive === 'accept');
+  revealBonusAnswer(wasCorrect);
 }
 
 function bonusPartAnswer (answer) {
@@ -1062,28 +1446,26 @@ function revealBonusAnswer (wasCorrect) {
   if (!currentBonus) return;
 
   const answer = currentBonus.answers[currentBonusPart];
-  const answerEl = document.getElementById('bonus-answer');
-  answerEl.innerHTML = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>`;
+  let html = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>`;
   if (wasCorrect !== undefined) {
-    answerEl.innerHTML += wasCorrect
-      ? ' <span class="badge bg-success">Correct</span>'
-      : ' <span class="badge bg-danger">Incorrect</span>';
+    bonusPartStates[currentBonusPart] = wasCorrect ? 'correct' : 'missed';
+    renderBonusPartChips();
+    html += wasCorrect
+      ? ' <span class="badge bg-success ms-1">Correct</span>'
+      : ' <span class="badge bg-danger ms-1">Incorrect</span>';
   }
-
-  document.getElementById('bonus-reveal').classList.add('d-none');
-  document.getElementById('bonus-answer-input-group').classList.add('d-none');
+  bonusAnswerEl.innerHTML = html;
+  setReveal(bonusAnswerRevealEl, true);
 
   const manualGrade = wasCorrect === undefined;
   const isLastPart = currentBonusPart >= currentBonus.parts.length - 1;
 
   if (manualGrade) {
-    document.getElementById('bonus-got-it').classList.remove('d-none');
-    document.getElementById('bonus-missed-it').classList.remove('d-none');
+    setBarPhase('self-grade-bonus');
   } else if (isLastPart) {
-    document.getElementById('bonus-done').classList.remove('d-none');
-    document.getElementById('bonus-score').textContent = `Bonus: ${bonusCorrect}/${bonusTotal} correct`;
+    finishBonusPhase();
   } else {
-    document.getElementById('bonus-next-part').classList.remove('d-none');
+    setBarPhase('bonus-next');
   }
 }
 
@@ -1092,22 +1474,23 @@ function markBonusPart (wasCorrect) {
   if (wasCorrect) {
     bonusCorrect++;
     bonusPointsPerPart[currentBonusPart] = 5;
+    if (audio.soundEffects) audio.correct.play();
+  } else if (audio.soundEffects) {
+    audio.incorrect.play();
   }
-  const answerEl = document.getElementById('bonus-answer');
-  const answer = currentBonus.answers[currentBonusPart];
-  answerEl.innerHTML = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>` + (wasCorrect
-    ? ' <span class="badge bg-success">Correct</span>'
-    : ' <span class="badge bg-danger">Incorrect</span>');
+  bonusPartStates[currentBonusPart] = wasCorrect ? 'correct' : 'missed';
+  renderBonusPartChips();
 
-  document.getElementById('bonus-got-it').classList.add('d-none');
-  document.getElementById('bonus-missed-it').classList.add('d-none');
+  const answer = currentBonus.answers[currentBonusPart];
+  bonusAnswerEl.innerHTML = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>` + (wasCorrect
+    ? ' <span class="badge bg-success ms-1">Correct</span>'
+    : ' <span class="badge bg-danger ms-1">Incorrect</span>');
 
   const isLastPart = currentBonusPart >= currentBonus.parts.length - 1;
   if (isLastPart) {
-    document.getElementById('bonus-done').classList.remove('d-none');
-    document.getElementById('bonus-score').textContent = `Bonus: ${bonusCorrect}/${bonusTotal} correct`;
+    finishBonusPhase();
   } else {
-    document.getElementById('bonus-next-part').classList.remove('d-none');
+    setBarPhase('bonus-next');
   }
 }
 
@@ -1120,28 +1503,10 @@ function advanceBonusPart () {
   }
 }
 
-function advanceWithN () {
-  if (inBonusPhase) {
-    const done = document.getElementById('bonus-done');
-    const nextPart = document.getElementById('bonus-next-part');
-    const reveal = document.getElementById('bonus-reveal');
-    if (done && !done.classList.contains('d-none')) { done.click(); return; }
-    if (nextPart && !nextPart.classList.contains('d-none')) { nextPart.click(); return; }
-    if (reveal && !reveal.classList.contains('d-none')) { reveal.click(); return; }
-    return;
-  }
-  document.getElementById('next').click();
-}
-
 async function finishBonusPhase () {
   inBonusPhase = false;
-  document.getElementById('next').disabled = false;
-  document.getElementById('bonus-reveal').classList.add('d-none');
-  document.getElementById('bonus-got-it').classList.add('d-none');
-  document.getElementById('bonus-missed-it').classList.add('d-none');
-  document.getElementById('bonus-next-part').classList.add('d-none');
-  document.getElementById('bonus-done').classList.add('d-none');
-  document.getElementById('bonus-score').textContent = `Bonus: ${bonusCorrect}/${bonusTotal} correct`;
+  bonusScoreEl.textContent = `Bonus complete: ${bonusCorrect}/${bonusTotal} correct (${bonusCorrect * 5} pts)`;
+  setBarPhase('resolved');
 
   const bonusSnapshot = currentBonus;
   const pointsSnapshot = bonusPointsPerPart.slice();
@@ -1156,17 +1521,11 @@ async function finishBonusPhase () {
   }
 }
 
-// ── Admin controls ─────────────────────────────────────────────────────────
-
+// ── Admin Controls ──────────────────────────────────────────────────────────
 function clearAdminControls () {
-  const existing = document.getElementById('admin-controls');
-  if (existing) existing.remove();
-
-  const editBtn = document.getElementById('admin-edit-btn');
-  if (editBtn) editBtn.remove();
-
-  const catSelect = document.getElementById('admin-cat-select');
-  if (catSelect) catSelect.remove();
+  document.getElementById('admin-controls')?.remove();
+  document.getElementById('admin-edit-btn')?.remove();
+  document.getElementById('admin-cat-select')?.remove();
 
   const catBadge = document.getElementById('question-category');
   if (catBadge) {
@@ -1185,18 +1544,14 @@ function showAdminControls () {
 
   clearAdminControls();
 
-  // Empty container below the answer — the edit area is rendered here when Edit is clicked.
   const container = document.createElement('div');
   container.id = 'admin-controls';
   container.className = 'mt-2 mb-2';
-  const answerEl = document.getElementById('answer');
-  answerEl.parentNode.insertBefore(container, answerEl.nextSibling);
+  answerRevealEl.parentNode.insertBefore(container, answerRevealEl.nextSibling);
 
-  // Make the category badge itself act as the "change category" trigger.
   renderQuestionCategoryBadge(currentTossup, { adminClickable: true });
   const catBadge = document.getElementById('question-category');
 
-  // Edit button sits right next to the category badge.
   const editBtn = document.createElement('button');
   editBtn.type = 'button';
   editBtn.id = 'admin-edit-btn';
@@ -1210,16 +1565,13 @@ function showAdminControls () {
 
 function openCategoryDropdown (tossup) {
   const catBadge = document.getElementById('question-category');
-  if (!catBadge) return;
-  if (document.getElementById('admin-cat-select')) return;
+  if (!catBadge || document.getElementById('admin-cat-select')) return;
 
   const select = document.createElement('select');
   select.id = 'admin-cat-select';
   const currentCatClass = categoryClassName(tossup.category);
   select.className = `admin-category-select ${currentCatClass}`.trim();
-  if (tossup.category) {
-    select.setAttribute('data-cat', tossup.category);
-  }
+  if (tossup.category) select.setAttribute('data-cat', tossup.category);
 
   const placeholder = document.createElement('option');
   placeholder.value = '';
@@ -1257,24 +1609,20 @@ function openCategoryDropdown (tossup) {
         renderQuestionCategoryBadge(tossup, { adminClickable: true });
         showAdminToast('Category saved: ' + newCategory);
         return;
-      } else {
-        window.alert('Failed to update category (status ' + resp.status + ').');
       }
+      showToast('Failed to update category (status ' + resp.status + ').', { type: 'error' });
     } catch (e) {
-      window.alert('Failed to update category: ' + e.message);
+      showToast('Failed to update category: ' + e.message, { type: 'error' });
     }
     revert();
   });
 
-  select.addEventListener('blur', function () {
-    setTimeout(revert, 150);
-  });
+  select.addEventListener('blur', () => setTimeout(revert, 150));
 }
 
 function enterEditMode (tossup) {
   const container = document.getElementById('admin-controls');
-  if (!container) return;
-  if (container.querySelector('.admin-edit-area')) return;
+  if (!container || container.querySelector('.admin-edit-area')) return;
 
   const editBtn = document.getElementById('admin-edit-btn');
   if (editBtn) editBtn.classList.add('d-none');
@@ -1333,18 +1681,21 @@ function enterEditMode (tossup) {
         tossup.answer = newAnswer;
         tossup.answer_sanitized = newAnswerSanitized;
 
-        document.getElementById('question').innerHTML = insertTokensIntoHTML(tossup.question, tossup.question_sanitized, [[buzzpointIndex]], [' (#) ']);
-        document.getElementById('answer').innerHTML = 'ANSWER: ' + formatAnswerline(tossup.answer);
+        const buzzChip = '<span class="sp-buzzpoint" title="Buzzpoint">#</span>';
+        questionEl.innerHTML = buzzpointIndex >= 0
+          ? insertTokensIntoHTML(tossup.question, tossup.question_sanitized, [[buzzpointIndex]], [` ${buzzChip} `])
+          : tossup.question;
+        answerEl.innerHTML = 'ANSWER: ' + formatAnswerline(tossup.answer);
 
         exitEdit();
         showAdminToast('Question saved');
       } else {
-        window.alert('Failed to save changes (status ' + resp.status + '). Make sure the server has been restarted.');
+        showToast('Failed to save changes (status ' + resp.status + ').', { type: 'error' });
         saveBtn.disabled = false;
         saveBtn.textContent = 'Save';
       }
     } catch (e) {
-      window.alert('Failed to save changes: ' + e.message);
+      showToast('Failed to save changes: ' + e.message, { type: 'error' });
       saveBtn.disabled = false;
       saveBtn.textContent = 'Save';
     }
@@ -1355,24 +1706,18 @@ function enterEditMode (tossup) {
   cancelBtn.textContent = 'Cancel';
   cancelBtn.addEventListener('click', exitEdit);
 
-  btnGroup.appendChild(saveBtn);
-  btnGroup.appendChild(cancelBtn);
-
-  editArea.appendChild(qLabel);
-  editArea.appendChild(qTextarea);
-  editArea.appendChild(aLabel);
-  editArea.appendChild(aTextarea);
-  editArea.appendChild(btnGroup);
-
+  btnGroup.append(saveBtn, cancelBtn);
+  editArea.append(qLabel, qTextarea, aLabel, aTextarea, btnGroup);
   container.appendChild(editArea);
 }
 
+// ── Score & Statline ────────────────────────────────────────────────────────
 function updateScore (isCorrect) {
   const endOfQuestion = (tossupTextSplit.length === 0);
   const points = isCorrect ? 10 : 0;
 
   const characterCount = tossupTextSplit.join(' ').length;
-  const celerity = characterCount / tossupText.length;
+  const celerity = tossupText.length ? characterCount / tossupText.length : 0;
 
   if (isCorrect) {
     stats.tens += 1;
@@ -1388,13 +1733,9 @@ function updateScore (isCorrect) {
 
   updateStatDisplay();
   window.sessionStorage.setItem('tossup-stats', JSON.stringify(stats));
-
   return points;
 }
 
-/**
- * Updates the displayed stat line.
- */
 function updateStatDisplay () {
   const { tens, dead, points, totalCorrectCelerity } = stats;
   const numTossups = tens + dead;
@@ -1403,11 +1744,94 @@ function updateStatDisplay () {
   const includePlural = (numTossups === 1) ? '' : 's';
   document.getElementById('statline').innerHTML =
     `${tens}/${dead} with ${numTossups} tossup${includePlural} seen (${points} pts, celerity: ${celerity})`;
-
-  // disable clear stats button if no stats
   document.getElementById('clear-stats').disabled = (numTossups === 0);
 }
 
+// ── Event Listeners ─────────────────────────────────────────────────────────
+buzzBtn.addEventListener('click', () => {
+  buzzBtn.blur();
+  switch (barPhase) {
+    case 'idle':
+      startSession();
+      break;
+    case 'reading':
+      if (!paused) buzz();
+      break;
+    case 'self-grade-await':
+      stopTossupTimer();
+      currentlyBuzzing = false;
+      revealQuestion({ verdict: '', recordNow: false, awaitSelfGrade: true });
+      break;
+    case 'bonus-reveal-wait':
+      revealBonusAnswer(undefined);
+      break;
+    case 'bonus-next':
+      advanceBonusPart();
+      break;
+    case 'resolved':
+      next();
+      break;
+  }
+});
+
+pauseBtn.addEventListener('click', () => {
+  pauseBtn.blur();
+  pause();
+});
+
+secondaryBtn.addEventListener('click', () => {
+  secondaryBtn.blur();
+  if (barPhase === 'reading') {
+    next();
+  } else if (barPhase === 'bonus-input') {
+    answerInput.blur();
+    revealBonusAnswer(undefined);
+  }
+});
+
+answerForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  const given = answerInput.value;
+  if (barPhase === 'answering') {
+    giveAnswer(given);
+  } else if (barPhase === 'bonus-input') {
+    giveBonusAnswer(given);
+  }
+});
+
+gradeYesBtn.addEventListener('click', () => {
+  gradeYesBtn.blur();
+  if (barPhase === 'self-grade-tossup') finishSelfGradedTossup(true);
+  else if (barPhase === 'self-grade-bonus') markBonusPart(true);
+});
+
+gradeNoBtn.addEventListener('click', () => {
+  gradeNoBtn.blur();
+  if (barPhase === 'self-grade-tossup') finishSelfGradedTossup(false);
+  else if (barPhase === 'self-grade-bonus') markBonusPart(false);
+});
+
+actionStarBtn.addEventListener('click', () => {
+  actionStarBtn.blur();
+  toggleCurrentStar();
+});
+
+actionCopyIdBtn.addEventListener('click', () => {
+  actionCopyIdBtn.blur();
+  const id = tossups[questionNumber - 1]?._id ?? '';
+  if (!id) return;
+  navigator.clipboard.writeText(id).then(() => {
+    showToast('Question ID copied.', { type: 'info' });
+  }).catch(() => {});
+});
+
+setApplyNowBtn?.addEventListener('click', () => {
+  if (setChangedNoteEl) setChangedNoteEl.hidden = true;
+  next();
+});
+
+// Category checkboxes (synced by sidebar chips)
 document.querySelectorAll('#categories input').forEach(input => {
   input.addEventListener('click', function () {
     this.blur();
@@ -1417,62 +1841,8 @@ document.querySelectorAll('#categories input').forEach(input => {
   });
 });
 
-document.querySelectorAll('#rounds input').forEach(input => {
-  input.addEventListener('click', function () {
-    this.blur();
-    categoryManager.updateRound(input.dataset.round);
-    categoryManager.loadCategoryModal();
-    persistCategoryQuery();
-  });
-});
-
-document.querySelectorAll('#alternate-subcategories input').forEach(input => {
-  input.addEventListener('click', function () {
-    this.blur();
-    categoryManager.updateAlternateSubcategory(input.id);
-    categoryManager.loadCategoryModal();
-    persistCategoryQuery();
-  });
-});
-
-document.getElementById('answer-form').addEventListener('submit', function (event) {
-  event.preventDefault();
-  event.stopPropagation();
-
-  const answer = document.getElementById('answer-input').value;
-
-  document.getElementById('answer-input').value = '';
-  document.getElementById('answer-input').blur();
-  document.getElementById('answer-input').placeholder = 'Enter answer';
-  document.getElementById('answer-input-group').classList.add('d-none');
-
-  giveAnswer(answer);
-});
-
-document.getElementById('buzz').addEventListener('click', function () {
-  this.blur();
-
-  // reveal answer on second click when NOT using type to answer
-  if (currentlyBuzzing) {
-    stopTossupTimer();
-    currentlyBuzzing = false;
-    updateScore(true);
-    revealQuestion();
-    return;
-  }
-
-  buzz();
-  startAnswerTimer();
-
-  if (settings.typeToAnswer) {
-    document.getElementById('answer-input-group').classList.remove('d-none');
-    document.getElementById('answer-input').focus();
-    this.disabled = true;
-  }
-});
-
-document.getElementById('category-modal').addEventListener('hidden.bs.modal', function () {
-  loadRandomTossups(query);
+document.getElementById('category-modal').addEventListener('hidden.bs.modal', () => {
+  loadRandomTossups(query).catch(() => {});
   window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
 });
 
@@ -1481,100 +1851,11 @@ document.getElementById('clear-stats').addEventListener('click', function () {
   clearStats();
 });
 
-document.getElementById('next').addEventListener('click', async function () {
-  this.blur();
-  if (nextInFlight) return; // the next question is still loading
-  if (!started) {
-    const selectedNames = selectedSetNames();
-    useSetMode = selectedNames.length === 1;
-    if (selectedNames.some(name => !api.getSetList().includes(name))) {
-      window.alert('Set name not found.');
-      return;
-    }
-    if (query.packetNumbers.length === 0 && useSetMode) {
-      // If no packets selected, select all
-      query.packetNumbers = Array.from({ length: maxPacketNumber }, (_, i) => i + 1);
-    }
-    if (window.matchMedia('(max-width: 991.98px)').matches) {
-      document.getElementById('options').classList.add('d-none');
-    }
-    document.getElementById('toggle-options').disabled = false;
-    if (useSetMode) {
-      queryLock();
-      try {
-        tossups = await api.getPacketTossups(query.setName, query.packetNumbers[0]);
-      } finally {
-        queryUnlock();
-      }
-    }
-    started = true;
-    next();
-    return;
-  }
-  createTossupCard(tossups[questionNumber - 1], { isAdmin: userIsAdmin });
-  next();
-});
-
-// document.getElementById('packet-number').addEventListener('change', function () {
-//   // if field is blank, store blank result in `query`
-//   query.packetNumbers = rangeToArray(this.value.trim(), 0);
-//   window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
-//   query.packetNumbers = rangeToArray(this.value.trim(), maxPacketNumber);
-// });
-
-document.getElementById('pause').addEventListener('click', function () {
-  this.blur();
-  pause();
-});
-
-// document.getElementById('question-number').addEventListener('change', function () {
-//   questionNumber = document.getElementById('question-number').value;
-//   if (questionNumber === '') {
-//     questionNumber = '1';
-//   }
-//   questionNumber = parseInt(questionNumber) - 1;
-//   window.localStorage.setItem('questionNumberTossupSave', document.getElementById('question-number').value);
-// });
-
 document.getElementById('reading-speed').addEventListener('input', function () {
-  settings.readingSpeed = this.value;
+  settings.readingSpeed = Number(this.value);
   document.getElementById('reading-speed-display').textContent = this.value;
   window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
 });
-
-document.getElementById('report-question-submit').addEventListener('click', function () {
-  const reasons = Array.from(document.querySelectorAll('#report-question-modal .report-question-reason:checked')).map(input => input.value);
-  if (reasons.length === 0) {
-    window.alert('Please select at least one issue.');
-    return;
-  }
-
-  api.reportQuestion(
-    document.getElementById('report-question-id').value,
-    reasons,
-    document.getElementById('report-question-description').value
-  );
-});
-
-async function applySetNames (setNames) {
-  query.setNames = [...new Set((setNames || []).map(s => String(s || '').trim()).filter(Boolean))];
-  query.setName = query.setNames.length === 1 ? query.setNames[0] : '';
-  query.packetNumbers = [];
-  if (query.setName) {
-    maxPacketNumber = await api.getNumPackets(query.setName);
-  } else {
-    maxPacketNumber = 24;
-  }
-  // Reset the random tossup queue so the next "Start" actually pulls from
-  // the new selection (or back to fully-random if cleared).
-  randomTossups = [];
-  window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
-}
-
-function applyPacketSelection (numbers) {
-  query.packetNumbers = (numbers || []).slice();
-  window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
-}
 
 document.getElementById('report-current-question').addEventListener('click', function (event) {
   event.preventDefault();
@@ -1584,30 +1865,35 @@ document.getElementById('report-current-question').addEventListener('click', fun
   bootstrap.Modal.getOrCreateInstance(document.getElementById('report-question-modal')).show();
 });
 
+document.getElementById('report-question-submit').addEventListener('click', function () {
+  const reasons = Array.from(document.querySelectorAll('#report-question-modal .report-question-reason:checked')).map(input => input.value);
+  if (reasons.length === 0) {
+    showToast('Please select at least one issue.', { type: 'error' });
+    return;
+  }
+  api.reportQuestion(
+    document.getElementById('report-question-id').value,
+    reasons,
+    document.getElementById('report-question-description').value
+  );
+});
+
 document.getElementById('report-question-modal').addEventListener('hidden.bs.modal', function () {
-  document.querySelectorAll('#report-question-modal .report-question-reason').forEach(input => {
-    input.checked = false;
-  });
+  document.querySelectorAll('#report-question-modal .report-question-reason').forEach(input => { input.checked = false; });
   document.getElementById('report-question-description').value = '';
 });
 
 document.getElementById('toggle-show-history').addEventListener('click', function () {
   this.blur();
   settings.showHistory = this.checked;
-
-  if (this.checked) {
-    document.getElementById('room-history').classList.remove('d-none');
-  } else {
-    document.getElementById('room-history').classList.add('d-none');
-  }
-
+  document.getElementById('room-history').classList.toggle('d-none', !this.checked);
   window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
 });
 
 document.getElementById('toggle-standard-only').addEventListener('click', function () {
   this.blur();
   query.standardOnly = this.checked;
-  loadRandomTossups(query);
+  loadRandomTossups(query).catch(() => {});
   window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
 });
 
@@ -1643,77 +1929,83 @@ document.getElementById('toggle-boni-on-drop').addEventListener('click', functio
   window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
 });
 
-// Bonus UI event listeners
-document.getElementById('bonus-reveal').addEventListener('click', function () {
-  this.blur();
-  revealBonusAnswer(undefined);
-});
-
-document.getElementById('bonus-got-it').addEventListener('click', function () {
-  this.blur();
-  markBonusPart(true);
-});
-
-document.getElementById('bonus-missed-it').addEventListener('click', function () {
-  this.blur();
-  markBonusPart(false);
-});
-
-document.getElementById('bonus-next-part').addEventListener('click', function () {
-  this.blur();
-  advanceBonusPart();
-});
-
-document.getElementById('bonus-done').addEventListener('click', function () {
-  this.blur();
-  finishBonusPhase();
-});
-
-document.getElementById('bonus-answer-form').addEventListener('submit', function (event) {
-  event.preventDefault();
-  event.stopPropagation();
-
-  const answer = document.getElementById('bonus-answer-input').value;
-  document.getElementById('bonus-answer-input').value = '';
-  document.getElementById('bonus-answer-input').placeholder = 'Enter bonus answer';
-
-  giveBonusAnswer(answer);
-});
-
+// ── Keyboard Shortcuts ──────────────────────────────────────────────────────
 document.addEventListener('keydown', (event) => {
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  if (document.querySelector('.modal.show')) return;
 
-  switch (event.key) {
-    case ' ':
-      document.getElementById('buzz').click();
-      // Prevent spacebar from scrolling the page:
-      if (event.target === document.body) event.preventDefault();
-      break;
-    case 'k':
-      document.getElementsByClassName('card-header-clickable')[0].click();
-      break;
-    case 't':
-      document.getElementsByClassName('star-tossup')[0].click();
-      break;
-    case 'y':
-      navigator.clipboard.writeText(tossups[0]?._id ?? '');
+  // Escape inside bonus-input reveals the bonus answer for self-grading
+  if (event.key === 'Escape' && document.activeElement === answerInput && barPhase === 'bonus-input') {
+    event.preventDefault();
+    answerInput.blur();
+    revealBonusAnswer(undefined);
+    return;
+  }
+
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+  const key = event.key.toLowerCase();
+
+  if (event.key === ' ') {
+    if (barPhase === 'reading' || barPhase === 'self-grade-await' || barPhase === 'bonus-reveal-wait') {
+      event.preventDefault();
+      buzzBtn.click();
+    }
+    return;
+  }
+
+  if (event.key === 'Enter') {
+    if (barPhase === 'resolved' || barPhase === 'bonus-next' || barPhase === 'idle') {
+      event.preventDefault();
+      buzzBtn.click();
+    }
+    return;
+  }
+
+  switch (key) {
+    case 's':
+      if (barPhase === 'idle') buzzBtn.click();
+      else if (barPhase === 'reading') secondaryBtn.click();
+      else if (barPhase === 'resolved' || barPhase === 'bonus-next') buzzBtn.click();
       break;
     case 'n':
-      advanceWithN();
+      if (barPhase === 'reading') secondaryBtn.click();
+      else if (barPhase === 'resolved' || barPhase === 'bonus-next' || barPhase === 'idle') buzzBtn.click();
+      else if (barPhase === 'bonus-reveal-wait') revealBonusAnswer(undefined);
       break;
     case 'p':
-      document.getElementById('pause').click();
+      if (barPhase === 'reading') pause();
       break;
-    case 's':
-      advanceWithN();
+    case 'r':
+      if (barPhase === 'bonus-reveal-wait' || barPhase === 'bonus-input') revealBonusAnswer(undefined);
       break;
+    case '1':
+    case 'g':
+      if (barPhase === 'self-grade-tossup' || barPhase === 'self-grade-bonus') gradeYesBtn.click();
+      break;
+    case '2':
+    case 'x':
+      if (barPhase === 'self-grade-tossup' || barPhase === 'self-grade-bonus') gradeNoBtn.click();
+      break;
+    case 't':
+      toggleCurrentStar();
+      break;
+    case 'k':
+      document.getElementsByClassName('card-header-clickable')[0]?.click();
+      break;
+    case 'y': {
+      const id = tossups[questionNumber - 1]?._id ?? '';
+      if (id) {
+        navigator.clipboard.writeText(id).then(() => {
+          showToast('Question ID copied.', { type: 'info' });
+        }).catch(() => {});
+      }
+      break;
+    }
   }
 });
 
-categoryManager.loadCategoryModal();
-
-// The sign-in prompt: after the sample questions run out, or (with `names`) when
-// a guest picks a set. Swaps out the set picker, since Bootstrap can't stack modals.
+// ── Guest Sign-In & Unified Set Picker Init ─────────────────────────────────
 function promptGuestSignIn (names) {
   document.getElementById('guest-modal-text').textContent = names
     ? `${names.length === 1 ? names[0] : `These ${names.length} sets`} and every other set need a free account. Without one you can keep playing the ${GUEST_LIMIT} sample questions.`
@@ -1728,15 +2020,46 @@ function promptGuestSignIn (names) {
   }
 }
 
+async function applySetNames (setNames) {
+  query.setNames = [...new Set((setNames || []).map(s => String(s || '').trim()).filter(Boolean))];
+  query.setName = query.setNames.length === 1 ? query.setNames[0] : '';
+  query.packetNumbers = [];
+  if (query.setName) {
+    maxPacketNumber = await api.getNumPackets(query.setName).catch(() => 24);
+  } else {
+    maxPacketNumber = 24;
+  }
+  randomTossups = [];
+  window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
+
+  if (started) {
+    setSelectionDirty = true;
+    if (setChangedNoteEl) setChangedNoteEl.hidden = false;
+  }
+}
+
+function applyPacketSelection (numbers) {
+  query.packetNumbers = (numbers || []).slice();
+  window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
+  if (started) {
+    setSelectionDirty = true;
+    if (setChangedNoteEl) setChangedNoteEl.hidden = false;
+  }
+}
+
+categoryManager.loadCategoryModal();
+
 initSetSelector({
   sets: api.getSetList(),
   isNew: api.isSetNew,
   isPrivate: api.isSetPrivate,
   isLocked: () => isGuest,
+  showRoundsFilter: true,
   state: {
     setName: query.setName || '',
     setNames: selectedSetNames(),
     packetNumbers: query.packetNumbers || [],
+    rounds: query.rounds || [],
     difficulties: query.difficulties || [],
     minYear: query.minYear,
     maxYear: query.maxYear
@@ -1752,16 +2075,23 @@ initSetSelector({
     onPacketsChange: (numbers) => {
       applyPacketSelection(numbers);
     },
+    onRoundsChange: (rounds) => {
+      query.rounds = (rounds || []).slice();
+      categoryManager.import(query.categories, query.subcategories, query.alternateSubcategories, query.rounds);
+      persistCategoryQuery();
+    },
     onDifficultiesChange: (difficulties) => {
       query.difficulties = difficulties;
-      loadRandomTossups(query);
+      loadRandomTossups(query).catch(() => {});
       window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
     },
     onYearRangeChange: (minYear, maxYear) => {
       query.minYear = minYear;
       query.maxYear = maxYear;
-      loadRandomTossups(query);
+      loadRandomTossups(query).catch(() => {});
       window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
     }
   }
 });
+
+setBarPhase('idle');

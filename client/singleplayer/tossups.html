@@ -2,7 +2,7 @@
 <html lang="en">
 
 <head>
-    <title>Certamen Reader</title>
+    <title>Singleplayer — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="A text-based certamen packet reader to read tossups to yourself.">
@@ -11,11 +11,6 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
-    <link href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css" rel="stylesheet">
-    <script type="module" src="https://code.jquery.com/jquery-3.6.4.min.js"
-        integrity="sha256-oP6HI9z1XaZNBrJURtCoUT5SUnxFr8s3BzRl+cbzUq8=" crossorigin="anonymous"></script>
-    <script type="module" src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"
-        integrity="sha256-lSjKY0/srUM9BE3dPm+c4fBo1dky2v27Gdjm2uoZaL0=" crossorigin="anonymous"></script>
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
@@ -65,12 +60,6 @@
                     <li class="nav-item">
                         <a class="nav-link" href="/about">About</a>
                     </li>
-                    <!-- <li class="nav-item">
-                        <a class="nav-link" href="/frequency-list">Frequency List</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="/api-docs">API</a>
-                    </li> -->
                 </ul>
                 <div class="d-flex">
                     <ul class="navbar-nav mb-2 mb-lg-0">
@@ -82,6 +71,7 @@
             </div>
         </div>
     </nav>
+
     <div class="toast-container position-fixed top-0 end-0 p-3">
         <div id="star-toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
             <div class="toast-header">
@@ -116,22 +106,18 @@
 
                 <div class="sb-sec" id="set-settings">
                     <div class="sb-sec-hdr"><span>Current set</span>
-                        <a id="open-set-modal" class="link" data-bs-toggle="modal" data-bs-target="#set-modal">Change</a>
+                        <a id="open-set-modal" class="link" data-bs-toggle="modal" data-bs-target="#set-modal">Choose</a>
                     </div>
                     <div class="set-card">
-                        <div class="set-card-title" id="set-name-info">No set selected</div>
+                        <div class="set-card-title" id="set-card-name">No set selected</div>
                         <div class="set-card-meta">
                             <span class="chip" id="set-card-difficulty">Random · all levels</span>
                             <span class="chip" id="set-card-packets" hidden></span>
                         </div>
-                    </div>
-                    <div class="round-chips" id="rounds" title="Leave all off for every round">
-                        <span class="round-chips-label">Rounds</span>
-                        <input class="btn-check" id="round-1" data-round="Round 1" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-1">Round 1</label>
-                        <input class="btn-check" id="round-2" data-round="Round 2" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-2">Round 2</label>
-                        <input class="btn-check" id="round-3" data-round="Round 3" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-3">Round 3</label>
-                        <input class="btn-check" id="round-semifinals" data-round="Semifinals" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-semifinals">Semifinals</label>
-                        <input class="btn-check" id="round-finals" data-round="Finals" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-finals">Finals</label>
+                        <div class="sp-set-changed-note" id="set-changed-note" hidden>
+                            <span>Applies next question</span>
+                            <button type="button" class="ed-link" id="set-apply-now">Start now</button>
+                        </div>
                     </div>
                     <input class="form-control my-1 d-none" id="packet-number" type="text" placeholder="e.g. 1, 3-5" aria-label="Round numbers" inputmode="numeric">
                 </div>
@@ -160,7 +146,6 @@
                         <button type="button" class="cat-chip" data-cat="Culture" data-checkbox-id="culture">Culture</button>
                     </div>
                     <div class="d-flex gap-2 mt-1 sb-actions">
-                        <!-- <a class="link sb-action sb-action-accent" data-bs-target="#category-modal" data-bs-toggle="modal">More Filters →</a> -->
                         <span style="flex:1"></span>
                         <a class="link sb-action" id="clear-stats">Clear Stats</a>
                     </div>
@@ -198,10 +183,11 @@
                 <div class="sb-sec">
                     <div class="sb-sec-hdr"><span>Shortcuts</span></div>
                     <div class="shortcut-list">
-                        <div class="row-s"><span>Buzz</span><kbd>Space</kbd></div>
-                        <div class="row-s"><span>Next tossup</span><kbd>N</kbd></div>
+                        <div class="row-s"><span>Buzz / Reveal</span><kbd>Space</kbd></div>
+                        <div class="row-s"><span>Next / Skip</span><kbd>N</kbd></div>
                         <div class="row-s"><span>Pause / resume</span><kbd>P</kbd></div>
-                        <div class="row-s"><span>Star last</span><kbd>T</kbd></div>
+                        <div class="row-s"><span>Self-grade</span><span><kbd>1</kbd> / <kbd>2</kbd></span></div>
+                        <div class="row-s"><span>Star tossup</span><kbd>T</kbd></div>
                         <div class="row-s"><span>Show / hide last</span><kbd>K</kbd></div>
                         <div class="row-s"><span>Copy question id</span><kbd>Y</kbd></div>
                     </div>
@@ -214,6 +200,7 @@
                 <span><b id="guest-note-count"></b></span>
                 <a href="/user/login?redirect=%2Fsingleplayer%2Ftossups">Log in to play every set</a>
             </div>
+
             <div class="reader-hdr">
                 <div class="reader-hdr-meta" id="question-metadata">
                     <span id="set-name-info-hdr">No set selected</span>
@@ -227,58 +214,67 @@
                 <div class="reader-hdr-right">
                     <span class="cat-chip question-cat-badge d-none" id="question-category"></span>
                     <span class="level-badge d-none" id="question-level"></span>
+                    <button class="btn btn-sm btn-outline-secondary d-lg-none m-pressable" id="toggle-options" type="button">Options</button>
                 </div>
             </div>
 
             <div class="statline-grid" id="statline">0/0 with 0 tossups seen (0 pts, celerity: 0)</div>
 
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-                <button class="btn btn-primary" id="next" data-bs-placement="top" data-bs-toggle="tooltip" type="button"
-                    title="Shortcut: s or n key">Start<span class="kbd-hint">S</span></button>
-                <button class="btn btn-outline-secondary d-lg-none" id="toggle-options" type="button" disabled>Options</button>
-            </div>
-
             <div class="celerity" id="celerity-meter">
                 <span class="label">Celerity</span>
                 <div class="celerity-track">
-                    <div class="celerity-fill" id="celerity-fill" style="width: 0%"></div>
+                    <div class="celerity-fill sp-celerity-fill" id="celerity-fill" style="transform: scaleX(0)"></div>
                 </div>
                 <span class="value" id="celerity-value">1.00</span>
             </div>
 
-            <div class="tossup" id="question"></div>
-            <p class="mb-0" id="answer"></p>
-            <p class="question-report-prompt d-none text-muted small mb-0" id="question-report-prompt">
-                If this question was parsed incorrectly, has the wrong category, wrong difficulty,
-                wrong round, or wrong answer, <a href="#" id="report-current-question">report this question</a>.
-            </p>
+            <div class="sp-question-stage" id="question-stage">
+                <div class="tossup" id="question"></div>
+            </div>
 
-            <div id="bonus-section" class="bonus-edit d-none">
-                <div class="bonus-hdr">
-                    <div class="bonus-hdr-title"><span class="ornament"></span>Bonus <span id="bonus-progress" class="text-muted small" style="font-family: var(--font-mono); font-weight: 400; font-size: 0.72rem;"></span></div>
-                    <div class="bonus-parts">
-                        <div class="bonus-part-chip" data-part="1">1</div>
-                        <div class="bonus-part-chip" data-part="2">2</div>
-                        <div class="bonus-part-chip" data-part="3">3</div>
+            <!-- Smooth Answer Reveal Card (.m-reveal) -->
+            <div class="m-reveal sp-answer-reveal" id="answer-reveal" data-open="false" aria-hidden="true">
+                <div class="m-reveal__inner">
+                    <div class="sp-answer-card" id="answer-card" data-verdict="">
+                        <div class="sp-answer-card__top">
+                            <p class="sp-answer-card__line mb-0" id="answer"></p>
+                            <span class="sp-pp-slot" id="pp-slot"></span>
+                        </div>
+                        <div class="sp-answer-card__actions" id="answer-actions">
+                            <button type="button" class="sp-action-btn m-pressable" id="action-star" title="Star this tossup (T)">
+                                <span id="action-star-icon" aria-hidden="true">☆</span> <span id="action-star-label">Star</span> <kbd>T</kbd>
+                            </button>
+                            <button type="button" class="sp-action-btn m-pressable" id="action-copy-id" title="Copy question ID (Y)">
+                                Copy ID <kbd>Y</kbd>
+                            </button>
+                            <a class="sp-action-btn" id="action-round-link" target="_blank" rel="noopener" hidden>Read round ↗</a>
+                            <button type="button" class="sp-action-btn sp-action-btn--muted" id="report-current-question">Report issue</button>
+                        </div>
                     </div>
                 </div>
-                <div class="bonus-body">
-                    <div id="bonus-question" class="mb-2"></div>
-                    <div id="bonus-answer" class="mb-2"></div>
-                    <form id="bonus-answer-form">
-                        <div class="input-group d-none mb-2" id="bonus-answer-input-group">
-                            <input class="form-control" id="bonus-answer-input" type="text" placeholder="Enter bonus answer">
-                            <button class="btn btn-success" id="bonus-answer-submit" type="submit">Submit</button>
+            </div>
+
+            <!-- Smooth Bonus Reveal Card (.m-reveal) -->
+            <div class="m-reveal sp-bonus-reveal" id="bonus-reveal-wrap" data-open="false" aria-hidden="true">
+                <div class="m-reveal__inner">
+                    <div id="bonus-section" class="bonus-edit">
+                        <div class="bonus-hdr">
+                            <div class="bonus-hdr-title">
+                                <span class="ornament"></span>Bonus
+                                <span id="bonus-progress" class="text-muted small" style="font-family: var(--font-mono); font-weight: 400; font-size: 0.72rem;"></span>
+                            </div>
+                            <div class="bonus-parts" id="bonus-parts"></div>
                         </div>
-                    </form>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <button class="btn btn-sm btn-outline-primary" id="bonus-reveal">Reveal</button>
-                        <button class="btn btn-sm btn-success d-none" id="bonus-got-it">I got it</button>
-                        <button class="btn btn-sm btn-danger d-none" id="bonus-missed-it">Missed it</button>
-                        <button class="btn btn-sm btn-outline-secondary d-none" id="bonus-next-part">Next Part</button>
-                        <button class="btn btn-sm btn-success d-none" id="bonus-done">Continue</button>
+                        <div class="bonus-body" id="bonus-body">
+                            <div id="bonus-question" class="mb-2"></div>
+                            <div class="m-reveal sp-bonus-ans-reveal" id="bonus-answer-reveal" data-open="false" aria-hidden="true">
+                                <div class="m-reveal__inner">
+                                    <div id="bonus-answer" class="sp-bonus-answer"></div>
+                                </div>
+                            </div>
+                            <div id="bonus-score" class="mt-2 small text-muted"></div>
+                        </div>
                     </div>
-                    <div id="bonus-score" class="mt-2 small text-muted"></div>
                 </div>
             </div>
 
@@ -286,23 +282,54 @@
         </main>
     </div>
 
-    <!-- Fixed buzz bar pinned to bottom -->
-    <div class="buzz-bar-fixed" id="buzz-bar">
-        <button class="btn btn-outline-secondary" id="pause" data-bs-placement="top" data-bs-toggle="tooltip" type="button"
-            title="Shortcut: p key" disabled>Pause</button>
-        <button id="buzz" class="btn btn-buzz" data-bs-placement="top" data-bs-toggle="tooltip"
-            type="button" title="Shortcut: spacebar" disabled>Buzz</button>
-        <form id="answer-form">
-            <div class="input-group d-none" id="answer-input-group">
-                <input class="form-control buzz-answer-input" id="answer-input" type="text" placeholder="Enter answer">
-                <button class="btn btn-success" id="answer-submit" type="submit">Submit</button>
+    <!-- Signature Morphing Bottom Buzz Bar -->
+    <div class="buzz-bar-fixed buzz-bar-morph" id="buzz-bar" data-bar-state="idle">
+        <div class="buzz-bar-morph__row" id="buzz-bar-row">
+            <button class="btn btn-outline-secondary buzz-bar-morph__side is-collapsed m-pressable" id="pause" type="button" title="Shortcut: P" disabled>
+                <span id="pause-label">Pause</span><span class="kbd-hint">P</span>
+            </button>
+
+            <div class="buzz-morph" id="buzz-morph">
+                <div class="buzz-morph__timer" id="buzz-morph-timer"></div>
+
+                <button class="buzz-morph__trigger" id="buzz" type="button">
+                    <span id="buzz-label">Start</span>
+                    <span class="kbd-hint" id="buzz-kbd">S</span>
+                </button>
+
+                <form class="buzz-morph__form" id="answer-form" autocomplete="off">
+                    <div class="buzz-morph__prompt-banner" id="answer-prompt-banner" role="status">
+                        <span class="buzz-morph__prompt-badge">Prompt</span>
+                        <span id="answer-prompt-text"></span>
+                    </div>
+                    <div class="buzz-morph__form-row">
+                        <input class="buzz-morph__input" id="answer-input" type="text" placeholder="Type your answer…" maxlength="256" autocomplete="off" spellcheck="false">
+                        <button class="buzz-morph__submit m-pressable" id="answer-submit" type="submit">
+                            <span id="answer-submit-label">Submit</span><span class="kbd-hint">↵</span>
+                        </button>
+                    </div>
+                </form>
+
+                <div class="buzz-morph__grade" id="buzz-grade">
+                    <button type="button" class="buzz-morph__grade-btn buzz-morph__grade-btn--yes m-pressable" id="grade-yes">
+                        I got it <span class="kbd-hint">1</span>
+                    </button>
+                    <button type="button" class="buzz-morph__grade-btn buzz-morph__grade-btn--no m-pressable" id="grade-no">
+                        Missed it <span class="kbd-hint">2</span>
+                    </button>
+                </div>
             </div>
-        </form>
-        <div class="buzz-bar-hint" id="buzz-bar-hint">
-            Tap <kbd>Space</kbd> to buzz · <kbd>N</kbd> next · <kbd>T</kbd> star
+
+            <button class="btn btn-outline-secondary buzz-bar-morph__side is-collapsed m-pressable" id="bar-secondary" type="button" title="Shortcut: N">
+                <span id="bar-secondary-label">Skip</span><span class="kbd-hint" id="bar-secondary-kbd">N</span>
+            </button>
+        </div>
+        <div class="buzz-bar-morph__hint" id="buzz-bar-hint">
+            Press <kbd>S</kbd> or click Start to begin
         </div>
     </div>
 
+    <!-- Unified Editorial Set Picker Modal (populated by set-selector.js) -->
     <div class="modal modal-lg ed-modal" id="set-modal" tabindex="-1">
         <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
@@ -314,53 +341,7 @@
                     <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <p class="ed-modal-lede"></p>
-
-                    <div class="ed-form-grid">
-                        <div class="ed-form-row">
-                            <label>Level</label>
-                            <div class="ed-chip-row" id="set-modal-difficulties">
-                                <label class="ed-chip" data-on="false"><input type="checkbox" value="1"><span>Novice</span></label>
-                                <label class="ed-chip" data-on="false"><input type="checkbox" value="5"><span>Intermediate</span></label>
-                                <label class="ed-chip" data-on="false"><input type="checkbox" value="10"><span>Advanced</span></label>
-                            </div>
-                        </div>
-
-                        <div class="ed-form-row">
-                            <label for="set-modal-tournament">Tournament</label>
-                            <select id="set-modal-tournament" class="ed-input"></select>
-                        </div>
-
-                        <div class="ed-form-row">
-                            <label>Year range</label>
-                            <div class="ed-year-range">
-                                <input id="set-modal-year-min" type="number" class="ed-input" placeholder="from">
-                                <span class="ed-year-sep">→</span>
-                                <input id="set-modal-year-max" type="number" class="ed-input" placeholder="to">
-                            </div>
-                        </div>
-
-                        <div class="ed-form-row">
-                            <label for="set-modal-search">Search</label>
-                            <input id="set-modal-search" type="search" class="ed-input" placeholder="Filter sets…">
-                        </div>
-                    </div>
-
-                    <div class="ed-modal-section-hdr">
-                        <span>Matching sets</span>
-                        <button id="set-modal-clear" type="button" class="ed-link">Clear selections</button>
-                    </div>
-                    <div id="set-modal-list" class="ed-set-list"></div>
-                    <div class="ed-modal-current">Selected: <span id="set-modal-current">none</span></div>
-
-                    <div class="ed-modal-section-hdr ed-modal-packets-hdr" id="set-modal-packets-hdr" hidden>
-                        <span>Rounds</span>
-                        <button id="set-modal-packets-all" type="button" class="ed-link">Toggle All</button>
-                    </div>
-                    <div class="ed-modal-packets" id="set-modal-packets" hidden></div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
+                    <span id="set-modal-current">No set selected — questions will be random</span>
                 </div>
             </div>
         </div>
@@ -412,46 +393,11 @@
 
                             <input class="btn-check" id="culture" data-category="Culture" type="checkbox" autocomplete="off">
                             <label class="btn btn-outline-info w-100 rounded-0 my-1" for="culture">Culture<br></label>
-
-                           <!--   <input class="btn-check" id="Harvard" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-danger w-100 rounded-0 my-1" for="Harvard">Harvard<br></label>
-
-                            <input class="btn-check" id="Yale" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-success w-100 rounded-0 my-1" for="Yale">Yale<br></label>
-
-                            <input class="btn-check" id="Princeton" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-warning w-100 rounded-0 my-1" for="Princeton">Princeton<br></label>
-
-                            <input class="btn-check" id="Duke" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Duke">Duke<br></label>
-
-                            <input class="btn-check" id="Premier" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Mythology">Premier<br></label>
-
-                            <input class="btn-check" id="Keartamen" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Keartamen">Keartamen<br></label>
-
-                            <input class="btn-check" id="Massachusetts" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Massachusetts">Massachusetts<br></label>
-
-                            <input class="btn-check" id="Current Events" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Current Events">Current
-                                Events<br></label>
-
-                            <input class="btn-check" id="Geography" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Geography">Geography<br></label>
-
-                            <input class="btn-check" id="Other Academic" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Other Academic">Other
-                                Academic<br></label>
-
-                            <input class="btn-check" id="Trash" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Trash">Trash<br></label> -->
                         </div>
+                    </div>
+                </div>
+            </div>
         </div>
-    </div>
-    </div>
-    </div>
     </div>
 
     <div class="modal" id="report-question-modal" tabindex="-2">
@@ -510,9 +456,7 @@
     <script type="module" src="/readers.js"></script>
     <script type="module" src="/singleplayer/tossups.js"></script>
     <script>
-      // Sync the editorial category chips with the hidden modal checkboxes.
-      // The category-update handler in tossups.js listens for `click`, so we
-      // call cb.click() — that toggles the checkbox AND fires the listener.
+      // Sync editorial category chips with hidden category-modal checkboxes.
       (function () {
         const chips = document.querySelectorAll('#category-chips .cat-chip');
         const syncChip = (chip) => {
@@ -525,7 +469,7 @@
           syncChip(chip);
           chip.addEventListener('click', (e) => {
             e.preventDefault();
-            cb.click();          // toggles + fires click handler in tossups.js
+            cb.click();
             syncChip(chip);
           });
           cb.addEventListener('change', () => syncChip(chip));
@@ -544,7 +488,6 @@
           });
         }
 
-        // Mirror toggle state on editorial toggle-row wrappers
         document.querySelectorAll('.toggle-row input[type="checkbox"]').forEach(cb => {
           const row = cb.closest('.toggle-row');
           if (!row) return;
@@ -553,7 +496,6 @@
           cb.addEventListener('change', update);
         });
 
-        // Keep the sidebar reading-speed display synced to the slider value
         const speed = document.getElementById('reading-speed');
         const speedDisplay = document.getElementById('reading-speed-display');
         if (speed && speedDisplay) {
