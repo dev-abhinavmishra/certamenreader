@@ -39,6 +39,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sp-hdr-timer::before {
+  content: none !important;
+  display: none !important;
+}
+
 .sp-hdr-timer .fraction {
   font-size: 0.8em;
   opacity: 0.75;

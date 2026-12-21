@@ -381,34 +381,42 @@
   width: 100%;
 }
 
-.buzz-morph__input {
+.buzz-morph__input,
+.buzz-bar-fixed #answer-input.buzz-morph__input {
   flex: 1;
   min-width: 0;
+  height: auto !important;
+  min-height: 0 !important;
   border: 0 !important;
   outline: 0 !important;
   box-shadow: none !important;
   background: transparent !important;
   color: var(--ed-ink) !important;
-  font-family: var(--font-sans);
-  font-size: 0.94rem;
-  padding: 0.34rem 0 !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.93rem !important;
+  line-height: 1.35 !important;
+  padding: 0.28rem 0 !important;
 }
 
 .buzz-morph__input::placeholder {
   color: var(--ed-ink-muted);
 }
 
-.buzz-morph__submit {
+.buzz-morph__submit,
+.buzz-bar-fixed #answer-submit.buzz-morph__submit {
   flex-shrink: 0;
+  height: auto !important;
+  min-height: 0 !important;
   appearance: none;
-  border: 0;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-sans);
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 0.34rem 0.8rem;
-  border-radius: 7px;
+  border: 0 !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  padding: 0.3rem 0.78rem !important;
+  border-radius: 7px !important;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -456,15 +464,17 @@
   appearance: none;
   border: 1px solid transparent;
   border-radius: 7px;
-  padding: 0.38rem 0.78rem;
+  padding: 0.3rem 0.6rem;
   font-family: var(--font-sans);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .buzz-morph__grade-btn--yes {
