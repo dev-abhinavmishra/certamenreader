@@ -16,6 +16,15 @@ mocha.describe('answer-checker', () => {
     mocha.it('rejects empty string', () => rejects('Caesar', ''));
     mocha.it('rejects whitespace-only', () => rejects('Caesar', '   '));
     mocha.it('rejects tab/newline', () => rejects('Caesar', '\t\n '));
+    mocha.it('rejects punctuation-only answers', () => {
+      for (const given of ['.', '?', ',', '\'', '\\', '...', '___', '/', ' . ']) {
+        rejects('Pyrrhus', given);
+        rejects('Marcus Aurelius and Lucius Verus', given);
+        assert.notEqual(checkAnswer('Pyrrhus', given, { acceptedAnswers: ['Pyrrhus'] }).directive, 'accept');
+        assert.notEqual(checkAnswer('Bellum (war)', given, { category: 'Language' }).directive, 'accept');
+      }
+    });
+    mocha.it('still accepts a bare number', () => accepts('7 / Seven', '7'));
     mocha.it('rejects non-string', () => {
       assert.equal(checkAnswer('Caesar', null).directive, 'reject');
       assert.equal(checkAnswer('Caesar', undefined).directive, 'reject');
