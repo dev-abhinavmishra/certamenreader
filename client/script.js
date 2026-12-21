@@ -111,11 +111,15 @@ function enhanceNavbar () {
 
     const dbItem = primaryNav.querySelector('.nav-database') ||
       primaryNav.querySelector('a.nav-link[href="/db"]')?.closest('li');
-    ensureMobileSubLinks(dbItem, 'Database sections', [
+    const hasTopLevelSourceCheck = Boolean(primaryNav.querySelector(':scope > .nav-item > a.nav-link[href="/source-check"]'));
+    const dbSubLinks = [
       { href: '/db', label: 'Search' },
-      { href: '/db/sets', label: 'Browse sets' },
-      { href: '/source-check', label: 'Source check' }
-    ]);
+      { href: '/db/sets', label: 'Browse sets' }
+    ];
+    if (!hasTopLevelSourceCheck) {
+      dbSubLinks.push({ href: '/source-check', label: 'Source check' });
+    }
+    ensureMobileSubLinks(dbItem, 'Database sections', dbSubLinks);
 
     // 3. Mark the active route cleanly across all pages
     const path = window.location.pathname;

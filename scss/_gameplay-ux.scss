@@ -107,6 +107,7 @@
   font-weight: 500;
   padding: 0.25rem 0.55rem;
   border-radius: 6px;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--dur-1) var(--ease-standard),
@@ -619,6 +620,12 @@
 }
 
 /* ── 2-Zone Multiplayer Room Shell ──────────────────────────────────────── */
+@media (min-width: 992px) {
+  body:has(.mp-stage-wrap) .buzz-bar-fixed {
+    right: 320px;
+  }
+}
+
 .mp-stage-wrap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
