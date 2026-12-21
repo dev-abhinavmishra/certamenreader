@@ -1,10 +1,11 @@
 // Source Check: a conversation with the textbook library. Answers arrive as
 // Markdown with [n] markers; each marker opens the sentence it was taken from,
-// with its book and page.
+// with its book and page. Features editorial skeleton loading, smooth .m-reveal
+// answer & citation reveals, and non-destructive Retry fallback.
 
 import { escapeHTML } from '../utilities/strings.js';
+import { setReveal, skeletonMarkup, renderLoadError } from '../utilities/motion.js';
 
-// The NJCL's list of certamen sources, which is exactly what the index covers.
 const NJCL_SOURCES_URL = 'https://docs.google.com/document/d/1fmB0yTtgaL7oMy-7TV8eghDDeOPIc5XjrqngNXg3EB4/edit?tab=t.0';
 const STATUS_STEPS = ['Searching the textbooks…', 'Reading the passages…', 'Checking each citation…'];
 
@@ -24,8 +25,6 @@ function showEmpty () {
       <a href="${NJCL_SOURCES_URL}" target="_blank" rel="noopener">Take a look at the sources</a>.</p>`;
 }
 
-// Just enough Markdown for the answers: paragraphs, bullet and numbered lists,
-// headings, bold and italics. Input is escaped first, so nothing passes through.
 function inline (text) {
   return text
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -60,7 +59,6 @@ function markdown (md) {
   return out.join('');
 }
 
-// "[1][2]" becomes one superscript group "[1, 2]" of buttons, like a LaTeX citation.
 function withMarkers (html, cites) {
   return html.replace(/(?:\[\d+\])+/g, group => {
     const ns = [...group.matchAll(/\d+/g)].map(m => m[0]).filter(n => cites[n]);
@@ -69,44 +67,92 @@ function withMarkers (html, cites) {
   });
 }
 
+function citationDetailHTML (c) {
+  const split = c.cite.indexOf(', ');
+  const author = split > 0 ? c.cite.slice(0, split) : '';
+  const title = split > 0 ? c.cite.slice(split + 2) : c.cite;
+  const badges = [
+    c.alternate ? '<span class="c-chip" style="--chip-hue: #d9b158">Passage mentions alternate versions</span>' : '',
+    c.exact ? '' : '<span class="c-chip">Closest matching sentence</span>'
+  ].join('');
+  return `
+    <div class="src-ref-detail">
+      <div class="src-pop-title">${escapeHTML(title)}</div>
+      <div class="src-pop-meta">${escapeHTML(author)}${author ? ' · ' : ''}<b>${escapeHTML(c.page_ref)}</b></div>
+      <blockquote class="src-pop-quote">${c.before ? `<span class="src-ctx">${escapeHTML(c.before)} </span>` : ''}<mark>${escapeHTML(c.quote)}</mark>${c.after ? `<span class="src-ctx"> ${escapeHTML(c.after)}</span>` : ''}</blockquote>
+      ${badges ? `<div class="src-pop-badges">${badges}</div>` : ''}
+    </div>`;
+}
+
 function references (citations) {
   if (!citations.length) return '';
   const rows = citations.map(c => `
-    <li class="src-ref" data-n="${c.n}" tabindex="0">
+    <li class="src-ref" data-n="${c.n}" tabindex="0" aria-expanded="false">
       <span class="src-ref-n">[${c.n}]</span>
-      <span><span class="src-ref-src">${escapeHTML(c.cite)}, ${escapeHTML(c.page_ref)}</span>
-      <span class="src-ref-quote">“${escapeHTML(c.quote)}”</span></span>
+      <div class="src-ref-main">
+        <span class="src-ref-src">${escapeHTML(c.cite)}, ${escapeHTML(c.page_ref)}</span>
+        <span class="src-ref-quote">“${escapeHTML(c.quote)}”</span>
+        <div class="m-reveal src-ref-reveal" data-open="false" aria-hidden="true" inert>
+          <div class="m-reveal__inner">${citationDetailHTML(c)}</div>
+        </div>
+      </div>
     </li>`).join('');
   return `<div class="src-refs"><h3 class="src-refs-title">References</h3><ol>${rows}</ol></div>`;
 }
 
+function loadingAnswerMarkup () {
+  return `
+    <div class="src-loading">
+      <div class="src-status">
+        <span class="src-dots"><i></i><i></i><i></i></span>
+        <span class="src-status-msg">${STATUS_STEPS[0]}</span>
+      </div>
+      <div class="src-skeleton-wrap">${skeletonMarkup('cards', 1)}</div>
+    </div>`;
+}
+
 function addTurn (question) {
-  if (!history.length) thread.innerHTML = '';
+  if (!history.length && thread.querySelector('.src-empty')) thread.innerHTML = '';
   const turn = document.createElement('article');
   turn.className = 'src-turn';
   turn.innerHTML = `
     <div class="src-q">${escapeHTML(question)}</div>
-    <div class="src-a"><div class="src-status"><span class="src-dots"><i></i><i></i><i></i></span><span class="src-status-msg">${STATUS_STEPS[0]}</span></div></div>`;
+    <div class="src-a">${loadingAnswerMarkup()}</div>`;
   thread.appendChild(turn);
   turn.scrollIntoView({ block: 'end', behavior: 'smooth' });
   return turn;
 }
 
-async function ask (question) {
+async function ask (question, { retryTurn = null } = {}) {
   question = question.trim();
   if (!question || busy) return;
   busy = true;
   send.disabled = true;
-  input.value = '';
-  autosize();
+  if (!retryTurn) {
+    input.value = '';
+    autosize();
+  }
   closePop();
-  const turn = addTurn(question);
+
+  const turn = retryTurn || addTurn(question);
   const answerEl = turn.querySelector('.src-a');
+  if (retryTurn) {
+    answerEl.innerHTML = loadingAnswerMarkup();
+  }
+
   let step = 0;
-  const timer = setInterval(() => {
+  const stepTimer = setInterval(() => {
     const msg = turn.querySelector('.src-status-msg');
     if (msg && step < STATUS_STEPS.length - 1) msg.textContent = STATUS_STEPS[++step];
   }, 4000);
+
+  const slowTimer = setTimeout(() => {
+    const note = answerEl.querySelector('[data-skeleton-slow]');
+    if (note) {
+      note.textContent = 'Checking passages across the NJCL textbooks — almost ready…';
+      note.classList.add('is-visible');
+    }
+  }, 9000);
 
   try {
     const res = await fetch('/api/sources/ask', {
@@ -119,14 +165,27 @@ async function ask (question) {
       answerEl.innerHTML = '<p class="src-error">Source Check is for signed-in users. <a href="/user/login">Log in</a> to ask a question.</p>';
       return;
     }
-    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
-    turn.cites = Object.fromEntries(data.citations.map(c => [String(c.n), c]));
-    answerEl.innerHTML = withMarkers(markdown(data.answer), turn.cites) + references(data.citations);
+    if (!res.ok) throw new Error(data.error || 'Could not reach Source Check right now.');
+
+    turn.cites = Object.fromEntries((data.citations || []).map(c => [String(c.n), c]));
+    const html = withMarkers(markdown(data.answer), turn.cites) + references(data.citations || []);
+    answerEl.innerHTML = `
+      <div class="m-reveal src-answer-reveal" data-open="false" aria-hidden="true" inert>
+        <div class="m-reveal__inner">${html}</div>
+      </div>`;
+    const revealEl = answerEl.querySelector('.src-answer-reveal');
+    window.requestAnimationFrame(() => setReveal(revealEl, true));
     history.push([question, data.answer]);
   } catch (err) {
-    answerEl.innerHTML = `<p class="src-error">${escapeHTML(err.message)}</p>`;
+    renderLoadError(answerEl, {
+      title: 'Could not check sources',
+      message: err.message || 'Check your connection or try again in a moment.',
+      retryLabel: 'Try again',
+      onRetry: () => ask(question, { retryTurn: turn })
+    });
   } finally {
-    clearInterval(timer);
+    clearInterval(stepTimer);
+    clearTimeout(slowTimer);
     busy = false;
     send.disabled = false;
     input.focus();
@@ -134,7 +193,7 @@ async function ask (question) {
 }
 
 function openPop (c, anchor) {
-  document.querySelectorAll('.src-cite.active, .src-ref.active').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.src-cite.active').forEach(el => el.classList.remove('active'));
   anchor.classList.add('active');
   const split = c.cite.indexOf(', ');
   const author = split > 0 ? c.cite.slice(0, split) : '';
@@ -151,12 +210,12 @@ function openPop (c, anchor) {
     ${badges ? `<div class="src-pop-badges">${badges}</div>` : ''}`;
   pop.querySelector('.src-pop-close').onclick = closePop;
   pop.hidden = false;
+  pop.classList.remove('is-open');
   popAnchor = anchor;
   place(anchor);
+  window.requestAnimationFrame(() => pop.classList.add('is-open'));
 }
 
-// The card follows its citation while the page scrolls, and closes once the
-// citation has scrolled out of view.
 function place (anchor) {
   const r = anchor.getBoundingClientRect();
   if (r.bottom < 0 || r.top > window.innerHeight) return closePop();
@@ -170,12 +229,26 @@ function place (anchor) {
 }
 
 function closePop () {
+  pop.classList.remove('is-open');
   pop.hidden = true;
   popAnchor = null;
-  document.querySelectorAll('.src-cite.active, .src-ref.active').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.src-cite.active').forEach(el => el.classList.remove('active'));
+}
+
+function toggleInlineRef (refEl) {
+  const reveal = refEl.querySelector('.src-ref-reveal');
+  if (!reveal) return;
+  const nextOpen = reveal.dataset.open !== 'true';
+  setReveal(reveal, nextOpen);
+  refEl.classList.toggle('active', nextOpen);
+  refEl.setAttribute('aria-expanded', String(nextOpen));
 }
 
 function toggleFrom (el) {
+  if (el.classList.contains('src-ref')) {
+    toggleInlineRef(el);
+    return;
+  }
   const c = el.closest('.src-turn')?.cites?.[el.dataset.n];
   if (!c) return;
   if (el.classList.contains('active')) closePop();

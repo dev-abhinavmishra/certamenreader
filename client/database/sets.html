@@ -2,10 +2,10 @@
 <html lang="en">
 
 <head>
-    <title>Certamen Reader</title>
+    <title>Browse Sets — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Browse every certamen set and read it round by round.">
+    <meta name="description" content="Browse every certamen set by tournament, level, or year, read rounds, or practice in singleplayer.">
 
     <link href="/apple-touch-icon.png" rel="apple-touch-icon">
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
@@ -13,10 +13,9 @@
 
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
-         payload to render one of them. Written with document.write so the link is
-         parser-inserted and blocks first paint; a link added with
-         createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+         payload to render one of them. Injected synchronously here so it
+         still blocks paint — no flash of unstyled content. -->
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;var l=document.createElement('link');l.id='custom-css';l.rel='stylesheet';l.href='/bootstrap/'+t+'.css';document.head.appendChild(l)})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
 </head>
@@ -26,7 +25,7 @@
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
-                <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
+                <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="373" height="669" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
             </a>
             <button class="navbar-toggler" data-bs-target="#navbarSupportedContent" data-bs-toggle="collapse" type="button"
                 aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
@@ -60,12 +59,6 @@
                     <li class="nav-item">
                         <a class="nav-link" href="/about">About</a>
                     </li>
-                    <!-- <li class="nav-item">
-                        <a class="nav-link" href="/frequency-list">Frequency List</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="/api-docs">API</a>
-                    </li> -->
                 </ul>
                 <div class="d-flex">
                     <ul class="navbar-nav mb-2 mb-lg-0">
@@ -90,13 +83,28 @@
             <a class="db-tab" href="/db/sets" aria-current="page">Browse sets</a>
         </nav>
 
-        <div class="sets-tools">
-            <label class="visually-hidden" for="sets-filter">Filter sets</label>
-            <input class="form-control" id="sets-filter" type="search" placeholder="Filter by tournament, level or year…" autocomplete="off">
-            <span class="sets-count" id="sets-count"></span>
-        </div>
+        <section class="sets-dock" aria-label="Filter sets">
+            <div class="sets-tools">
+                <label class="visually-hidden" for="sets-filter">Filter sets</label>
+                <input class="form-control" id="sets-filter" type="search" placeholder="Filter by tournament, level or year…" autocomplete="off">
+                <span class="sets-count" id="sets-count"></span>
+            </div>
 
-        <div class="sets-list" id="sets-list" aria-live="polite"></div>
+            <div class="sets-pills-bar">
+                <div class="sets-pill-group" id="sets-level-pills" role="group" aria-label="Filter by level">
+                    <span class="sets-pill-lbl">Level</span>
+                    <button type="button" class="sets-pill m-pressable" data-level="" data-on="true" aria-pressed="true">All</button>
+                    <button type="button" class="sets-pill m-pressable" data-level="1" data-on="false" aria-pressed="false">Novice</button>
+                    <button type="button" class="sets-pill m-pressable" data-level="5" data-on="false" aria-pressed="false">Intermediate</button>
+                    <button type="button" class="sets-pill m-pressable" data-level="10" data-on="false" aria-pressed="false">Advanced</button>
+                </div>
+                <div class="sets-pill-group" id="sets-year-pills" role="group" aria-label="Filter by year">
+                    <span class="sets-pill-lbl">Year</span>
+                </div>
+            </div>
+        </section>
+
+        <div class="sets-acc-list" id="sets-list" aria-live="polite"></div>
     </main>
 
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
