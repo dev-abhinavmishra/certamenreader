@@ -1,0 +1,18 @@
+/* ==========================================================================
+   CertamenReader Gameplay Bug Fixes (Singleplayer & Multiplayer)
+   Imported after _gameplay-ux.scss.
+   ========================================================================== */
+
+/* ── 1. Singleplayer: Bonus Scroll Clearance Above Fixed Buzz Bar ────────── */
+.reader-wrap > .reader-main,
+.reader-main {
+  padding-bottom: calc(var(--buzz-bar-h, 112px) + 7rem);
+}
+
+#bonus-reveal-wrap,
+#bonus-section,
+.bonus-part,
+#bonus-body,
+#bonus-answer-reveal {
+  scroll-margin-bottom: calc(var(--buzz-bar-h, 112px) + 2.5rem);
+}

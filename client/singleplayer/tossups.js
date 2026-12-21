@@ -155,10 +155,11 @@ let tossupText = '';
 let tossupTextSplit = [];
 let tossupTotalWords = 0;
 
+const TOSSUP_ANSWER_TIMER_TENTHS = 50; // 5.0 seconds on buzz
 let tossupTimerInterval = null;
 let tossupTimerTenths = 0;
-let tossupTimerMax = 200;
-let tossupTimerPhase = 'reading'; // 'reading' or 'answer'
+let tossupTimerMax = TOSSUP_ANSWER_TIMER_TENTHS;
+let bonusScrollTimer = null;
 
 // Bonus state
 let currentBonus = null;
@@ -356,7 +357,7 @@ function setPromptBanner (text) {
   }
 }
 
-function setTimerHairline (fraction, { active = false, phase = 'answer' } = {}) {
+function setTimerHairline (fraction, { active = false } = {}) {
   if (!buzzTimerBarEl) return;
   buzzTimerBarEl.classList.toggle('is-active', active);
   buzzTimerBarEl.classList.remove('is-warn', 'is-urgent');
@@ -366,10 +367,8 @@ function setTimerHairline (fraction, { active = false, phase = 'answer' } = {}) 
   }
   const clamped = Math.max(0, Math.min(1, fraction));
   buzzTimerBarEl.style.transform = `scaleX(${clamped.toFixed(4)})`;
-  if (phase === 'answer') {
-    if (clamped <= 0.25) buzzTimerBarEl.classList.add('is-urgent');
-    else if (clamped <= 0.55) buzzTimerBarEl.classList.add('is-warn');
-  }
+  if (clamped <= 0.2) buzzTimerBarEl.classList.add('is-urgent');
+  else if (clamped <= 0.5) buzzTimerBarEl.classList.add('is-warn');
 }
 
 function setBarPhase (nextPhase, opts = {}) {
@@ -611,21 +610,23 @@ function updateReaderHeader (tossup) {
 
 updateStatDisplay();
 
-// ── Timers ──────────────────────────────────────────────────────────────────
+// ── Timers (buzz-only 5.0s countdown) ───────────────────────────────────────
 function updateTossupTimerDisplay (time) {
-  const seconds = Math.floor(time / 10);
-  const tenths = time % 10;
+  const clamped = Math.max(0, time);
+  const seconds = Math.floor(clamped / 10);
+  const tenths = clamped % 10;
   document.querySelector('#tossup-timer .face').innerText = seconds;
   document.querySelector('#tossup-timer .fraction').innerText = '.' + tenths;
-  if (tossupTimerPhase === 'answer') {
-    setTimerHairline(time / tossupTimerMax, { active: true, phase: 'answer' });
-  }
+  setTimerHairline(clamped / Math.max(1, tossupTimerMax), { active: true });
 }
 
 function stopTossupTimer () {
   clearInterval(tossupTimerInterval);
   tossupTimerInterval = null;
-  document.getElementById('tossup-timer').classList.add('d-none');
+  tossupTimerTenths = 0;
+  const timerEl = document.getElementById('tossup-timer');
+  timerEl.classList.add('d-none');
+  timerEl.classList.remove('timer-green', 'timer-yellow', 'timer-red');
   setTimerHairline(0, { active: false });
 }
 
@@ -638,7 +639,7 @@ function runTossupTimerInterval () {
   if (!settings.tossupTimer) return;
   const timerEl = document.getElementById('tossup-timer');
   timerEl.classList.remove('d-none');
-  tossupTimerMax = tossupTimerPhase === 'answer' ? 50 : 200;
+  tossupTimerMax = TOSSUP_ANSWER_TIMER_TENTHS;
   updateTossupTimerDisplay(tossupTimerTenths);
 
   const syncColor = () => {
@@ -655,34 +656,27 @@ function runTossupTimerInterval () {
     syncColor();
 
     if (tossupTimerTenths <= 0) {
-      clearInterval(tossupTimerInterval);
-      tossupTimerInterval = null;
-      timerEl.classList.add('d-none');
-      setTimerHairline(0, { active: false });
+      stopTossupTimer();
       clearTimeout(timeoutID);
+      if (barPhase === 'answering' && settings.typeToAnswer && answerInput.value.trim()) {
+        giveAnswer(answerInput.value);
+        return;
+      }
       currentlyBuzzing = false;
       tossupTextSplit = [];
       updateScore(false);
+      if (audio.soundEffects) audio.incorrect.play();
       revealQuestion({ verdict: 'incorrect', recordNow: true });
     }
   }, 100);
-}
-
-function startReadingTimer () {
-  if (!settings.tossupTimer) return;
-  clearInterval(tossupTimerInterval);
-  tossupTimerInterval = null;
-  tossupTimerPhase = 'reading';
-  tossupTimerTenths = 200;
-  runTossupTimerInterval();
 }
 
 function startAnswerTimer () {
   if (!settings.tossupTimer) return;
   clearInterval(tossupTimerInterval);
   tossupTimerInterval = null;
-  tossupTimerPhase = 'answer';
-  tossupTimerTenths = 50;
+  tossupTimerMax = TOSSUP_ANSWER_TIMER_TENTHS;
+  tossupTimerTenths = TOSSUP_ANSWER_TIMER_TENTHS;
   runTossupTimerInterval();
 }
 
@@ -955,7 +949,6 @@ async function giveAnswer (givenAnswer) {
       logBuzzResult(givenAnswer, 'reject');
       if (settings.rebuzz && tossupTextSplit.length > 0) {
         setBarPhase('reading');
-        startReadingTimer();
         readQuestion();
       } else {
         revealQuestion({ verdict: 'incorrect', recordNow: true });
@@ -1102,7 +1095,6 @@ async function loadNextQuestion () {
 
   paused = false;
   setBarPhase('reading');
-  startReadingTimer();
   readQuestion();
 }
 
@@ -1111,9 +1103,6 @@ function pause () {
   if (paused) {
     paused = false;
     setBarPhase('reading');
-    if (settings.tossupTimer && tossupTimerTenths > 0) {
-      runTossupTimerInterval();
-    }
     readQuestion();
   } else {
     paused = true;
@@ -1249,6 +1238,7 @@ async function toggleCurrentStar () {
 }
 
 async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade = false } = {}) {
+  stopTossupTimer();
   clearTimeout(timeoutID);
   readGeneration++;
   typing = null;
@@ -1354,6 +1344,46 @@ async function startBonusPhase (wasCorrect) {
   return true;
 }
 
+function scrollBonusIntoView () {
+  const bonusEl = document.getElementById('bonus-section');
+  if (!bonusEl) return;
+
+  if (bonusScrollTimer) {
+    window.clearTimeout(bonusScrollTimer);
+    bonusScrollTimer = null;
+  }
+
+  const alignAboveBuzzBar = () => {
+    const barRect = buzzBarEl ? buzzBarEl.getBoundingClientRect() : null;
+    const barHeight = barRect && barRect.height > 0 ? barRect.height : 112;
+    const rect = bonusEl.getBoundingClientRect();
+    const visibleTop = 72; // navbar clearance
+    const visibleBottom = window.innerHeight - barHeight - 20;
+
+    if (rect.bottom > visibleBottom) {
+      const fitsInViewport = rect.height <= (visibleBottom - visibleTop);
+      const delta = fitsInViewport
+        ? (rect.bottom - visibleBottom)
+        : (rect.top - visibleTop);
+      if (Math.abs(delta) > 2) {
+        window.scrollBy({ top: delta, behavior: 'smooth' });
+      }
+    } else if (rect.top < visibleTop) {
+      window.scrollBy({ top: rect.top - visibleTop, behavior: 'smooth' });
+    }
+  };
+
+  window.requestAnimationFrame(() => {
+    bonusScrollTimer = window.setTimeout(() => {
+      alignAboveBuzzBar();
+      bonusScrollTimer = window.setTimeout(() => {
+        bonusScrollTimer = null;
+        alignAboveBuzzBar();
+      }, 200);
+    }, 120);
+  });
+}
+
 function showBonusPart () {
   if (!currentBonus || currentBonusPart >= currentBonus.parts.length) {
     finishBonusPhase();
@@ -1378,6 +1408,8 @@ function showBonusPart () {
   } else {
     setBarPhase('bonus-reveal-wait');
   }
+
+  scrollBonusIntoView();
 }
 
 async function giveBonusAnswer (givenAnswer) {
@@ -1452,6 +1484,7 @@ function revealBonusAnswer (wasCorrect) {
   }
   bonusAnswerEl.innerHTML = html;
   setReveal(bonusAnswerRevealEl, true);
+  scrollBonusIntoView();
 
   const manualGrade = wasCorrect === undefined;
   const isLastPart = currentBonusPart >= currentBonus.parts.length - 1;
@@ -1959,36 +1992,62 @@ document.addEventListener('keydown', (event) => {
 
   switch (key) {
     case 's':
-      if (barPhase === 'idle') buzzBtn.click();
-      else if (barPhase === 'reading') secondaryBtn.click();
-      else if (barPhase === 'resolved' || barPhase === 'bonus-next') buzzBtn.click();
+      if (barPhase === 'idle' || barPhase === 'resolved' || barPhase === 'bonus-next') {
+        event.preventDefault();
+        buzzBtn.click();
+      } else if (barPhase === 'reading') {
+        event.preventDefault();
+        secondaryBtn.click();
+      }
       break;
     case 'n':
-      if (barPhase === 'reading') secondaryBtn.click();
-      else if (barPhase === 'resolved' || barPhase === 'bonus-next' || barPhase === 'idle') buzzBtn.click();
-      else if (barPhase === 'bonus-reveal-wait') revealBonusAnswer(undefined);
+      if (barPhase === 'reading') {
+        event.preventDefault();
+        secondaryBtn.click();
+      } else if (barPhase === 'resolved' || barPhase === 'bonus-next' || barPhase === 'idle') {
+        event.preventDefault();
+        buzzBtn.click();
+      } else if (barPhase === 'bonus-reveal-wait') {
+        event.preventDefault();
+        revealBonusAnswer(undefined);
+      }
       break;
     case 'p':
-      if (barPhase === 'reading') pause();
+      if (barPhase === 'reading') {
+        event.preventDefault();
+        pause();
+      }
       break;
     case 'r':
-      if (barPhase === 'bonus-reveal-wait' || barPhase === 'bonus-input') revealBonusAnswer(undefined);
+      if (barPhase === 'bonus-reveal-wait' || barPhase === 'bonus-input') {
+        event.preventDefault();
+        revealBonusAnswer(undefined);
+      }
       break;
     case '1':
     case 'g':
-      if (barPhase === 'self-grade-tossup' || barPhase === 'self-grade-bonus') gradeYesBtn.click();
+      if (barPhase === 'self-grade-tossup' || barPhase === 'self-grade-bonus') {
+        event.preventDefault();
+        gradeYesBtn.click();
+      }
       break;
     case '2':
     case 'x':
-      if (barPhase === 'self-grade-tossup' || barPhase === 'self-grade-bonus') gradeNoBtn.click();
+      if (barPhase === 'self-grade-tossup' || barPhase === 'self-grade-bonus') {
+        event.preventDefault();
+        gradeNoBtn.click();
+      }
       break;
     case 't':
+      event.preventDefault();
       toggleCurrentStar();
       break;
     case 'k':
+      event.preventDefault();
       document.getElementsByClassName('card-header-clickable')[0]?.click();
       break;
     case 'y': {
+      event.preventDefault();
       const id = tossups[questionNumber - 1]?._id ?? '';
       if (id) {
         navigator.clipboard.writeText(id).then(() => {
