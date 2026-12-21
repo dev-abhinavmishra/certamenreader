@@ -2,6 +2,7 @@ import { tossupData, users } from './collections.js';
 import {
   weightedTopSum, activityBonus, PP_TOP_N, PP_WEIGHT_DECAY
 } from '../../lib/performance-points.js';
+import getSetList from '../certamenreader/get-set-list.js';
 
 /**
  * Public profile: identity + osu-style weighted PP totals + best buzzes.
@@ -9,8 +10,13 @@ import {
  * @param {string} username
  * @param {Object} [opts]
  * @param {number} [opts.topN=15]  How many best buzzes to return for display.
+ * @param {string|null} [opts.viewerUsername=null]  The verified requesting user.
+ *   Best-buzz set name / packet / verbatim question + answer text are only
+ *   shown for sets the viewer may see (public, or their own private uploads);
+ *   buzzes from another user's private set are redacted while preserving
+ *   aggregate PP and celerity stats.
  */
-async function getUserProfile (username, { topN = 15 } = {}) {
+async function getUserProfile (username, { topN = 15, viewerUsername = null } = {}) {
   const user = await users.findOne(
     { username, usernameSet: true, deactivatedAt: { $exists: false } },
     { projection: { _id: 1, username: 1, name: 1, createdAt: 1, admin: 1 } }
@@ -50,10 +56,15 @@ async function getUserProfile (username, { topN = 15 } = {}) {
     ? allBuzzes.reduce((s, b) => s + (b.celerity || 0), 0) / correctBuzzes
     : 0;
 
+  // Best-buzz details can reference a private uploaded set. Only reveal set
+  // name and verbatim question/answer text for sets the viewer may see.
+  const visibleSetNames = new Set((await getSetList(viewerUsername)).setList);
+
   // Mark the top N for display, with their weighted contribution shown
   // alongside the raw PP so the decay is transparent.
   const topBuzzes = allBuzzes.slice(0, topN).map((b, i) => {
     const weight = i < PP_TOP_N ? Math.pow(PP_WEIGHT_DECAY, i) : 0;
+    const visible = !b.setName || visibleSetNames.has(b.setName);
     return {
       pp: Math.round(b.pp || 0),
       weightedPP: Math.round((b.pp || 0) * weight),
@@ -61,11 +72,12 @@ async function getUserProfile (username, { topN = 15 } = {}) {
       celerity: b.celerity,
       difficulty: b.difficulty,
       category: b.category,
-      setName: b.setName,
-      packetName: b.packetName,
-      questionNumber: b.questionNumber,
-      questionText: b.questionText,
-      answerText: b.answerText,
+      setName: visible ? b.setName : null,
+      packetName: visible ? b.packetName : null,
+      questionNumber: visible ? b.questionNumber : null,
+      questionText: visible ? b.questionText : null,
+      answerText: visible ? b.answerText : null,
+      privateRedacted: !visible,
       recordedAt: b.recordedAt
     };
   });
