@@ -1994,31 +1994,67 @@ function QueryForm () {
 
           {/* Year Range */}
           <div className='db-year-range' role='group' aria-label='Year range'>
-            <select
-              className={`db-filter-btn db-filter-select ${minYear ? 'is-active' : ''}`}
-              id='min-year'
-              aria-label='From year'
-              value={minYear}
-              onChange={e => setMinYear(e.target.value)}
-            >
-              <option value=''>From</option>
-              {SET_YEARS.filter(y => !maxYear || y <= Number(maxYear)).map(y => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
+            <div className='dropdown db-filter-dropdown'>
+              <button
+                type='button'
+                className={`db-filter-btn dropdown-toggle ${minYear ? 'is-active' : ''}`}
+                id='min-year'
+                aria-label='From year'
+                data-bs-toggle='dropdown'
+                aria-expanded='false'
+              >
+                {minYear || 'From'}
+              </button>
+              <ul className='dropdown-menu db-year-menu' aria-labelledby='min-year'>
+                <li>
+                  <button type='button' className={`dropdown-item ${!minYear ? 'active' : ''}`} onClick={() => setMinYear('')}>
+                    Any start year
+                  </button>
+                </li>
+                {SET_YEARS.filter(y => !maxYear || y <= Number(maxYear)).map(y => (
+                  <li key={y}>
+                    <button
+                      type='button'
+                      className={`dropdown-item ${String(minYear) === String(y) ? 'active' : ''}`}
+                      onClick={() => setMinYear(String(y))}
+                    >
+                      {y}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
             <span aria-hidden='true'>–</span>
-            <select
-              className={`db-filter-btn db-filter-select ${maxYear ? 'is-active' : ''}`}
-              id='max-year'
-              aria-label='To year'
-              value={maxYear}
-              onChange={e => setMaxYear(e.target.value)}
-            >
-              <option value=''>To</option>
-              {SET_YEARS.filter(y => !minYear || y >= Number(minYear)).map(y => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
+            <div className='dropdown db-filter-dropdown'>
+              <button
+                type='button'
+                className={`db-filter-btn dropdown-toggle ${maxYear ? 'is-active' : ''}`}
+                id='max-year'
+                aria-label='To year'
+                data-bs-toggle='dropdown'
+                aria-expanded='false'
+              >
+                {maxYear || 'To'}
+              </button>
+              <ul className='dropdown-menu db-year-menu' aria-labelledby='max-year'>
+                <li>
+                  <button type='button' className={`dropdown-item ${!maxYear ? 'active' : ''}`} onClick={() => setMaxYear('')}>
+                    Any end year
+                  </button>
+                </li>
+                {SET_YEARS.filter(y => !minYear || y >= Number(minYear)).map(y => (
+                  <li key={y}>
+                    <button
+                      type='button'
+                      className={`dropdown-item ${String(maxYear) === String(y) ? 'active' : ''}`}
+                      onClick={() => setMaxYear(String(y))}
+                    >
+                      {y}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
 
           {/* Round Dropdown */}

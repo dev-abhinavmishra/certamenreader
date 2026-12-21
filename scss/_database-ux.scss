@@ -158,19 +158,40 @@
   display: none;
 }
 
-/* Single crisp chevron on Year selects (prevent double native + Bootstrap caret) */
-.db-page select.db-filter-select,
-.db-page select.form-select.db-filter-select {
-  display: inline-block !important;
-  appearance: none !important;
-  -webkit-appearance: none !important;
-  -moz-appearance: none !important;
-  padding-right: 1.9rem !important;
-  background-color: var(--bg-sunken) !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%238f8b9d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important;
-  background-position: right 0.65rem center !important;
-  background-size: 0.72rem !important;
+/* Editorial Year dropdown menus (matches Level / Round dropdowns) */
+.db-page .db-year-menu {
+  max-height: 15rem;
+  overflow-y: auto;
+  min-width: 8.5rem;
+  padding: 0.3rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-3, 0 12px 32px rgba(0, 0, 0, 0.25));
+}
+
+.db-page .db-year-menu .dropdown-item {
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  padding: 0.38rem 0.65rem;
+  color: var(--ink-dim);
+}
+
+.db-page .db-year-menu .dropdown-item:hover,
+.db-page .db-year-menu .dropdown-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.db-page .db-year-range .db-filter-dropdown {
+  flex: 1 1 auto;
+}
+
+.db-page .db-year-range .db-filter-btn {
+  min-width: 5.5rem;
+  justify-content: space-between;
 }
 
 @media (max-width: 575.98px) {

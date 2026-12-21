@@ -2247,31 +2247,53 @@ function QueryForm() {
     className: "db-year-range",
     role: "group",
     "aria-label": "Year range"
-  }, /*#__PURE__*/React.createElement("select", {
-    className: `db-filter-btn db-filter-select ${minYear ? 'is-active' : ''}`,
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dropdown db-filter-dropdown"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `db-filter-btn dropdown-toggle ${minYear ? 'is-active' : ''}`,
     id: "min-year",
     "aria-label": "From year",
-    value: minYear,
-    onChange: e => setMinYear(e.target.value)
-  }, /*#__PURE__*/React.createElement("option", {
-    value: ""
-  }, "From"), SET_YEARS.filter(y => !maxYear || y <= Number(maxYear)).map(y => /*#__PURE__*/React.createElement("option", {
-    key: y,
-    value: y
-  }, y))), /*#__PURE__*/React.createElement("span", {
+    "data-bs-toggle": "dropdown",
+    "aria-expanded": "false"
+  }, minYear || 'From'), /*#__PURE__*/React.createElement("ul", {
+    className: "dropdown-menu db-year-menu",
+    "aria-labelledby": "min-year"
+  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `dropdown-item ${!minYear ? 'active' : ''}`,
+    onClick: () => setMinYear('')
+  }, "Any start year")), SET_YEARS.filter(y => !maxYear || y <= Number(maxYear)).map(y => /*#__PURE__*/React.createElement("li", {
+    key: y
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `dropdown-item ${String(minYear) === String(y) ? 'active' : ''}`,
+    onClick: () => setMinYear(String(y))
+  }, y))))), /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true"
-  }, "\u2013"), /*#__PURE__*/React.createElement("select", {
-    className: `db-filter-btn db-filter-select ${maxYear ? 'is-active' : ''}`,
+  }, "\u2013"), /*#__PURE__*/React.createElement("div", {
+    className: "dropdown db-filter-dropdown"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `db-filter-btn dropdown-toggle ${maxYear ? 'is-active' : ''}`,
     id: "max-year",
     "aria-label": "To year",
-    value: maxYear,
-    onChange: e => setMaxYear(e.target.value)
-  }, /*#__PURE__*/React.createElement("option", {
-    value: ""
-  }, "To"), SET_YEARS.filter(y => !minYear || y >= Number(minYear)).map(y => /*#__PURE__*/React.createElement("option", {
-    key: y,
-    value: y
-  }, y)))), /*#__PURE__*/React.createElement("div", {
+    "data-bs-toggle": "dropdown",
+    "aria-expanded": "false"
+  }, maxYear || 'To'), /*#__PURE__*/React.createElement("ul", {
+    className: "dropdown-menu db-year-menu",
+    "aria-labelledby": "max-year"
+  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `dropdown-item ${!maxYear ? 'active' : ''}`,
+    onClick: () => setMaxYear('')
+  }, "Any end year")), SET_YEARS.filter(y => !minYear || y >= Number(minYear)).map(y => /*#__PURE__*/React.createElement("li", {
+    key: y
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `dropdown-item ${String(maxYear) === String(y) ? 'active' : ''}`,
+    onClick: () => setMaxYear(String(y))
+  }, y)))))), /*#__PURE__*/React.createElement("div", {
     className: "dropdown db-filter-dropdown"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
