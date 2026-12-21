@@ -5,14 +5,28 @@ import questionStats from '../auth/question-stats.js';
 import api from '../api/index.js';
 import audio from '../audio/index.js';
 import CategoryManager from '../utilities/category-manager.js';
-import { roundLabel } from '../utilities/rounds.js';
+import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { initSetSelector } from '../utilities/set-selector.js';
-import {
-  arrayToRange,
-  createTossupCard,
-  rangeToArray
-} from '../utilities/index.js';
+import { arrayToRange, createTossupCard } from '../utilities/index.js';
 import { escapeHTML, formatAnswerList } from '../utilities/strings.js';
+import {
+  flipLayout,
+  nudgeElement,
+  setReveal,
+  initSegmented,
+  createDrawerController,
+  renderLoading,
+  clearLoadingTimer,
+  renderLoadError,
+  showToast
+} from '../utilities/motion.js';
+
+const DIFFICULTY_LABELS = {
+  1: 'Novice', 2: 'Novice', 3: 'Novice',
+  4: 'Intermediate', 5: 'Intermediate', 6: 'Intermediate',
+  7: 'Advanced', 8: 'Advanced', 9: 'Advanced', 10: 'Advanced'
+};
+
 const defaults = {
   alternateSubcategories: [],
   categories: [],
@@ -21,17 +35,11 @@ const defaults = {
 };
 
 let query;
-if (!window.localStorage.getItem('multiplayer-tossup-query')) {
-  query = defaults;
-} else {
-  query = JSON.parse(window.localStorage.getItem('multiplayer-tossup-query'));
-  if (query.version !== defaults.version) {
-    query = defaults;
-    window.localStorage.setItem(
-      'multiplayer-tossup-query',
-      JSON.stringify(query)
-    );
-  }
+try {
+  const raw = window.localStorage.getItem('multiplayer-tossup-query');
+  query = raw ? { ...defaults, ...JSON.parse(raw) } : { ...defaults };
+} catch {
+  query = { ...defaults };
 }
 
 const categoryManager = new CategoryManager(
@@ -41,96 +49,74 @@ const categoryManager = new CategoryManager(
   query.rounds
 );
 
-let changedCategories = false;
+// ── DOM References ──────────────────────────────────────────────────────────
+const roomTitleEl = document.getElementById('room-name-title');
+const roomBadgesEl = document.getElementById('room-badges');
+const hdrSetNameEl = document.getElementById('hdr-set-name');
+const hdrDotPacketEl = document.getElementById('hdr-dot-packet');
+const packetInfoEl = document.getElementById('packet-number-info');
+const hdrDotNumEl = document.getElementById('hdr-dot-num');
+const questionNumEl = document.getElementById('question-number-info');
+const questionCatEl = document.getElementById('question-category');
+const questionLvlEl = document.getElementById('question-level');
+const timerEl = document.getElementById('timer');
+const playerStripEl = document.getElementById('live-player-strip');
+const questionStageEl = document.getElementById('question-stage');
+let questionEl = document.getElementById('question');
 
-let maxPacketNumber = 24;
-let setSelector = null;
+const answerRevealEl = document.getElementById('answer-reveal');
+const answerCardEl = document.getElementById('answer-card');
+const answerEl = document.getElementById('answer');
+const verdictPillEl = document.getElementById('verdict-pill');
+const actionCopyIdBtn = document.getElementById('action-copy-id');
+const actionRoundLink = document.getElementById('action-round-link');
 
-function normalizeSetNames (value) {
-  if (Array.isArray(value)) {
-    return [...new Set(value.map(s => String(s || '').trim()).filter(Boolean))];
-  }
-  const single = String(value || '').trim();
-  return single ? [single] : [];
-}
+const buzzBarEl = document.getElementById('buzz-bar');
+const buzzMorphEl = document.getElementById('buzz-morph');
+const buzzTimerBarEl = document.getElementById('buzz-morph-timer');
+const buzzBtn = document.getElementById('buzz');
+const buzzLabelEl = document.getElementById('buzz-label');
+const buzzKbdEl = document.getElementById('buzz-kbd');
+const pauseBtn = document.getElementById('pause');
+const pauseLabelEl = document.getElementById('pause-label');
+const skipBtn = document.getElementById('skip');
+const buzzHintEl = document.getElementById('buzz-bar-hint');
 
-function selectedSetSummary (setNames, noneText = 'No set selected') {
-  const names = normalizeSetNames(setNames);
-  if (names.length === 0) return noneText;
-  if (names.length === 1) return names[0];
-  if (names.length <= 3) return names.join(', ');
-  return `${names.slice(0, 3).join(', ')} +${names.length - 3} more`;
-}
+const answerForm = document.getElementById('answer-form');
+const answerInput = document.getElementById('answer-input');
+const answerSubmitBtn = document.getElementById('answer-submit');
+const answerSubmitLabel = document.getElementById('answer-submit-label');
+const promptBannerEl = document.getElementById('answer-prompt-banner');
+const promptTextEl = document.getElementById('answer-prompt-text');
+const buzzOtherTextEl = document.getElementById('buzz-other-text');
 
-async function loadPacketPicker (setName, selectedNumbers, onChangeCallback) {
-  const picker = document.getElementById('packet-picker');
-  if (!picker) return;
-  if (!setName) {
-    picker.innerHTML = '<span class="text-muted small">Select a set first</span>';
-    return;
-  }
+const chatLogEl = document.getElementById('chat-log');
+const chatForm = document.getElementById('chat-form');
+const chatInput = document.getElementById('chat-input');
+const chatTypingEl = document.getElementById('chat-typing-indicator');
+const chatUnreadDot = document.getElementById('chat-unread-dot');
+const mobileChatDot = document.getElementById('mobile-chat-dot');
+const historyCountEl = document.getElementById('history-count');
+const roomHistoryEl = document.getElementById('room-history');
+const chatPanelEl = document.getElementById('rail-panel-chat');
+const historyPanelEl = document.getElementById('rail-panel-history');
 
-  picker.innerHTML = '<span class="text-muted small">Loading...</span>';
-  const packets = await api.getPacketList(setName);
+const settingsDrawerEl = document.getElementById('settings-drawer');
+const settingsBackdropEl = document.getElementById('settings-backdrop');
+const railEl = document.getElementById('mp-rail');
+const railBackdropEl = document.getElementById('rail-backdrop');
 
-  if (packets.length === 0) {
-    const numPackets = await api.getNumPackets(setName);
-    if (numPackets === 0) {
-      picker.innerHTML = '<span class="text-muted small">No rounds found</span>';
-      return;
-    }
-    for (let i = 1; i <= numPackets; i++) {
-      packets.push({ name: '', number: i });
-    }
-  }
-
-  picker.innerHTML = '';
-  const selectAll = document.createElement('button');
-  selectAll.type = 'button';
-  selectAll.className = 'btn btn-outline-secondary btn-sm';
-  selectAll.textContent = 'All';
-  selectAll.addEventListener('click', () => {
-    const allNums = packets.map(p => p.number);
-    picker.querySelectorAll('.packet-btn').forEach(btn => btn.classList.add('active'));
-    if (onChangeCallback) onChangeCallback(allNums);
-  });
-  picker.appendChild(selectAll);
-
-  for (const pkt of packets) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn-outline-primary btn-sm packet-btn';
-    btn.dataset.packetNumber = pkt.number;
-    btn.textContent = roundLabel(pkt);
-    btn.title = pkt.name || roundLabel(pkt);
-
-    if (selectedNumbers && selectedNumbers.includes(pkt.number)) {
-      btn.classList.add('active');
-    }
-
-    btn.addEventListener('click', () => {
-      btn.classList.toggle('active');
-      const activeButtons = picker.querySelectorAll('.packet-btn.active');
-      const selectedNums = Array.from(activeButtons).map(b => parseInt(b.dataset.packetNumber));
-      if (onChangeCallback) onChangeCallback(selectedNums);
-    });
-
-    picker.appendChild(btn);
-  }
-}
-
-/**
- * userId to player object
- */
-const players = {};
-
+// ── Room Bootstrap ──────────────────────────────────────────────────────────
 const IS_RANKED_ROOM = window.location.pathname.startsWith('/ranked/room/');
 const ROOM_NAME = decodeURIComponent(
   IS_RANKED_ROOM
     ? window.location.pathname.substring('/ranked/room/'.length)
     : window.location.pathname.substring('/multiplayer/'.length)
 );
-let tossup = {};
+
+roomTitleEl.textContent = ROOM_NAME.replaceAll('-', ' ');
+document.title = `${ROOM_NAME.replaceAll('-', ' ')} — Certamen Reader`;
+
 const rankedTicket = new URLSearchParams(window.location.search).get('ticket');
 const accountUsername = await account.getUsername();
 
@@ -152,910 +138,472 @@ const username = accountUsername;
 const selfUsernameEl = document.getElementById('self-username');
 if (selfUsernameEl) selfUsernameEl.textContent = username;
 
-const socketUrl = new URL(window.location.href.replace(/^http/, 'ws'));
-socketUrl.searchParams.set('roomName', ROOM_NAME);
-socketUrl.searchParams.set('userId', USER_ID);
-socketUrl.searchParams.set('username', username);
-if (IS_RANKED_ROOM) socketUrl.searchParams.set('rankedTicket', rankedTicket);
+// Apply user's reading typography preferences (previously done by readers.js)
+function applyQuestionTypography (el) {
+  if (!el) return;
+  const fs = window.localStorage.getItem('font-size');
+  if (fs) el.style.setProperty('font-size', `${fs}px`);
+  if (window.localStorage.getItem('high-contrast-question-text') === 'true') {
+    el.classList.add('high-contrast-question-text');
+  }
+}
+applyQuestionTypography(questionEl);
 
-const socket = new WebSocket(socketUrl);
-
-function publishCategoryUpdate () {
-  const { categories, alternateSubcategories, subcategories, rounds } =
-    categoryManager.export();
-
-  window.localStorage.setItem(
-    'multiplayer-tossup-query',
-    JSON.stringify({ categories, alternateSubcategories, subcategories, rounds })
-  );
-
-  if (socket.readyState === WebSocket.OPEN) {
-    socket.send(
-      JSON.stringify({
-        type: 'update-categories',
-        categories,
-        alternateSubcategories,
-        subcategories,
-        rounds
-      })
-    );
-    changedCategories = false;
+// Drawers & Rail Tabs
+const settingsDrawer = createDrawerController(settingsDrawerEl, settingsBackdropEl);
+const mobileMq = window.matchMedia('(max-width: 991.98px)');
+function syncRailInert () {
+  if (!mobileMq.matches) {
+    railEl.inert = false;
+    railEl.removeAttribute('aria-hidden');
   } else {
-    changedCategories = true;
+    railEl.inert = railEl.dataset.open !== 'true';
   }
 }
 
-socket.onmessage = function (event) {
-  const data = JSON.parse(event.data);
-  console.log(data);
-  switch (data.type) {
-    case 'error':
-      socket.close(3000);
-      window.alert(data.error);
-      window.location.href = '/multiplayer';
-      break;
+const mobileRailDrawer = createDrawerController(railEl, railBackdropEl, {
+  onOpen: () => {
+    mobileChatDot.hidden = true;
+    if (activeRailTab === 'chat') chatUnreadDot.hidden = true;
+    syncRailInert();
+  },
+  onClose: () => syncRailInert()
+});
+syncRailInert();
+mobileMq.addEventListener('change', syncRailInert);
 
-    case 'buzz':
-      socketOnBuzz(data);
-      break;
-
-    case 'change-username':
-      socketOnChangeUsername(data);
-      break;
-
-    case 'force-username':
-      window.alert(data.message);
-      break;
-
-    case 'chat':
-      logChat(data.username, data.message, false, data.userId);
-      break;
-
-    case 'chat-live-update':
-      logChat(data.username, data.message, true, data.userId);
-      break;
-
-    case 'clear-stats':
-      socketOnClearStats(data);
-      break;
-
-    case 'connection-acknowledged':
-      socketOnConnectionAcknowledged(data);
-      break;
-
-    case 'connection-acknowledged-query':
-      socketOnConnectionAcknowledgedQuery(data);
-      break;
-
-    case 'connection-acknowledged-tossup':
-      socketOnConnectionAcknowledgedTossup(data);
-      break;
-
-    case 'end-of-set':
-      socketOnEndOfSet(data);
-      break;
-
-    case 'difficulties':
-      if (data.value.length > 0) {
-        logEvent(data.username, `changed the difficulties to ${data.value}`);
-      } else {
-        logEvent(data.username, 'cleared the difficulties');
-      }
-      setSelector?.setState({ difficulties: data.value });
-      break;
-    case 'packet-number':
-      if (data.value.length > 0) {
-        logEvent(data.username, `changed the ${data.type} to ${arrayToRange(data.value)}`);
-      } else {
-        logEvent(data.username, `cleared the ${data.type}`);
-      }
-      document.getElementById('packet-number').value = arrayToRange(data.value);
-      break;
-    case 'set-name':
-      if ((data.setNames || []).length > 0) {
-        logEvent(data.username, `changed the ${data.type} to ${selectedSetSummary(data.setNames)}`);
-      } else {
-        logEvent(data.username, `cleared the ${data.type}`);
-      }
-      setSelector?.setState({ setName: data.value, setNames: data.setNames || normalizeSetNames(data.value) });
-      if ((data.setNames || []).length === 1) {
-        document.getElementById('packet-picker-container').classList.remove('d-none');
-      } else {
-        document.getElementById('packet-picker-container').classList.add('d-none');
-      }
-      break;
-
-    case 'give-answer':
-      socketOnGiveAnswer(data);
-      break;
-
-    case 'give-answer-live-update':
-      logGiveAnswer(data.username, data.message, true);
-      break;
-
-    case 'join':
-      socketOnJoin(data);
-      break;
-
-    case 'leave':
-      socketOnLeave(data);
-      break;
-
-    case 'lost-buzzer-race':
-      socketOnLostBuzzerRace(data);
-      break;
-
-    case 'next':
-    case 'skip':
-      socketOnNext(data);
-      break;
-
-    case 'no-questions-found':
-      socketOnNoQuestionsFound(data);
-      break;
-
-    case 'pause':
-      socketOnPause(data);
-      break;
-
-    case 'reading-speed':
-      logEvent(data.username, `changed the reading speed to ${data.value}`);
-      document.getElementById('reading-speed').value = data.value;
-      document.getElementById('reading-speed-display').textContent = data.value;
-      break;
-
-    case 'ranked-state':
-      socketOnRankedState(data);
-      break;
-
-    case 'ranked-waiting':
-      logSystem(data.message);
-      break;
-
-    case 'ranked-match-complete':
-      socketOnRankedMatchComplete(data);
-      break;
-
-    case 'reveal-answer': {
-      resetTypewriter();
-      document.getElementById('question').innerHTML = data.question;
-      // Stash the raw answer so the history card round-trip (socketOnNext)
-      // can hand the un-formatted form to createTossupCard.
-      const answerEl = document.getElementById('answer');
-      answerEl.dataset.rawAnswer = data.answer;
-      answerEl.innerHTML = 'ANSWER: ' + formatAnswerList(data.answer, data.acceptedAnswers, data.matchedAnswerIndex);
-      document.getElementById('pause').disabled = true;
-      showNextButton();
-      break;
-    }
-
-    case 'start':
-      socketOnStart(data);
-      break;
-
-    case 'timer-update':
-      updateTimerDisplay(data.timeRemaining);
-      break;
-
-    case 'toggle-lock':
-      logEvent(data.username, `${data.lock ? 'locked' : 'unlocked'} the room`);
-      document.getElementById('toggle-lock').checked = data.lock;
-      break;
-
-    case 'toggle-rebuzz':
-      logEvent(
-        data.username,
-        `${
-          data.rebuzz ? 'enabled' : 'disabled'
-        } multiple buzzes (effective next question)`
-      );
-      document.getElementById('toggle-rebuzz').checked = data.rebuzz;
-      break;
-
-    case 'toggle-skip':
-      logEvent(data.username, `${data.skip ? 'enabled' : 'disabled'} skipping`);
-      document.getElementById('toggle-skip').checked = data.skip;
-      document.getElementById('skip').disabled =
-        !data.skip ||
-        document.getElementById('skip').classList.contains('d-none');
-      break;
-
-    case 'toggle-standard-only':
-      logEvent(
-        data.username,
-        `${data.standardOnly ? 'enabled' : 'disabled'} standard format only`
-      );
-      document.getElementById('toggle-standard-only').checked =
-        data.standardOnly;
-      break;
-
-    case 'toggle-timer':
-      logEvent(
-        data.username,
-        `${data.timer ? 'enabled' : 'disabled'} the timer`
-      );
-      document.getElementById('toggle-timer').checked = data.timer;
-      document.getElementById('timer').classList.toggle('d-none');
-      break;
-
-    case 'toggle-visibility':
-      logEvent(
-        data.username,
-        `made the room ${data.public ? 'public' : 'private'}`
-      );
-      document.getElementById('toggle-visibility').checked = data.public;
-      document.getElementById('toggle-lock').disabled = data.public;
-      document.getElementById('toggle-timer').disabled = data.public;
-      document.getElementById('toggle-timer').checked = true;
-      break;
-
-    case 'update-categories':
-      logEvent(data.username, 'updated the categories');
-      categoryManager.import(
-        data.categories || [],
-        data.subcategories || [],
-        data.alternateSubcategories || [],
-        data.rounds || []
-      );
-      categoryManager.loadCategoryModal();
-      break;
-
-    case 'update-question':
-      typeText(data.word + ' ');
-      break;
-
-    case 'year-range':
-      setSelector?.setState({ minYear: data.minYear, maxYear: data.maxYear });
-      break;
+let activeRailTab = 'chat';
+let historyCount = 0;
+const railTabsSeg = initSegmented(document.getElementById('rail-tabs'), (val) => {
+  activeRailTab = val || 'chat';
+  chatPanelEl.hidden = activeRailTab !== 'chat';
+  chatPanelEl.classList.toggle('is-active', activeRailTab === 'chat');
+  historyPanelEl.hidden = activeRailTab !== 'history';
+  historyPanelEl.classList.toggle('is-active', activeRailTab === 'history');
+  if (activeRailTab === 'chat') {
+    chatUnreadDot.hidden = true;
+    mobileChatDot.hidden = true;
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
   }
-};
+});
 
-socket.onclose = function (event) {
-  const { code } = event;
-  clearInterval(PING_INTERVAL_ID);
-  if (code !== 3000) {
-    window.alert('Disconnected from server');
-  }
-};
-
-const socketOnBuzz = (message) => {
-  logEvent(message.username, 'buzzed');
-
-  document.getElementById('buzz').disabled = true;
-  document.getElementById('pause').disabled = true;
-  document.getElementById('next').disabled = true;
-  document.getElementById('skip').disabled = true;
-
-  if (message.userId === USER_ID) {
-    document.getElementById('answer-input-group').classList.remove('d-none');
-    document.getElementById('answer-input').focus();
-  }
-};
-
-const socketOnChangeUsername = (message) => {
-  logEvent(
-    message.oldUsername,
-    `changed their username to ${message.newUsername}`
-  );
-  const usernameEl = document.getElementById('username-' + message.userId);
-  if (usernameEl) usernameEl.textContent = message.newUsername;
-  if (players[message.userId]) {
-    players[message.userId].username = message.newUsername;
-    sortPlayerListGroup();
-  }
-};
-
-const socketOnClearStats = (message) => {
-  for (const field of [
-    'celerity',
-    'negs',
-    'points',
-    'tens',
-    'tuh',
-    'zeroes'
-  ]) {
-    players[message.userId][field] = 0;
-  }
-
-  upsertPlayerItem(players[message.userId]);
-  sortPlayerListGroup();
-};
-
-const socketOnConnectionAcknowledged = async (message) => {
-  USER_ID = message.userId;
-  window.localStorage.setItem('USER_ID', USER_ID);
-
-  // Players first, so the player list and scoreboard appear even if a
-  // settings control below is missing from the page.
-  Object.keys(message.players).forEach((userId) => {
-    message.players[userId].celerity =
-      message.players[userId].celerity.correct.average;
-    players[userId] = message.players[userId];
-    upsertPlayerItem(players[userId]);
+document.getElementById('open-settings-btn').addEventListener('click', () => settingsDrawer.toggle());
+document.getElementById('mobile-rail-btn').addEventListener('click', () => mobileRailDrawer.toggle());
+document.getElementById('copy-invite-btn').addEventListener('click', () => {
+  navigator.clipboard.writeText(window.location.href).then(() => {
+    showToast('Room invite link copied.', { type: 'success' });
+  }).catch(() => {
+    showToast('Copy the URL from your browser bar to invite friends.', { type: 'info' });
   });
-  sortPlayerListGroup();
+});
 
-  document.getElementById('toggle-rebuzz').checked = message.rebuzz;
-  document.getElementById('toggle-skip').checked = message.skip;
-  document.getElementById('toggle-timer').checked = message.timer;
-  document.getElementById('toggle-timer').disabled = message.public;
-  if (!message.timer) {
-    document.getElementById('timer').classList.add('d-none');
+// ── Room State ──────────────────────────────────────────────────────────────
+const players = {};
+const liveChatDrafts = new Map(); // userId -> { username, text }
+let tossup = {};
+let setSelector = null;
+let roomConnected = false;
+let isPermanentRoom = false;
+let isPublicRoom = true;
+let isLockedRoom = false;
+let allowSkip = false;
+let isPaused = false;
+let canBuzz = true;
+let activeBuzzer = null; // { userId, username, liveAnswer }
+let barPhase = 'connecting';
+let buzzPendingTimer = null;
+let lastAnswerTimerMax = 100; // tenths (10s)
+
+function normalizeSetNames (value) {
+  if (Array.isArray(value)) {
+    return [...new Set(value.map(s => String(s || '').trim()).filter(Boolean))];
   }
-  document.getElementById('toggle-visibility').checked = message.public;
-  document.getElementById('reading-speed').value = message.readingSpeed;
-  document.getElementById('reading-speed-display').textContent =
-    message.readingSpeed;
+  const single = String(value || '').trim();
+  return single ? [single] : [];
+}
 
-  // Show packet picker if a set name is present
-  if (message.setName && message.setName.length > 0) {
-    document.getElementById('packet-picker-container').classList.remove('d-none');
+function selectedSetSummary (setNames, noneText = 'No set selected') {
+  const names = normalizeSetNames(setNames);
+  if (names.length === 0) return noneText;
+  if (names.length === 1) return names[0];
+  if (names.length <= 3) return names.join(', ');
+  return `${names.slice(0, 3).join(', ')} +${names.length - 3} more`;
+}
+
+function getOnlineCount () {
+  return Object.values(players).filter(p => p.isOnline).length;
+}
+
+function ensureQuestionElement () {
+  clearLoadingTimer(questionStageEl);
+  let q = document.getElementById('question');
+  if (!q || !questionStageEl.contains(q)) {
+    q = document.createElement('div');
+    q.className = 'tossup';
+    q.id = 'question';
+    applyQuestionTypography(q);
+    questionStageEl.replaceChildren(q);
+  }
+  questionEl = q;
+  return q;
+}
+
+// Show connecting skeleton right away
+renderLoading(questionStageEl, 'stage', 1, { slowText: 'Connecting to room…' });
+
+// ── Badges & Question Header ────────────────────────────────────────────────
+function renderRoomBadges () {
+  const items = [];
+  if (IS_RANKED_ROOM) items.push('<span class="mp-room-badge mp-room-badge--ranked">Ranked</span>');
+  if (isPermanentRoom) items.push('<span class="mp-room-badge mp-room-badge--perm">Permanent</span>');
+  if (!isPublicRoom && !IS_RANKED_ROOM) items.push('<span class="mp-room-badge">Private</span>');
+  if (isLockedRoom) items.push('<span class="mp-room-badge mp-room-badge--locked">Locked</span>');
+  roomBadgesEl.innerHTML = items.join('');
+}
+
+function updateQuestionHeader (t) {
+  const setName = t?.set?.name || '';
+  hdrSetNameEl.textContent = setName || (roomConnected ? 'Ready to play' : 'Connecting…');
+
+  if (t?.packet) {
+    packetInfoEl.textContent = roundLabel(t.packet);
+    packetInfoEl.hidden = false;
+    hdrDotPacketEl.hidden = false;
+  } else {
+    packetInfoEl.hidden = true;
+    hdrDotPacketEl.hidden = true;
   }
 
-  switch (message.questionProgress) {
-    case 0:
-      document.getElementById('next').textContent = 'Start';
-      document.getElementById('next').classList.remove('btn-primary');
-      document.getElementById('next').classList.add('btn-success');
-      break;
-    case 1:
-      showSkipButton();
-      if (window.matchMedia('(max-width: 991.98px)').matches) {
-        document.getElementById('options').classList.add('d-none');
-      }
-      if (message.buzzedIn) {
-        document.getElementById('buzz').disabled = true;
-        document.getElementById('next').disabled = true;
-        document.getElementById('pause').disabled = true;
-      } else {
-        document.getElementById('buzz').disabled = false;
-        document.getElementById('pause').disabled = false;
-      }
-      break;
-    case 2:
-      showNextButton();
-      if (window.matchMedia('(max-width: 991.98px)').matches) {
-        document.getElementById('options').classList.add('d-none');
-      }
-      break;
+  const num = t?.number ?? t?.questionNumber;
+  if (num != null) {
+    questionNumEl.textContent = `#${String(num).padStart(2, '0')}`;
+    questionNumEl.hidden = false;
+    hdrDotNumEl.hidden = false;
+  } else {
+    questionNumEl.hidden = true;
+    hdrDotNumEl.hidden = true;
   }
 
-  if (message.isPermanent) {
-    // Permanent rooms keep their categories (the server ignores changes), so
-    // the category chips are greyed out. The old category button no longer
-    // exists; disabling it threw here and left permanent rooms with no
-    // player list or scoreboard.
-    for (const id of ['category-chips', 'category-toggle-all']) {
-      document.getElementById(id)?.classList.add('pe-none', 'opacity-50');
+  if (t?.category) {
+    const cls = `cat-${t.category.toLowerCase().replace(/\s+/g, '-')}`;
+    questionCatEl.textContent = t.subcategory ? `${t.category} · ${t.subcategory}` : t.category;
+    questionCatEl.className = `cat-chip question-cat-badge ${cls}`;
+    questionCatEl.dataset.cat = t.category;
+    questionCatEl.dataset.on = 'true';
+  } else {
+    questionCatEl.className = 'cat-chip question-cat-badge d-none';
+  }
+
+  const diff = t?.set?.difficulty ?? t?.difficulty;
+  const lvl = DIFFICULTY_LABELS[diff];
+  if (lvl) {
+    questionLvlEl.textContent = lvl;
+    questionLvlEl.classList.remove('d-none');
+  } else {
+    questionLvlEl.classList.add('d-none');
+  }
+}
+
+// ── Signature Morphing Buzz Bar Controller ──────────────────────────────────
+function setPromptBanner (text) {
+  if (text) {
+    promptTextEl.textContent = text;
+    promptBannerEl.classList.add('is-visible');
+  } else {
+    promptTextEl.textContent = '';
+    promptBannerEl.classList.remove('is-visible');
+  }
+}
+
+function setTimerHairline (fraction, { active = false } = {}) {
+  buzzTimerBarEl.classList.toggle('is-active', active);
+  buzzTimerBarEl.classList.remove('is-warn', 'is-urgent');
+  if (!active) {
+    buzzTimerBarEl.style.transform = 'scaleX(0)';
+    return;
+  }
+  const c = Math.max(0, Math.min(1, fraction));
+  buzzTimerBarEl.style.transform = `scaleX(${c.toFixed(4)})`;
+  if (c <= 0.25) buzzTimerBarEl.classList.add('is-urgent');
+  else if (c <= 0.55) buzzTimerBarEl.classList.add('is-warn');
+}
+
+function setBarPhase (nextPhase, opts = {}) {
+  barPhase = nextPhase;
+  const targets = [buzzMorphEl, pauseBtn, skipBtn];
+
+  flipLayout(targets, () => {
+    let dataBarState = 'idle';
+    let showPause = false;
+    let showSkip = false;
+    let primaryLabel = 'Start';
+    let primaryKbd = 'S';
+    let primaryDisabled = false;
+    let hintHtml = '';
+    let focusInput = false;
+
+    switch (nextPhase) {
+      case 'connecting':
+        dataBarState = 'idle';
+        primaryLabel = 'Connecting…';
+        primaryKbd = '';
+        primaryDisabled = true;
+        hintHtml = 'Connecting to multiplayer room…';
+        break;
+
+      case 'idle':
+        dataBarState = 'idle';
+        primaryLabel = 'Start';
+        primaryKbd = 'S';
+        setPromptBanner('');
+        setTimerHairline(0, { active: false });
+        hintHtml = 'Press <kbd>S</kbd> to start · <kbd>Enter</kbd> to chat · <kbd>G</kbd> settings';
+        break;
+
+      case 'reading':
+        dataBarState = 'reading';
+        primaryLabel = canBuzz ? 'Buzz' : 'Buzzed out';
+        primaryKbd = canBuzz ? 'Space' : '';
+        primaryDisabled = !canBuzz || isPaused;
+        showPause = true;
+        showSkip = allowSkip;
+        setPromptBanner('');
+        setTimerHairline(0, { active: false });
+        hintHtml = canBuzz
+          ? 'Tap <kbd>Space</kbd> to buzz · <kbd>P</kbd> pause · <kbd>Enter</kbd> chat'
+          : 'Waiting for other players or end of question…';
+        break;
+
+      case 'buzz-pending':
+        dataBarState = 'buzz-pending';
+        primaryLabel = 'Buzzing…';
+        primaryKbd = '';
+        primaryDisabled = true;
+        hintHtml = 'Locking in your buzz…';
+        break;
+
+      case 'answering':
+        dataBarState = 'answering';
+        answerInput.placeholder = opts.placeholder || 'Type your answer…';
+        answerInput.disabled = false;
+        answerSubmitBtn.disabled = false;
+        answerSubmitLabel.textContent = 'Submit';
+        if (opts.clearInput !== false) answerInput.value = '';
+        if (opts.promptText !== undefined) setPromptBanner(opts.promptText);
+        focusInput = true;
+        hintHtml = 'Press <kbd>Enter</kbd> to submit your answer';
+        break;
+
+      case 'checking':
+        dataBarState = 'checking';
+        answerInput.disabled = true;
+        answerSubmitBtn.disabled = true;
+        answerSubmitLabel.textContent = 'Checking…';
+        hintHtml = 'Checking answer…';
+        break;
+
+      case 'answering-other': {
+        dataBarState = 'answering-other';
+        const who = activeBuzzer?.username || 'Another player';
+        const live = activeBuzzer?.liveAnswer ? `: “${activeBuzzer.liveAnswer}”` : ' is answering…';
+        buzzOtherTextEl.textContent = `${who}${live}`;
+        setPromptBanner('');
+        hintHtml = `${who} won the buzz`;
+        break;
+      }
+
+      case 'resolved':
+        dataBarState = 'resolved';
+        primaryLabel = 'Next';
+        primaryKbd = 'N';
+        primaryDisabled = Boolean(opts.matchOver);
+        setPromptBanner('');
+        setTimerHairline(0, { active: false });
+        hintHtml = opts.matchOver
+          ? 'Match complete'
+          : 'Press <kbd>N</kbd> for next tossup · <kbd>Enter</kbd> chat · <kbd>G</kbd> settings';
+        break;
     }
-    document.getElementById('toggle-visibility').disabled = true;
-    document.getElementById('private-chat-warning').innerHTML =
-      'This is a permanent room. Some settings have been restricted.';
-  }
 
-  if (!message.canBuzz) {
-    document.getElementById('buzz').disabled = true;
-  }
+    buzzBarEl.dataset.barState = dataBarState;
+    buzzLabelEl.textContent = primaryLabel;
+    buzzKbdEl.textContent = primaryKbd;
+    buzzKbdEl.hidden = !primaryKbd;
+    buzzBtn.disabled = primaryDisabled;
 
-  sortPlayerListGroup();
-};
+    pauseBtn.classList.toggle('is-collapsed', !showPause);
+    pauseBtn.inert = !showPause;
+    pauseBtn.disabled = !showPause;
+    pauseLabelEl.textContent = isPaused ? 'Resume' : 'Pause';
 
-const socketOnConnectionAcknowledgedTossup = (message) => {
-  tossup = message.tossup;
-  document.getElementById('set-name-info').textContent =
-    tossup?.set?.name ?? '';
-  document.getElementById('packet-number-info').textContent =
-    tossup?.packet ? roundLabel(tossup.packet) : '-';
-  document.getElementById('question-number-info').textContent =
-    tossup?.number ?? '-';
-};
+    skipBtn.classList.toggle('is-collapsed', !showSkip);
+    skipBtn.inert = !showSkip;
+    skipBtn.disabled = !showSkip;
 
-const socketOnConnectionAcknowledgedQuery = async (message) => {
-  // categoryManager.import(
-  //   message.validCategories,
-  //   message.validSubcategories,
-  //   message.validAlternateSubcategories
-  // );
-  categoryManager.loadCategoryModal();
+    buzzHintEl.innerHTML = hintHtml;
 
-  setSelector?.setState({
-    setName: message.setName || '',
-    setNames: message.setNames || normalizeSetNames(message.setName),
-    difficulties: message.difficulties || [],
-    minYear: message.minYear,
-    maxYear: message.maxYear
+    if (focusInput) {
+      answerInput.focus({ preventScroll: true });
+    }
   });
-  document.getElementById('packet-number').value =
-    arrayToRange(message.packetNumbers) || '';
+}
 
-  const selectedNames = normalizeSetNames(message.setNames || message.setName);
-  maxPacketNumber = selectedNames.length === 1 ? await api.getNumPackets(selectedNames[0]) : 0;
+// ── Single Live Player Strip (with Buzz Lamp + Live Typing + Stats Popover) ─
+function disposePopovers () {
+  playerStripEl.querySelectorAll('[data-bs-toggle="popover"]').forEach(el => {
+    try { window.bootstrap?.Popover.getInstance(el)?.dispose(); } catch { /* ignore */ }
+  });
+}
 
-  // Load packet picker if a set is selected
-  if (selectedNames.length === 1) {
-    document.getElementById('packet-picker-container').classList.remove('d-none');
-    await loadPacketPicker(selectedNames[0], message.packetNumbers || [], (selectedNums) => {
-      document.getElementById('packet-number').value = arrayToRange(selectedNums);
-      socket.send(JSON.stringify({ type: 'packet-number', value: selectedNums }));
-    });
-  } else {
-    document.getElementById('packet-picker-container').classList.add('d-none');
-  }
+function renderPlayerStrip () {
+  disposePopovers();
 
-  document.getElementById('toggle-standard-only').checked =
-    message.standardOnly;
-};
+  const sorted = Object.values(players).sort((a, b) => {
+    if (Boolean(a.isOnline) !== Boolean(b.isOnline)) return a.isOnline ? -1 : 1;
+    if ((b.points || 0) !== (a.points || 0)) return (b.points || 0) - (a.points || 0);
+    return String(a.username || '').localeCompare(String(b.username || ''));
+  });
 
-const socketOnEndOfSet = () => {
-  window.alert('You have reached the end of the set');
-};
+  playerStripEl.innerHTML = '';
 
-const socketOnGiveAnswer = async (message) => {
-  document.getElementById('answer-input').value = '';
-  document.getElementById('answer-input-group').classList.add('d-none');
-  document.getElementById('answer-input').blur();
+  const onlineCount = sorted.filter(p => p.isOnline).length;
+  const countEl = document.createElement('span');
+  countEl.className = 'mp-player-strip__count';
+  countEl.textContent = `${onlineCount} online`;
+  playerStripEl.appendChild(countEl);
 
-  const {
-    userId,
-    username,
-    givenAnswer,
-    directive,
-    directedPrompt,
-    score,
-    celerity
-  } = message;
+  for (const player of sorted) {
+    // Only show offline players if they scored points in this room
+    if (!player.isOnline && !(player.points > 0 || player.tuh > 0)) continue;
 
-  logGiveAnswer(username, givenAnswer, false, directive);
+    const isSelf = player.userId === USER_ID;
+    const isBuzzed = activeBuzzer && activeBuzzer.userId === player.userId;
 
-  if (directive === 'prompt' && directedPrompt) {
-    logEvent(username, `was prompted with "${directedPrompt}"`);
-  } else if (directive === 'prompt') {
-    logEvent(username, 'was prompted');
-  } else {
-    logEvent(
-      username,
-      `${score > 0 ? '' : 'in'}correctly answered for ${score} points`
-    );
-  }
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'mp-player-chip m-pressable';
+    chip.dataset.userId = player.userId;
+    chip.dataset.self = isSelf ? 'true' : 'false';
+    chip.dataset.online = player.isOnline ? 'true' : 'false';
+    chip.dataset.buzzed = isBuzzed ? 'true' : 'false';
 
-  if (directive === 'prompt' && userId === USER_ID) {
-    document.getElementById('answer-input-group').classList.remove('d-none');
-    document.getElementById('answer-input').focus();
-    document.getElementById('answer-input').placeholder = directedPrompt
-      ? `Prompt: "${directedPrompt}"`
-      : 'Prompt';
-  } else if (directive !== 'prompt') {
-    document.getElementById('answer-input').placeholder = 'Enter answer';
-    document.getElementById('next').disabled = false;
-    document.getElementById('pause').disabled = false;
+    const lamp = isBuzzed
+      ? '<span class="mp-buzz-lamp" aria-label="Buzzed in"></span>'
+      : `<span class="mp-presence-dot" data-online="${player.isOnline ? 'true' : 'false'}"></span>`;
 
-    if (directive === 'accept') {
-      document.getElementById('buzz').disabled = true;
-      Array.from(document.getElementsByClassName('tuh')).forEach((element) => {
-        element.textContent = parseInt(element.innerHTML) + 1;
-      });
-    }
+    const typingBubble = isBuzzed && activeBuzzer.liveAnswer
+      ? `<span class="mp-typing-bubble">${escapeHTML(activeBuzzer.liveAnswer)}</span>`
+      : '';
 
-    if (directive === 'reject') {
-      document.getElementById('buzz').disabled =
-        !document.getElementById('toggle-rebuzz').checked && userId === USER_ID;
-    }
+    chip.innerHTML = `
+      ${lamp}
+      <span class="mp-player-chip__name">${escapeHTML(player.username)}${isSelf ? ' <small>(you)</small>' : ''}</span>
+      <span class="mp-player-chip__score">${player.points ?? 0}</span>
+      ${typingBubble}
+    `;
 
-    if (score === 10) {
-      players[userId].tens++;
-    } else if (score < 0) {
-      players[userId].negs++;
-    }
+    const cel = Number(player.celerity || 0).toFixed(3);
+    chip.setAttribute('data-bs-container', 'body');
+    chip.setAttribute('data-bs-html', 'true');
+    chip.setAttribute('data-bs-placement', 'bottom');
+    chip.setAttribute('data-bs-toggle', 'popover');
+    chip.setAttribute('data-bs-trigger', 'focus');
+    chip.setAttribute('data-bs-title', player.username);
+    chip.setAttribute('data-bs-content', `
+      <div class="mp-pop-stats">
+        <div><span>Tens</span><b>${player.tens ?? 0}</b></div>
+        <div><span>TUH</span><b>${player.tuh ?? 0}</b></div>
+        <div><span>Celerity</span><b>${cel}</b></div>
+      </div>
+    `);
 
-    players[userId].points += score;
-    players[userId].tuh++;
-    players[userId].celerity = celerity;
-
-    upsertPlayerItem(players[userId]);
-    sortPlayerListGroup();
-  }
-
-  if (
-    directive !== 'prompt' &&
-    userId === USER_ID &&
-    (await account.getUsername())
-  ) {
-    questionStats.recordTossup(
-      message.tossup,
-      score > 0,
-      score,
-      message.perQuestionCelerity,
-      true,
-      score > 0 ? message.buzzpointIndex : undefined,
-      givenAnswer
-    );
-  }
-
-  if (audio.soundEffects && userId === USER_ID) {
-    if (directive === 'accept' && score === 10) {
-      audio.correct.play();
-    } else if (directive === 'reject') {
-      audio.incorrect.play();
+    playerStripEl.appendChild(chip);
+    if (window.bootstrap?.Popover) {
+      // eslint-disable-next-line no-new
+      new window.bootstrap.Popover(chip);
     }
   }
-};
+}
 
-const socketOnJoin = (message) => {
-  const { userId, username } = message;
-  logEvent(username, 'joined the game');
-  if (userId === USER_ID) {
+// ── Chat & Coalesced Event Log ──────────────────────────────────────────────
+function markUnreadChat () {
+  if (activeRailTab !== 'chat') chatUnreadDot.hidden = false;
+  if (window.matchMedia('(max-width: 991.98px)').matches && !mobileRailDrawer.isOpen()) {
+    mobileChatDot.hidden = false;
+  }
+}
+
+function appendChatNode (li) {
+  const nearBottom = chatLogEl.scrollHeight - chatLogEl.scrollTop - chatLogEl.clientHeight < 64;
+  chatLogEl.appendChild(li);
+  if (nearBottom) chatLogEl.scrollTop = chatLogEl.scrollHeight;
+}
+
+function updateTypingIndicator () {
+  const drafts = [...liveChatDrafts.values()].filter(d => d.text.trim().length > 0);
+  if (drafts.length === 0) {
+    chatTypingEl.hidden = true;
+    chatTypingEl.textContent = '';
     return;
   }
-
-  if (message.isNew) {
-    message.user.celerity = message.user.celerity.correct.average;
-    upsertPlayerItem(message.user);
-    sortPlayerListGroup();
-    players[userId] = message.user;
-  } else if (players[message.userId]) {
-    players[message.userId].isOnline = true;
-    const pointsEl = document.getElementById('points-' + message.userId);
-    pointsEl?.classList.add('bg-success');
-    pointsEl?.classList.remove('bg-secondary');
-  }
-  renderScoreboard();
-};
-
-const socketOnLeave = (message) => {
-  logEvent(message.username, 'left the game');
-  if (players[message.userId]) players[message.userId].isOnline = false;
-  const pointsEl = document.getElementById('points-' + message.userId);
-  pointsEl?.classList.remove('bg-success');
-  pointsEl?.classList.add('bg-secondary');
-  renderScoreboard();
-};
-
-const socketOnLostBuzzerRace = (message) => {
-  logEvent(message.username, 'lost the buzzer race');
-  if (message.userId === USER_ID) {
-    document.getElementById('answer-input-group').classList.add('d-none');
-  }
-};
-
-const socketOnNext = (message) => {
-  if (message.type === 'skip') {
-    logEvent(message.username, 'skipped the question');
+  chatTypingEl.hidden = false;
+  if (drafts.length === 1) {
+    chatTypingEl.textContent = `${drafts[0].username}: ${drafts[0].text}`;
   } else {
-    logEvent(message.username, 'went to the next question');
+    chatTypingEl.textContent = `${drafts.map(d => d.username).join(', ')} typing…`;
   }
+}
 
-  tossup.question = document.getElementById('question').innerHTML;
-  const answerEl = document.getElementById('answer');
-  tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
-
-  createTossupCard(tossup);
-
-  tossup = message.tossup;
-
-  document.getElementById('set-name-info').textContent = tossup?.set.name ?? '';
-  document.getElementById('question-number-info').textContent =
-    tossup?.number ?? '-';
-  document.getElementById('packet-number-info').textContent =
-    tossup?.packet ? roundLabel(tossup.packet) : '-';
-
-  if (window.matchMedia('(max-width: 991.98px)').matches) {
-    document.getElementById('options').classList.add('d-none');
-  }
-  showSkipButton();
-  resetTypewriter();
-  document.getElementById('question').innerHTML = '';
-  document.getElementById('answer').textContent = '';
-  document.getElementById('buzz').textContent = 'Buzz';
-  document.getElementById('buzz').disabled = false;
-  document.getElementById('pause').textContent = 'Pause';
-  document.getElementById('pause').disabled = false;
-
-  updateTimerDisplay(200);
-};
-
-const socketOnNoQuestionsFound = () => {
-  window.alert('No questions found');
-};
-
-const socketOnPause = (message) => {
-  logEvent(message.username, `${message.paused ? '' : 'un'}paused the game`);
-};
-
-const socketOnRankedState = (message) => {
-  document.getElementById('ranked-panel')?.remove();
-  const panel = document.createElement('div');
-  panel.className = 'alert alert-primary py-2';
-  panel.id = 'ranked-panel';
-  panel.innerHTML = `
-    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
-      <strong></strong>
-      <span class="small">${message.questionCount} tossups · locked settings</span>
-    </div>
-  `;
-  panel.querySelector('strong').textContent = `Ranked ${message.mode.label}`;
-  document.querySelector('.reader-main').prepend(panel);
-
-  document.getElementById('set-settings')?.classList.add('d-none');
-  document.getElementById('category-select-button')?.setAttribute('disabled', 'disabled');
-  document.getElementById('clear-stats').classList.add('d-none');
-  document.getElementById('toggle-visibility').disabled = true;
-  document.getElementById('toggle-rebuzz').disabled = true;
-  document.getElementById('toggle-skip').disabled = true;
-  document.getElementById('toggle-lock').disabled = true;
-  document.getElementById('toggle-timer').disabled = true;
-  document.getElementById('toggle-standard-only').disabled = true;
-  document.getElementById('private-chat-warning').textContent =
-    'ranked rooms are private and settings are locked';
-
-  if (message.matchComplete && message.result) {
-    socketOnRankedMatchComplete({ result: message.result });
-  }
-};
-
-const socketOnRankedMatchComplete = (message) => {
-  const result = message.result;
-  document.getElementById('buzz').disabled = true;
-  document.getElementById('next').disabled = true;
-  document.getElementById('skip').disabled = true;
-  document.getElementById('pause').disabled = true;
-
-  const ownChange = result.ratingChanges[username];
-  const lines = Object.entries(result.scores)
-    .map(([player, score]) => {
-      const change = result.ratingChanges[player];
-      const sign = change.delta >= 0 ? '+' : '';
-      return `${player}: ${score} (${change.before} → ${change.after}, ${sign}${change.delta})`;
-    })
-    .join(' · ');
-
-  logSystem(`Ranked match complete. ${lines}`);
-  if (ownChange) {
-    window.alert(`Match complete. Rating ${ownChange.before} → ${ownChange.after} (${ownChange.delta >= 0 ? '+' : ''}${ownChange.delta}).`);
-  }
-};
-
-const socketOnStart = (message) => {
-  logEvent(message.username, 'started the game');
-
-  resetTypewriter();
-  document.getElementById('question').innerHTML = '';
-  document.getElementById('answer').textContent = '';
-  document.getElementById('buzz').textContent = 'Buzz';
-  document.getElementById('buzz').disabled = false;
-  document.getElementById('pause').textContent = 'Pause';
-  document.getElementById('pause').disabled = false;
-  document.getElementById('next').classList.add('btn-primary');
-  document.getElementById('next').classList.remove('btn-success');
-  document.getElementById('next').textContent = 'Next';
-  showSkipButton();
-
-  tossup = message.tossup;
-
-  document.getElementById('set-name-info').textContent = tossup?.set.name ?? '';
-  document.getElementById('question-number-info').textContent =
-    tossup?.number ?? '-';
-  document.getElementById('packet-number-info').textContent =
-    tossup?.packet ? roundLabel(tossup.packet) : '-';
-};
-
-// Ping server every 45 seconds to prevent socket disconnection
-const PING_INTERVAL_ID = setInterval(() => {
-  socket.send(JSON.stringify({ type: 'ping' }));
-}, 45000);
-
-function logChat (username, message, isLive = false, userId = null) {
-  const live = document.getElementById('live-chat-' + userId);
-
-  if (!isLive && message === '') {
-    live?.parentElement.remove(); // cancelled before sending
-    return;
-  }
-
-  if (live) {
-    // The server filters chat, so the text it sends is what is shown.
-    live.textContent = message;
-    if (!isLive) {
-      live.className = '';
-      live.id = '';
-    }
-    return;
-  }
-
-  const b = document.createElement('b');
-  b.textContent = username;
-
-  const span = document.createElement('span');
+function logChat (senderName, message, isLive = false, senderId = null) {
   if (isLive) {
-    span.classList.add('text-muted');
-    span.id = 'live-chat-' + userId;
-  }
-  span.textContent = message;
-
-  const li = document.createElement('li');
-  li.appendChild(b);
-  li.appendChild(document.createTextNode(' '));
-  li.appendChild(span);
-  document.getElementById('room-history').prepend(li);
-}
-
-function logEvent (username, message) {
-  const span1 = document.createElement('span');
-  span1.textContent = username;
-
-  const span2 = document.createElement('span');
-  span2.textContent = message;
-
-  const i = document.createElement('i');
-  i.appendChild(span1);
-  i.appendChild(document.createTextNode(' '));
-  i.appendChild(span2);
-
-  const li = document.createElement('li');
-  li.appendChild(i);
-
-  document.getElementById('room-history').prepend(li);
-}
-
-function logSystem (message) {
-  const i = document.createElement('i');
-  i.textContent = message;
-
-  const li = document.createElement('li');
-  li.appendChild(i);
-
-  document.getElementById('room-history').prepend(li);
-}
-
-function logGiveAnswer (username, message, isLive = false, directive = null) {
-  const badge = document.createElement('span');
-  badge.textContent = 'Buzz';
-  switch (directive) {
-    case 'accept':
-      badge.className = 'badge text-dark bg-success';
-      break;
-    case 'reject':
-      badge.className = 'badge text-light bg-danger';
-      break;
-    case 'prompt':
-      badge.className = 'badge text-dark bg-warning';
-      break;
-    default:
-      badge.className = 'badge text-light bg-primary';
-      break;
-  }
-
-  let secondBadge = null;
-  if (directive === 'accept' || directive === 'reject') {
-    secondBadge = document.createElement('span');
-    secondBadge.className = badge.className;
-
-    if (directive === 'accept') {
-      secondBadge.textContent = 'Correct';
-    } else if (directive === 'reject') {
-      secondBadge.textContent = 'Incorrect';
+    if (senderId && senderId !== USER_ID) {
+      if (message) liveChatDrafts.set(senderId, { username: senderName, text: message });
+      else liveChatDrafts.delete(senderId);
+      updateTypingIndicator();
     }
+    return;
   }
 
-  const b = document.createElement('b');
-  b.textContent = username;
+  if (senderId) {
+    liveChatDrafts.delete(senderId);
+    updateTypingIndicator();
+  }
+  if (!message) return;
 
+  const li = document.createElement('li');
+  li.className = `mp-chat-msg${senderId === USER_ID ? ' mp-chat-msg--self' : ''}`;
+  const b = document.createElement('strong');
+  b.textContent = senderName;
   const span = document.createElement('span');
   span.textContent = message;
+  li.append(b, span);
+  appendChatNode(li);
 
-  let li;
-  if (document.getElementById('live-buzz')) {
-    li = document.getElementById('live-buzz');
-    li.textContent = '';
-  } else {
-    li = document.createElement('li');
-    li.id = 'live-buzz';
-    document.getElementById('room-history').prepend(li);
+  if (senderId !== USER_ID) markUnreadChat();
+}
+
+function logEvent (actorName, text, { coalesceKey = null } = {}) {
+  const fullText = actorName ? `${actorName} ${text}` : text;
+  if (coalesceKey && chatLogEl.lastElementChild?.dataset.coalesceKey === coalesceKey) {
+    chatLogEl.lastElementChild.textContent = fullText;
+    return;
   }
-
-  li.appendChild(badge);
-  li.appendChild(document.createTextNode(' '));
-  li.appendChild(b);
-  li.appendChild(document.createTextNode(' '));
-  li.appendChild(span);
-
-  if (secondBadge) {
-    li.appendChild(document.createTextNode(' '));
-    li.appendChild(secondBadge);
-  }
-
-  if (directive === 'accept' || directive === 'reject') {
-    // const toggleElement = document.createElement('a');
-    // toggleElement.className = 'mt-1 mt-lg-3 p-0 btn btn-link float-end ';
-    // toggleElement.id = 'toggle-correct';
-    // toggleElement.textContent =
-    //   directive === 'accept' ? 'I was wrong' : 'I was correct';
-    // li.appendChild(document.createTextNode(' '));
-    // li.appendChild(toggleElement);
-  }
-
-  if (!isLive) {
-    li.id = '';
-  }
+  const li = document.createElement('li');
+  li.className = 'mp-chat-event';
+  if (coalesceKey) li.dataset.coalesceKey = coalesceKey;
+  li.textContent = fullText;
+  appendChatNode(li);
 }
 
-function showNextButton () {
-  document.getElementById('next').classList.remove('d-none');
-  document.getElementById('next').disabled = false;
-  document.getElementById('skip').classList.add('d-none');
-  document.getElementById('skip').disabled = true;
+function logBuzzVerdict (actorName, givenAnswer, directive, score) {
+  const li = document.createElement('li');
+  li.className = `mp-chat-verdict mp-chat-verdict--${directive}`;
+  const badge = directive === 'accept' ? `+${score}` : directive === 'prompt' ? 'Prompt' : 'Wrong';
+  li.innerHTML = `<strong>${escapeHTML(actorName)}</strong> “${escapeHTML(givenAnswer)}” <span class="mp-verdict-tag">${badge}</span>`;
+  appendChatNode(li);
 }
 
-function showSkipButton () {
-  document.getElementById('skip').classList.remove('d-none');
-  document.getElementById('skip').disabled =
-    !document.getElementById('toggle-skip').checked;
-  document.getElementById('next').classList.add('d-none');
-  document.getElementById('next').disabled = true;
-}
-
-function sortPlayerListGroup (descending = true) {
-  const listGroup = document.getElementById('player-list-group');
-  const items = Array.from(listGroup.children);
-  const offset = 'list-group-'.length;
-  items
-    .sort((a, b) => {
-      const aPoints = parseInt(
-        document.getElementById('points-' + a.id.substring(offset)).innerHTML
-      );
-      const bPoints = parseInt(
-        document.getElementById('points-' + b.id.substring(offset)).innerHTML
-      );
-      // if points are equal, sort alphabetically by username
-      if (aPoints === bPoints) {
-        const aUsername = document.getElementById(
-          'username-' + a.id.substring(offset)
-        ).innerHTML;
-        const bUsername = document.getElementById(
-          'username-' + b.id.substring(offset)
-        ).innerHTML;
-        return descending
-          ? aUsername.localeCompare(bUsername)
-          : bUsername.localeCompare(aUsername);
-      }
-      return descending ? bPoints - aPoints : aPoints - bPoints;
-    })
-    .forEach((item) => {
-      listGroup.appendChild(item);
-    });
-  renderScoreboard();
-}
-
-/**
- * Who is in the room and their scores, above the question. The sidebar list
- * has the details, but the sidebar is hidden during play on narrow screens,
- * so this strip is what most phone players see.
- */
-function renderScoreboard () {
-  const board = document.getElementById('scoreboard');
-  if (!board) return;
-  const online = Object.values(players)
-    .filter(player => player.isOnline)
-    .sort((a, b) => (b.points - a.points) || String(a.username).localeCompare(String(b.username)));
-
-  const label = document.createElement('span');
-  label.className = 'text-muted';
-  label.textContent = `${online.length} ${online.length === 1 ? 'player' : 'players'} here`;
-
-  const chips = online.map(player => {
-    const chip = document.createElement('span');
-    chip.className = `badge rounded-pill ${player.userId === USER_ID ? 'bg-primary' : 'bg-secondary'}`;
-    chip.setAttribute('role', 'listitem');
-    chip.textContent = `${player.username}${player.userId === USER_ID ? ' (you)' : ''}: ${player.points}`;
-    return chip;
-  });
-  board.replaceChildren(label, ...chips);
-}
-
-// Letters of the question are typed one at a time from a single queue, so they
-// always land in order. (Each word used to get its own timers, so a word that
-// arrived while the previous one was still being typed got mixed into it, and
-// leftover letters spilled into the next question after a skip.) The queue is
-// emptied whenever the question changes or is revealed.
+// ── Typewriter Queue ────────────────────────────────────────────────────────
 const typewriter = { queue: [], timer: null };
 
 function typeText (text) {
@@ -1068,14 +616,13 @@ function typeNextLetters () {
     typewriter.timer = null;
     return;
   }
-  // Keep up when words arrive faster than one letter per tick.
   const count = Math.max(1, Math.ceil(typewriter.queue.length / 12));
-  const questionEl = document.getElementById('question');
+  const qEl = ensureQuestionElement();
   for (const ch of typewriter.queue.splice(0, count)) {
     const letterSpan = document.createElement('span');
     letterSpan.className = 'letter-token';
     letterSpan.textContent = ch;
-    questionEl.appendChild(letterSpan);
+    qEl.appendChild(letterSpan);
   }
   typewriter.timer = setTimeout(typeNextLetters, 18);
 }
@@ -1089,287 +636,768 @@ function resetTypewriter () {
 function updateTimerDisplay (time) {
   const seconds = Math.floor(time / 10);
   const tenths = time % 10;
+  timerEl.querySelector('.face').innerText = seconds;
+  timerEl.querySelector('.fraction').innerText = '.' + tenths;
 
-  document.querySelector('.timer .face').innerText = seconds;
-  document.querySelector('.timer .fraction').innerText = '.' + tenths;
+  timerEl.classList.toggle('is-warn', time <= 50 && time > 20);
+  timerEl.classList.toggle('is-urgent', time <= 20);
+
+  if (barPhase === 'answering') {
+    if (time > lastAnswerTimerMax) lastAnswerTimerMax = time;
+    setTimerHairline(time / Math.max(1, lastAnswerTimerMax), { active: true });
+  }
 }
 
-function upsertPlayerItem (player) {
-  const {
-    userId,
-    username,
-    tens = 0,
-    tuh = 0,
-    points = 0,
-    celerity = 0,
-    isOnline
-  } = player;
+// ── WebSocket Connection ────────────────────────────────────────────────────
+const socketUrl = new URL(window.location.href.replace(/^http/, 'ws'));
+socketUrl.searchParams.set('roomName', ROOM_NAME);
+socketUrl.searchParams.set('userId', USER_ID);
+socketUrl.searchParams.set('username', username);
+if (IS_RANKED_ROOM) socketUrl.searchParams.set('rankedTicket', rankedTicket);
 
-  if (document.getElementById('list-group-' + userId)) {
-    document.getElementById('list-group-' + userId).remove();
+const socket = new WebSocket(socketUrl);
+
+function send (payload) {
+  if (socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(payload));
+  }
+}
+
+let changedCategories = false;
+function publishCategoryUpdate () {
+  const { categories, alternateSubcategories, subcategories, rounds } = categoryManager.export();
+  window.localStorage.setItem(
+    'multiplayer-tossup-query',
+    JSON.stringify({ categories, alternateSubcategories, subcategories, rounds })
+  );
+  if (socket.readyState === WebSocket.OPEN) {
+    send({
+      type: 'update-categories',
+      categories,
+      alternateSubcategories,
+      subcategories,
+      rounds
+    });
+    changedCategories = false;
+  } else {
+    changedCategories = true;
+  }
+}
+
+function syncToggleVisuals () {
+  document.querySelectorAll('.toggle-row input[type="checkbox"]').forEach(cb => {
+    const row = cb.closest('.toggle-row');
+    if (row) row.setAttribute('data-on', cb.checked ? 'true' : 'false');
+  });
+}
+
+function applyPermanentOrRankedLockUI ({ bannerText, lockedCategories = false, lockAll = false }) {
+  const banner = document.getElementById('room-lock-banner');
+  banner.textContent = bannerText;
+  banner.hidden = false;
+
+  if (lockedCategories || lockAll) {
+    document.getElementById('category-chips').hidden = true;
+    document.getElementById('category-toggle-all').hidden = true;
+    const ro = document.getElementById('categories-readonly');
+    ro.hidden = false;
+    ro.innerHTML = `<span class="mp-ro-chip">${escapeHTML(ROOM_NAME.replaceAll('-', ' '))} (locked)</span>`;
   }
 
-  const playerItem = document.createElement('a');
-  playerItem.className = `list-group-item ${
-    userId === USER_ID ? 'user-score' : ''
-  } clickable`;
-  playerItem.id = `list-group-${userId}`;
-  playerItem.innerHTML = `
-    <div class="d-flex justify-content-between">
-        <span id="username-${userId}">${escapeHTML(username)}</span>
-        <span><span id="points-${userId}" class="badge rounded-pill ${
-    isOnline ? 'bg-success' : 'bg-secondary'
-  }">${points}</span></span>
-    </div>
-    `;
-
-  playerItem.setAttribute('data-bs-container', 'body');
-  playerItem.setAttribute('data-bs-custom-class', 'w-25');
-  playerItem.setAttribute('data-bs-html', 'true');
-  playerItem.setAttribute('data-bs-placement', 'left');
-  playerItem.setAttribute('data-bs-toggle', 'popover');
-  playerItem.setAttribute('data-bs-trigger', 'focus');
-  playerItem.setAttribute('tabindex', '0');
-
-  playerItem.setAttribute('data-bs-title', username);
-  playerItem.setAttribute(
-    'data-bs-content',
-    `
-    <ul class="list-group list-group-flush">
-        <li class="list-group-item">
-            <span>Tens</span>
-            <span id="tens-${userId}" class="float-end badge rounded-pill bg-secondary stats-${userId}">${tens}</span>
-        </li>
-        <li class="list-group-item">
-            <span>TUH</span>
-            <span id="tuh-${userId}" class="float-end badge rounded-pill bg-secondary stats-${userId}">${tuh}</span>
-        </li>
-        <li class="list-group-item">
-            <span>Celerity</span>
-            <span id="celerity-${userId}" class="float-end stats stats-${userId}">${celerity.toFixed(
-      3
-    )}</span>
-        </li>
-    </ul>
-    `
-  );
-
-  document.getElementById('player-list-group').appendChild(playerItem);
-  // bootstrap requires "new" to be called on each popover
-  // eslint-disable-next-line no-new
-  new bootstrap.Popover(playerItem);
+  if (lockAll) {
+    document.getElementById('set-settings').hidden = true;
+    document.getElementById('clear-stats').hidden = true;
+    document.getElementById('room-toggles-list').hidden = true;
+    const rulesRo = document.getElementById('rules-readonly');
+    rulesRo.hidden = false;
+    rulesRo.innerHTML = '<span class="mp-ro-chip">Private</span><span class="mp-ro-chip">Timer on</span><span class="mp-ro-chip">No skips</span><span class="mp-ro-chip">No rebuzz</span>';
+  }
 }
 
-document
-  .getElementById('answer-form')
-  .addEventListener('submit', function (event) {
-    event.preventDefault();
-    event.stopPropagation();
+// ── Socket Message Handlers ─────────────────────────────────────────────────
+socket.onmessage = function (event) {
+  let data;
+  try { data = JSON.parse(event.data); } catch { return; }
 
-    const answer = document.getElementById('answer-input').value;
+  switch (data.type) {
+    case 'error':
+      socket.close(3000);
+      showToast(data.error || 'Room error.', { type: 'error', duration: 5000 });
+      renderLoadError(questionStageEl, {
+        title: 'Cannot join room',
+        message: data.error || 'The room returned an error.',
+        retryLabel: 'Back to Multiplayer',
+        onRetry: () => { window.location.href = '/multiplayer'; }
+      });
+      break;
 
-    // Reject whitespace-only answers
-    if (!answer.trim()) {
-      return;
+    case 'room-notice':
+      showToast(data.message || 'Room setting could not be applied.', { type: 'info', duration: 4200 });
+      if (data.reason === 'private-set-solo-only') {
+        setSelector?.setState({
+          setName: data.setName || '',
+          setNames: data.setNames || normalizeSetNames(data.setName)
+        });
+      }
+      break;
+
+    case 'buzz':
+      socketOnBuzz(data);
+      break;
+
+    case 'change-username':
+      logEvent(data.oldUsername, `is now ${data.newUsername}`);
+      if (players[data.userId]) {
+        players[data.userId].username = data.newUsername;
+        renderPlayerStrip();
+      }
+      break;
+
+    case 'force-username':
+      showToast(data.message, { type: 'error' });
+      break;
+
+    case 'chat':
+      logChat(data.username, data.message, false, data.userId);
+      break;
+
+    case 'chat-live-update':
+      logChat(data.username, data.message, true, data.userId);
+      break;
+
+    case 'clear-stats':
+      if (players[data.userId]) {
+        for (const f of ['celerity', 'negs', 'points', 'tens', 'tuh', 'zeroes']) {
+          players[data.userId][f] = 0;
+        }
+        renderPlayerStrip();
+      }
+      break;
+
+    case 'connection-acknowledged':
+      socketOnConnectionAcknowledged(data);
+      break;
+
+    case 'connection-acknowledged-query':
+      socketOnConnectionAcknowledgedQuery(data);
+      break;
+
+    case 'connection-acknowledged-tossup':
+      tossup = data.tossup || {};
+      updateQuestionHeader(tossup);
+      break;
+
+    case 'end-of-set':
+      showToast('Reached the end of the selected set.', { type: 'info', duration: 4500 });
+      break;
+
+    case 'difficulties':
+      logEvent(data.username, data.value.length > 0 ? 'updated difficulty filter' : 'cleared difficulty filter', { coalesceKey: `diff:${data.username}` });
+      setSelector?.setState({ difficulties: data.value });
+      break;
+
+    case 'packet-number':
+      logEvent(data.username, data.value.length > 0 ? `selected rounds ${arrayToRange(data.value)}` : 'cleared round filter', { coalesceKey: `pkt:${data.username}` });
+      setSelector?.setState({ packetNumbers: data.value || [] });
+      break;
+
+    case 'set-name': {
+      const names = data.setNames || normalizeSetNames(data.value);
+      if (data.reason === 'private-set-cleared') {
+        showToast('Private upload cleared because another player joined the room.', { type: 'info', duration: 4500 });
+        logEvent('', 'Switched back to public sets (private uploads are solo-only)');
+      } else {
+        logEvent(
+          data.username,
+          names.length > 0 ? `set room to ${selectedSetSummary(names)}` : 'switched to random sets',
+          { coalesceKey: `set:${data.username}` }
+        );
+      }
+      setSelector?.setState({ setName: data.value || '', setNames: names });
+      break;
     }
 
-    socket.send(
-      JSON.stringify({
-        type: 'give-answer',
-        givenAnswer: answer
-      })
-    );
+    case 'give-answer':
+      socketOnGiveAnswer(data);
+      break;
+
+    case 'give-answer-live-update':
+      if (activeBuzzer) {
+        activeBuzzer.liveAnswer = data.message || '';
+        renderPlayerStrip();
+        if (barPhase === 'answering-other') {
+          const live = activeBuzzer.liveAnswer ? `: “${activeBuzzer.liveAnswer}”` : ' is answering…';
+          buzzOtherTextEl.textContent = `${activeBuzzer.username}${live}`;
+        }
+      }
+      break;
+
+    case 'join':
+      socketOnJoin(data);
+      break;
+
+    case 'leave':
+      socketOnLeave(data);
+      break;
+
+    case 'lost-buzzer-race':
+      logEvent(data.username, 'lost the buzzer race');
+      if (data.userId === USER_ID) {
+        clearTimeout(buzzPendingTimer);
+        nudgeElement(buzzMorphEl);
+        if (activeBuzzer) setBarPhase('answering-other');
+      }
+      break;
+
+    case 'next':
+    case 'skip':
+      socketOnNext(data);
+      break;
+
+    case 'no-questions-found':
+      showToast('No questions found for the current filters.', { type: 'error', duration: 4500 });
+      break;
+
+    case 'pause':
+      isPaused = Boolean(data.paused);
+      logEvent(data.username, isPaused ? 'paused' : 'resumed', { coalesceKey: 'pause' });
+      if (barPhase === 'reading') setBarPhase('reading');
+      break;
+
+    case 'reading-speed':
+      logEvent(data.username, `set reading speed to ${data.value}`, { coalesceKey: `speed:${data.username}` });
+      document.getElementById('reading-speed').value = data.value;
+      document.getElementById('reading-speed-display').textContent = data.value;
+      break;
+
+    case 'ranked-state':
+      socketOnRankedState(data);
+      break;
+
+    case 'ranked-waiting':
+      logEvent('', data.message);
+      break;
+
+    case 'ranked-match-complete':
+      socketOnRankedMatchComplete(data);
+      break;
+
+    case 'reveal-answer':
+      socketOnRevealAnswer(data);
+      break;
+
+    case 'start':
+      socketOnStart(data);
+      break;
+
+    case 'timer-update':
+      updateTimerDisplay(data.timeRemaining);
+      break;
+
+    case 'toggle-lock':
+      isLockedRoom = Boolean(data.lock);
+      renderRoomBadges();
+      logEvent(data.username, data.lock ? 'locked the room' : 'unlocked the room');
+      document.getElementById('toggle-lock').checked = data.lock;
+      syncToggleVisuals();
+      break;
+
+    case 'toggle-rebuzz':
+      logEvent(data.username, `${data.rebuzz ? 'enabled' : 'disabled'} rebuzzes`);
+      document.getElementById('toggle-rebuzz').checked = data.rebuzz;
+      syncToggleVisuals();
+      break;
+
+    case 'toggle-skip':
+      allowSkip = Boolean(data.skip);
+      logEvent(data.username, `${data.skip ? 'enabled' : 'disabled'} skipping`);
+      document.getElementById('toggle-skip').checked = data.skip;
+      syncToggleVisuals();
+      if (barPhase === 'reading') setBarPhase('reading');
+      break;
+
+    case 'toggle-standard-only':
+      logEvent(data.username, `${data.standardOnly ? 'enabled' : 'disabled'} standard formats only`);
+      document.getElementById('toggle-standard-only').checked = data.standardOnly;
+      syncToggleVisuals();
+      break;
+
+    case 'toggle-timer':
+      logEvent(data.username, `${data.timer ? 'enabled' : 'disabled'} the timer`);
+      document.getElementById('toggle-timer').checked = data.timer;
+      timerEl.classList.toggle('d-none', !data.timer);
+      syncToggleVisuals();
+      break;
+
+    case 'toggle-visibility':
+      isPublicRoom = Boolean(data.public);
+      renderRoomBadges();
+      logEvent(data.username, `made the room ${data.public ? 'public' : 'private'}`);
+      document.getElementById('toggle-visibility').checked = data.public;
+      document.getElementById('toggle-lock').disabled = data.public;
+      document.getElementById('toggle-timer').disabled = data.public;
+      document.getElementById('toggle-timer').checked = true;
+      syncToggleVisuals();
+      break;
+
+    case 'update-categories':
+      logEvent(data.username, 'updated categories', { coalesceKey: `cat:${data.username}` });
+      categoryManager.import(
+        data.categories || [],
+        data.subcategories || [],
+        data.alternateSubcategories || [],
+        data.rounds || []
+      );
+      categoryManager.loadCategoryModal();
+      setSelector?.setState({ rounds: data.rounds || [] });
+      break;
+
+    case 'update-question':
+      typeText(data.word + ' ');
+      break;
+
+    case 'year-range':
+      setSelector?.setState({ minYear: data.minYear, maxYear: data.maxYear });
+      break;
+  }
+};
+
+socket.onclose = function (event) {
+  clearInterval(PING_INTERVAL_ID);
+  if (event.code !== 3000) {
+    showToast('Disconnected from room server.', { type: 'error', duration: 6000 });
+    renderLoadError(questionStageEl, {
+      title: 'Disconnected from room',
+      message: 'Your WebSocket connection closed. Reconnect to jump back in.',
+      retryLabel: 'Reconnect',
+      onRetry: () => window.location.reload()
+    });
+    setBarPhase('connecting');
+  }
+};
+
+function socketOnBuzz (message) {
+  clearTimeout(buzzPendingTimer);
+  activeBuzzer = { userId: message.userId, username: message.username, liveAnswer: '' };
+  lastAnswerTimerMax = 100;
+  logEvent(message.username, 'buzzed');
+  renderPlayerStrip();
+
+  if (message.userId === USER_ID) {
+    setBarPhase('answering', { clearInput: true, promptText: '' });
+  } else {
+    setBarPhase('answering-other');
+  }
+}
+
+function socketOnConnectionAcknowledged (message) {
+  USER_ID = message.userId;
+  window.localStorage.setItem('USER_ID', USER_ID);
+  roomConnected = true;
+  ensureQuestionElement();
+
+  Object.keys(message.players || {}).forEach((userId) => {
+    const p = message.players[userId];
+    p.celerity = p.celerity?.correct?.average ?? 0;
+    players[userId] = p;
   });
 
-document.getElementById('answer-input').addEventListener('input', function () {
-  socket.send(
-    JSON.stringify({ type: 'give-answer-live-update', message: this.value })
-  );
-});
+  isPermanentRoom = Boolean(message.isPermanent);
+  isPublicRoom = Boolean(message.public);
+  allowSkip = Boolean(message.skip);
+  canBuzz = Boolean(message.canBuzz);
 
-document.getElementById('buzz').addEventListener('click', function () {
-  this.blur();
-  if (audio.soundEffects) audio.buzz.play();
-  socket.send(JSON.stringify({ type: 'buzz' }));
-  socket.send(JSON.stringify({ type: 'give-answer-live-update', message: '' }));
-});
+  document.getElementById('toggle-rebuzz').checked = Boolean(message.rebuzz);
+  document.getElementById('toggle-skip').checked = allowSkip;
+  document.getElementById('toggle-timer').checked = Boolean(message.timer);
+  document.getElementById('toggle-timer').disabled = isPublicRoom;
+  timerEl.classList.toggle('d-none', !message.timer);
+  document.getElementById('toggle-visibility').checked = isPublicRoom;
+  document.getElementById('toggle-lock').disabled = isPublicRoom;
+  document.getElementById('reading-speed').value = message.readingSpeed;
+  document.getElementById('reading-speed-display').textContent = message.readingSpeed;
+  syncToggleVisuals();
 
-document
-  .getElementById('category-modal')
-  .addEventListener('hidden.bs.modal', function () {
-    window.localStorage.setItem(
-      'multiplayer-tossup-query',
-      JSON.stringify(categoryManager.export())
-    );
-    if (changedCategories) {
-      publishCategoryUpdate();
+  if (isPermanentRoom) {
+    document.getElementById('toggle-visibility').disabled = true;
+    applyPermanentOrRankedLockUI({
+      bannerText: 'Permanent room — categories and public visibility are locked.',
+      lockedCategories: true
+    });
+  }
+
+  renderRoomBadges();
+  renderPlayerStrip();
+  setSelector?.refreshList();
+
+  switch (message.questionProgress) {
+    case 0:
+      setBarPhase('idle');
+      break;
+    case 1:
+      if (message.buzzedIn) {
+        const buzzerPlayer = players[message.buzzedIn];
+        activeBuzzer = {
+          userId: message.buzzedIn,
+          username: buzzerPlayer?.username || 'Player',
+          liveAnswer: ''
+        };
+        setBarPhase(message.buzzedIn === USER_ID ? 'answering' : 'answering-other');
+      } else {
+        setBarPhase('reading');
+      }
+      break;
+    case 2:
+      setBarPhase('resolved');
+      break;
+  }
+
+  if (changedCategories) publishCategoryUpdate();
+}
+
+function socketOnConnectionAcknowledgedQuery (message) {
+  categoryManager.loadCategoryModal();
+  setSelector?.setState({
+    setName: message.setName || '',
+    setNames: message.setNames || normalizeSetNames(message.setName),
+    packetNumbers: message.packetNumbers || [],
+    rounds: message.rounds || [],
+    difficulties: message.difficulties || [],
+    minYear: message.minYear,
+    maxYear: message.maxYear
+  });
+  document.getElementById('toggle-standard-only').checked = Boolean(message.standardOnly);
+  syncToggleVisuals();
+}
+
+async function socketOnGiveAnswer (message) {
+  const {
+    userId,
+    username: actor,
+    givenAnswer,
+    directive,
+    directedPrompt,
+    score,
+    celerity
+  } = message;
+
+  logBuzzVerdict(actor, givenAnswer, directive, score);
+
+  if (directive === 'prompt') {
+    if (userId === USER_ID) {
+      setBarPhase('answering', {
+        clearInput: true,
+        promptText: directedPrompt || 'Be more specific',
+        placeholder: 'Refine your answer…'
+      });
+      nudgeElement(buzzMorphEl);
+    } else if (activeBuzzer) {
+      activeBuzzer.liveAnswer = '';
+      renderPlayerStrip();
     }
-    changedCategories = false;
-  });
+    return;
+  }
 
-document.getElementById('chat').addEventListener('click', function () {
-  this.blur();
-  document.getElementById('chat-input-group').classList.remove('d-none');
-  document.getElementById('chat-input').focus();
-  socket.send(JSON.stringify({ type: 'chat-live-update', message: '' }));
+  // Final verdict on this buzz
+  activeBuzzer = null;
+  setTimerHairline(0, { active: false });
+
+  if (players[userId]) {
+    if (score === 10) players[userId].tens = (players[userId].tens || 0) + 1;
+    else if (score < 0) players[userId].negs = (players[userId].negs || 0) + 1;
+    players[userId].points = (players[userId].points || 0) + score;
+    players[userId].tuh = (players[userId].tuh || 0) + 1;
+    players[userId].celerity = celerity;
+  }
+  renderPlayerStrip();
+
+  verdictPillEl.hidden = false;
+  verdictPillEl.dataset.verdict = directive === 'accept' ? 'correct' : 'incorrect';
+  verdictPillEl.textContent = `${actor}: “${givenAnswer}” · ${directive === 'accept' ? `+${score}` : 'Incorrect'}`;
+
+  if (directive === 'accept') {
+    canBuzz = false;
+    answerCardEl.dataset.verdict = 'correct';
+  } else if (directive === 'reject') {
+    if (userId === USER_ID && !document.getElementById('toggle-rebuzz').checked) {
+      canBuzz = false;
+    }
+    if (barPhase !== 'resolved') {
+      setBarPhase('reading');
+    }
+  }
+
+  if (userId === USER_ID && (await account.getUsername())) {
+    questionStats.recordTossup(
+      message.tossup,
+      score > 0,
+      score,
+      message.perQuestionCelerity,
+      true,
+      score > 0 ? message.buzzpointIndex : undefined,
+      givenAnswer
+    );
+  }
+
+  if (audio.soundEffects && userId === USER_ID) {
+    if (directive === 'accept' && score === 10) audio.correct.play();
+    else if (directive === 'reject') audio.incorrect.play();
+  }
+}
+
+function socketOnRevealAnswer (data) {
+  resetTypewriter();
+  activeBuzzer = null;
+  ensureQuestionElement().innerHTML = data.question;
+  answerEl.dataset.rawAnswer = data.answer;
+  answerEl.innerHTML = 'ANSWER: ' + formatAnswerList(data.answer, data.acceptedAnswers, data.matchedAnswerIndex);
+
+  if (tossup?.set?.name && tossup?.packet?.number) {
+    actionRoundLink.href = roundPageUrl(tossup.set.name, tossup.packet.number);
+    actionRoundLink.hidden = false;
+  } else {
+    actionRoundLink.hidden = true;
+  }
+
+  setReveal(answerRevealEl, true);
+  renderPlayerStrip();
+  setBarPhase('resolved');
+}
+
+function socketOnJoin (message) {
+  const { userId, username: joinedName } = message;
+  logEvent(joinedName, 'joined');
+  if (userId === USER_ID) return;
+
+  if (message.isNew) {
+    message.user.celerity = message.user.celerity?.correct?.average ?? 0;
+    players[userId] = message.user;
+  } else if (players[userId]) {
+    players[userId].isOnline = true;
+  }
+  renderPlayerStrip();
+  setSelector?.refreshList();
+}
+
+function socketOnLeave (message) {
+  logEvent(message.username, 'left');
+  if (players[message.userId]) players[message.userId].isOnline = false;
+  liveChatDrafts.delete(message.userId);
+  updateTypingIndicator();
+  renderPlayerStrip();
+  setSelector?.refreshList();
+}
+
+function socketOnStart (message) {
+  logEvent(message.username, 'started the game');
+  resetTypewriter();
+  activeBuzzer = null;
+  canBuzz = true;
+  isPaused = false;
+  tossup = message.tossup || {};
+  ensureQuestionElement().innerHTML = '';
+  setReveal(answerRevealEl, false);
+  answerEl.textContent = '';
+  verdictPillEl.hidden = true;
+  answerCardEl.dataset.verdict = '';
+  updateQuestionHeader(tossup);
+  renderPlayerStrip();
+  setBarPhase('reading');
+}
+
+function socketOnNext (message) {
+  logEvent(message.username, message.type === 'skip' ? 'skipped' : 'next question', { coalesceKey: 'advance' });
+
+  if (tossup && Object.keys(tossup).length > 0 && questionEl?.innerHTML) {
+    tossup.question = questionEl.innerHTML;
+    tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
+    createTossupCard(tossup);
+    historyCount++;
+    historyCountEl.textContent = String(historyCount);
+    requestAnimationFrame(() => railTabsSeg.sync(true));
+  }
+
+  tossup = message.tossup || {};
+  activeBuzzer = null;
+  canBuzz = true;
+  isPaused = false;
+  resetTypewriter();
+  ensureQuestionElement().innerHTML = '';
+  setReveal(answerRevealEl, false);
+  answerEl.textContent = '';
+  verdictPillEl.hidden = true;
+  answerCardEl.dataset.verdict = '';
+  updateQuestionHeader(tossup);
+  renderPlayerStrip();
+  updateTimerDisplay(200);
+  setBarPhase('reading');
+}
+
+function socketOnRankedState (message) {
+  const slot = document.getElementById('ranked-banner-slot');
+  slot.innerHTML = `
+    <div class="mp-ranked-banner">
+      <strong>Ranked ${escapeHTML(message.mode.label)}</strong>
+      <span>${message.questionCount} tossups · locked settings</span>
+    </div>
+  `;
+  applyPermanentOrRankedLockUI({
+    bannerText: 'Ranked match — room settings and categories are locked.',
+    lockedCategories: true,
+    lockAll: true
+  });
+  if (message.matchComplete && message.result) {
+    socketOnRankedMatchComplete({ result: message.result });
+  }
+}
+
+function socketOnRankedMatchComplete (message) {
+  const result = message.result;
+  setBarPhase('resolved', { matchOver: true });
+  const ownChange = result.ratingChanges[username];
+  const lines = Object.entries(result.scores)
+    .map(([player, score]) => {
+      const c = result.ratingChanges[player];
+      const sign = c.delta >= 0 ? '+' : '';
+      return `${player}: ${score} (${c.before} → ${c.after}, ${sign}${c.delta})`;
+    })
+    .join(' · ');
+
+  logEvent('', `Ranked match complete — ${lines}`);
+  if (ownChange) {
+    const sign = ownChange.delta >= 0 ? '+' : '';
+    showToast(`Match complete! Rating ${ownChange.before} → ${ownChange.after} (${sign}${ownChange.delta}).`, { type: 'success', duration: 6000 });
+  }
+}
+
+const PING_INTERVAL_ID = setInterval(() => {
+  send({ type: 'ping' });
+}, 45000);
+
+// ── UI Interactions ─────────────────────────────────────────────────────────
+buzzBtn.addEventListener('click', () => {
+  buzzBtn.blur();
+  if (barPhase === 'idle') {
+    send({ type: 'start' });
+    return;
+  }
+  if (barPhase === 'resolved') {
+    send({ type: 'next' });
+    return;
+  }
+  if (barPhase === 'reading' && canBuzz && !isPaused) {
+    if (audio.soundEffects) audio.buzz.play();
+    setBarPhase('buzz-pending');
+    send({ type: 'buzz' });
+    send({ type: 'give-answer-live-update', message: '' });
+    clearTimeout(buzzPendingTimer);
+    buzzPendingTimer = setTimeout(() => {
+      if (barPhase === 'buzz-pending') setBarPhase('reading');
+    }, 1500);
+  }
 });
 
-document
-  .getElementById('chat-form')
-  .addEventListener('submit', function (event) {
-    event.preventDefault();
-    event.stopPropagation();
+pauseBtn.addEventListener('click', () => {
+  pauseBtn.blur();
+  const seconds = parseFloat(timerEl.querySelector('.face').innerText) || 0;
+  const tenths = parseFloat(timerEl.querySelector('.fraction').innerText) || 0;
+  send({ type: 'pause', pausedTime: (seconds + tenths) * 10 });
+});
 
-    const message = document.getElementById('chat-input').value;
-    document.getElementById('chat-input').value = '';
-    document.getElementById('chat-input-group').classList.add('d-none');
-    document.getElementById('chat-input').blur();
+skipBtn.addEventListener('click', () => {
+  skipBtn.blur();
+  send({ type: 'skip' });
+});
 
-    socket.send(JSON.stringify({ type: 'chat', message }));
-  });
+answerForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  const answer = answerInput.value;
+  if (!answer.trim()) return;
+  setBarPhase('checking');
+  send({ type: 'give-answer', givenAnswer: answer });
+});
 
-document.getElementById('chat-input').addEventListener('input', function () {
-  socket.send(
-    JSON.stringify({ type: 'chat-live-update', message: this.value })
+answerInput.addEventListener('input', () => {
+  send({ type: 'give-answer-live-update', message: answerInput.value });
+});
+
+chatForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  const message = chatInput.value;
+  chatInput.value = '';
+  chatInput.blur();
+  send({ type: 'chat', message });
+});
+
+chatInput.addEventListener('input', () => {
+  send({ type: 'chat-live-update', message: chatInput.value });
+});
+
+actionCopyIdBtn.addEventListener('click', () => {
+  if (!tossup?._id) return;
+  navigator.clipboard.writeText(tossup._id).then(() => {
+    showToast('Question ID copied.', { type: 'info' });
+  }).catch(() => {});
+});
+
+document.getElementById('report-current-question').addEventListener('click', (e) => {
+  e.preventDefault();
+  document.getElementById('report-question-id').value = tossup?._id || '';
+  window.bootstrap.Modal.getOrCreateInstance(document.getElementById('report-question-modal')).show();
+});
+
+document.getElementById('report-question-submit').addEventListener('click', () => {
+  api.reportQuestion(
+    document.getElementById('report-question-id').value,
+    document.getElementById('report-question-reason').value,
+    document.getElementById('report-question-description').value
   );
 });
 
 document.getElementById('clear-stats').addEventListener('click', function () {
   this.blur();
-  socket.send(JSON.stringify({ type: 'clear-stats' }));
+  send({ type: 'clear-stats' });
 });
-
-document.getElementById('next').addEventListener('click', function () {
-  this.blur();
-  switch (this.innerHTML) {
-    case 'Start':
-      socket.send(JSON.stringify({ type: 'start' }));
-      break;
-    case 'Next':
-      socket.send(JSON.stringify({ type: 'next' }));
-      break;
-  }
-});
-
-document.getElementById('skip').addEventListener('click', function () {
-  this.blur();
-  socket.send(JSON.stringify({ type: 'skip' }));
-});
-
-document
-  .getElementById('packet-number')
-  .addEventListener('change', function () {
-    const range = rangeToArray(this.value, maxPacketNumber);
-    if (range.some((num) => num < 1 || num > maxPacketNumber)) {
-      return document
-        .getElementById('packet-number')
-        .classList.add('is-invalid');
-    } else document.getElementById('packet-number').classList.remove('is-invalid');
-    socket.send(JSON.stringify({ type: 'packet-number', value: range }));
-  });
-
-document.getElementById('pause').addEventListener('click', function () {
-  this.blur();
-  const seconds = parseFloat(document.querySelector('.timer .face').innerText);
-  const tenths = parseFloat(
-    document.querySelector('.timer .fraction').innerText
-  );
-  const pausedTime = (seconds + tenths) * 10;
-  socket.send(JSON.stringify({ type: 'pause', pausedTime }));
-});
-
-document
-  .getElementById('reading-speed')
-  .addEventListener('change', function () {
-    socket.send(JSON.stringify({ type: 'reading-speed', value: this.value }));
-  });
 
 document.getElementById('reading-speed').addEventListener('input', function () {
   document.getElementById('reading-speed-display').textContent = this.value;
 });
 
-document
-  .getElementById('report-question-submit')
-  .addEventListener('click', function () {
-    api.reportQuestion(
-      document.getElementById('report-question-id').value,
-      document.getElementById('report-question-reason').value,
-      document.getElementById('report-question-description').value
-    );
-  });
-
-async function applySetNames (setNames) {
-  const selectedNames = normalizeSetNames(setNames);
-  const singleSetName = selectedNames.length === 1 ? selectedNames[0] : '';
-
-  if (singleSetName) {
-    document.getElementById('packet-picker-container').classList.remove('d-none');
-  } else {
-    document.getElementById('packet-picker-container').classList.add('d-none');
-  }
-
-  maxPacketNumber = singleSetName ? await api.getNumPackets(singleSetName) : 0;
-  const allPackets = Array.from({ length: maxPacketNumber }, (_, i) => i + 1);
-  document.getElementById('packet-number').value =
-    maxPacketNumber > 0 ? `1-${maxPacketNumber}` : '';
-
-  socket.send(
-    JSON.stringify({
-      type: 'set-name',
-      value: singleSetName,
-      setNames: selectedNames,
-      packetNumbers: allPackets
-    })
-  );
-
-  if (singleSetName) {
-    await loadPacketPicker(singleSetName, allPackets, (selectedNums) => {
-      document.getElementById('packet-number').value = arrayToRange(selectedNums);
-      socket.send(JSON.stringify({ type: 'packet-number', value: selectedNums }));
-    });
-  }
-}
+document.getElementById('reading-speed').addEventListener('change', function () {
+  send({ type: 'reading-speed', value: this.value });
+});
 
 document.getElementById('toggle-lock').addEventListener('click', function () {
   this.blur();
-  socket.send(JSON.stringify({ type: 'toggle-lock', lock: this.checked }));
+  send({ type: 'toggle-lock', lock: this.checked });
 });
 
 document.getElementById('toggle-rebuzz').addEventListener('click', function () {
   this.blur();
-  socket.send(JSON.stringify({ type: 'toggle-rebuzz', rebuzz: this.checked }));
+  send({ type: 'toggle-rebuzz', rebuzz: this.checked });
 });
 
 document.getElementById('toggle-skip').addEventListener('click', function () {
   this.blur();
-  socket.send(JSON.stringify({ type: 'toggle-skip', skip: this.checked }));
+  send({ type: 'toggle-skip', skip: this.checked });
 });
 
-document
-  .getElementById('toggle-standard-only')
-  .addEventListener('click', function () {
-    this.blur();
-    socket.send(
-      JSON.stringify({
-        type: 'toggle-standard-only',
-        standardOnly: this.checked
-      })
-    );
-  });
+document.getElementById('toggle-standard-only').addEventListener('click', function () {
+  this.blur();
+  send({ type: 'toggle-standard-only', standardOnly: this.checked });
+});
 
 document.getElementById('toggle-timer').addEventListener('click', function () {
   this.blur();
-  socket.send(JSON.stringify({ type: 'toggle-timer', timer: this.checked }));
+  send({ type: 'toggle-timer', timer: this.checked });
 });
 
-document
-  .getElementById('toggle-visibility')
-  .addEventListener('click', function () {
-    this.blur();
-    socket.send(
-      JSON.stringify({ type: 'toggle-visibility', public: this.checked })
-    );
-  });
+document.getElementById('toggle-visibility').addEventListener('click', function () {
+  this.blur();
+  send({ type: 'toggle-visibility', public: this.checked });
+});
 
 document.querySelectorAll('#categories input').forEach((input) => {
   input.addEventListener('click', function () {
@@ -1380,95 +1408,130 @@ document.querySelectorAll('#categories input').forEach((input) => {
   });
 });
 
-document.querySelectorAll('#rounds input').forEach((input) => {
-  input.addEventListener('click', function () {
-    this.blur();
-    categoryManager.updateRound(input.dataset.round);
-    categoryManager.loadCategoryModal();
-    publishCategoryUpdate();
-  });
-});
+// ── Keyboard Shortcuts ──────────────────────────────────────────────────────
+document.addEventListener('keydown', (event) => {
+  if (document.querySelector('.modal.show')) return;
 
-document.querySelectorAll('#alternate-subcategories input').forEach((input) => {
-  input.addEventListener('click', function () {
-    this.blur();
-    categoryManager.updateAlternateSubcategory(input.id);
-    categoryManager.loadCategoryModal();
-    publishCategoryUpdate();
-  });
-});
-
-document.addEventListener('keydown', function (event) {
-  // press escape to close chat
-  if (event.key === 'Escape' && document.activeElement.id === 'chat-input') {
-    document.getElementById('chat-input').value = '';
-    document.getElementById('chat-input-group').classList.add('d-none');
-    document.getElementById('chat-input').blur();
-    socket.send(JSON.stringify({ type: 'chat', message: '' }));
+  if (event.key === 'Escape' && document.activeElement === chatInput) {
+    chatInput.value = '';
+    chatInput.blur();
+    send({ type: 'chat-live-update', message: '' });
+    return;
   }
 
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) { return; }
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
 
-  switch (event.key) {
-    case ' ':
-      // Prevent spacebar from scrolling the page
-      document.getElementById('buzz').click();
-      if (event.target === document.body) event.preventDefault();
-      break;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    if (window.matchMedia('(max-width: 991.98px)').matches) mobileRailDrawer.open();
+    if (activeRailTab !== 'chat') railTabsSeg.setValue('chat');
+    chatInput.focus({ preventScroll: true });
+    return;
+  }
 
-    case 'k':
-      document.getElementsByClassName('card-header-clickable')[0].click();
-      break;
+  if (event.key === ' ') {
+    if (barPhase === 'reading' && canBuzz && !isPaused) {
+      event.preventDefault();
+      buzzBtn.click();
+    }
+    return;
+  }
 
-    case 't':
-      document.getElementsByClassName('star-tossup')[0].click();
-      break;
-
-    case 'y':
-      navigator.clipboard.writeText(tossup._id ?? '');
-      break;
-
+  switch (event.key.toLowerCase()) {
     case 'n':
     case 's':
-      document.getElementById('next').click();
-      document.getElementById('skip').click();
+      if (barPhase === 'idle' || barPhase === 'resolved') buzzBtn.click();
+      else if (barPhase === 'reading' && allowSkip) skipBtn.click();
       break;
-
     case 'p':
-      document.getElementById('pause').click();
+      if (barPhase === 'reading') pauseBtn.click();
+      break;
+    case 'g':
+      settingsDrawer.toggle();
+      break;
+    case 'k':
+      roomHistoryEl.getElementsByClassName('card-header-clickable')[0]?.click();
+      break;
+    case 't':
+      roomHistoryEl.getElementsByClassName('star-tossup')[0]?.click();
+      break;
+    case 'y':
+      if (tossup?._id) {
+        navigator.clipboard.writeText(tossup._id).then(() => {
+          showToast('Question ID copied.', { type: 'info' });
+        }).catch(() => {});
+      }
       break;
   }
 });
 
-document.addEventListener('keypress', function (event) {
-  // needs to be keypress
-  // keydown immediately hides the input group
-  // keyup shows the input group again after submission
-  if (event.key === 'Enter' && event.target === document.body) {
-    document.getElementById('chat').click();
+// ── Unified Editorial Set Picker Init ───────────────────────────────────────
+async function fetchPacketsForSet (setName) {
+  if (!setName) return [];
+  let packets = await api.getPacketList(setName);
+  if (!packets || packets.length === 0) {
+    const numPackets = await api.getNumPackets(setName);
+    packets = [];
+    for (let i = 1; i <= numPackets; i++) {
+      packets.push({ name: `Packet ${i}`, number: i });
+    }
   }
-});
+  return packets;
+}
+
+async function applySetNames (setNames) {
+  const selectedNames = normalizeSetNames(setNames);
+  const singleSetName = selectedNames.length === 1 ? selectedNames[0] : '';
+  const maxPkt = singleSetName ? await api.getNumPackets(singleSetName).catch(() => 0) : 0;
+  const allPackets = Array.from({ length: maxPkt }, (_, i) => i + 1);
+
+  send({
+    type: 'set-name',
+    value: singleSetName,
+    setNames: selectedNames,
+    packetNumbers: allPackets
+  });
+}
 
 setSelector = initSetSelector({
   sets: api.getSetList(),
   isNew: api.isSetNew,
   isPrivate: api.isSetPrivate,
+  canUsePrivate: () => getOnlineCount() <= 1,
+  showRoundsFilter: true,
+  fetchPackets: fetchPacketsForSet,
   state: {
     setName: '',
     setNames: [],
+    packetNumbers: [],
+    rounds: [],
     difficulties: [],
     minYear: undefined,
-    maxYear: undefined
+    maxYear: null
   },
   on: {
     onSetNamesChange: async (setNames) => {
       await applySetNames(setNames);
     },
+    onPacketsChange: (numbers) => {
+      send({ type: 'packet-number', value: numbers });
+    },
+    onRoundsChange: (rounds) => {
+      const { categories, subcategories, alternateSubcategories } = categoryManager.export();
+      categoryManager.import(categories, subcategories, alternateSubcategories, rounds || []);
+      publishCategoryUpdate();
+    },
     onDifficultiesChange: (difficulties) => {
-      socket.send(JSON.stringify({ type: 'difficulties', value: difficulties }));
+      send({ type: 'difficulties', value: difficulties });
     },
     onYearRangeChange: (minYear, maxYear) => {
-      socket.send(JSON.stringify({ type: 'year-range', minYear, maxYear }));
+      send({ type: 'year-range', minYear, maxYear });
+    },
+    onPrivateBlocked: () => {
+      showToast('Private uploads can only be played when you are alone in a room.', { type: 'info' });
     }
   }
 });
+
+setBarPhase('connecting');

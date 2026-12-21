@@ -493,3 +493,778 @@
   font-size: 0.74rem;
   color: var(--ed-ink-muted);
 }
+
+
+/* ── 3. Multiplayer Lobby & 2-Zone Room Stage ───────────────────────────── */
+
+/* Lobby Header, Mode Switch & Filter Toolbar */
+.mp-hdr__left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.mp-mode-switch {
+  margin-top: 0.2rem;
+}
+
+.mp-create-field--narrow {
+  min-width: 115px;
+}
+
+.mp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.15rem;
+}
+
+.mp-toolbar__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.mp-refresh-note {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ed-ink-muted);
+}
+
+.mp-room--v2 {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.7rem;
+  min-height: 132px;
+}
+
+.mp-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 0.35rem;
+  background: var(--ed-ink-muted);
+  opacity: 0.5;
+  vertical-align: middle;
+}
+
+.mp-live-dot[data-live="true"] {
+  background: var(--correct);
+  opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--correct) 25%, transparent);
+}
+
+.mp-room-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mp-tag {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 0.14rem 0.48rem;
+  border-radius: 5px;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border-soft);
+  color: var(--ed-ink-muted);
+}
+
+.mp-tag--perm {
+  background: var(--accent-soft);
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+.mp-tag--topic {
+  color: var(--ed-ink);
+}
+
+.mp-room-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--ed-border-soft);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  color: var(--ed-ink-muted);
+}
+
+.mp-room-join {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.mp-empty-card {
+  grid-column: 1 / -1;
+  padding: 1.5rem 1.25rem;
+  border-radius: 10px;
+  background: var(--ed-bg-card);
+  border: 1px dashed var(--ed-border);
+  text-align: center;
+  color: var(--ed-ink-muted);
+}
+
+.mp-empty-card p {
+  margin: 0;
+}
+
+/* ── 2-Zone Multiplayer Room Shell ──────────────────────────────────────── */
+.mp-stage-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  min-height: calc(100dvh - 56px);
+}
+
+.mp-stage-main {
+  grid-column: 1;
+  padding: 1.15rem clamp(1rem, 3vw, 2.25rem) calc(var(--buzz-bar-h, 112px) + 1.5rem);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.mp-ranked-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+}
+
+/* Compact Room Header */
+.mp-room-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--ed-border-soft);
+}
+
+.mp-room-bar__left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.mp-room-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mp-room-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ed-ink);
+  line-height: 1.2;
+}
+
+.mp-room-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.mp-room-badge {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.12rem 0.45rem;
+  border-radius: 4px;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border);
+  color: var(--ed-ink-muted);
+}
+
+.mp-room-badge--perm,
+.mp-room-badge--ranked {
+  background: var(--accent-soft);
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+
+.mp-room-badge--locked {
+  background: color-mix(in oklab, var(--incorrect) 12%, transparent);
+  border-color: color-mix(in oklab, var(--incorrect) 38%, transparent);
+  color: var(--incorrect);
+}
+
+.mp-room-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  color: var(--ed-ink-muted);
+}
+
+.mp-room-meta .dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ed-ink-muted);
+  opacity: 0.6;
+}
+
+.mp-room-bar__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* Always-visible Timer Pill (desktop & mobile) */
+.mp-timer-pill {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 3.8rem;
+  padding: 0.26rem 0.6rem;
+  border-radius: 8px;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--ed-ink);
+  transition:
+    background-color var(--dur-2) var(--ease-standard),
+    border-color var(--dur-2) var(--ease-standard),
+    color var(--dur-2) var(--ease-standard);
+}
+
+.mp-timer-pill .face {
+  font-size: 0.98rem;
+}
+
+.mp-timer-pill .fraction {
+  font-size: 0.74rem;
+  opacity: 0.72;
+}
+
+.mp-timer-pill.is-warn {
+  border-color: color-mix(in oklab, var(--power, #d97706) 55%, transparent);
+  background: color-mix(in oklab, var(--power, #d97706) 12%, transparent);
+  color: var(--power, #b45309);
+}
+
+.mp-timer-pill.is-urgent {
+  border-color: color-mix(in oklab, var(--incorrect) 55%, transparent);
+  background: color-mix(in oklab, var(--incorrect) 12%, transparent);
+  color: var(--incorrect);
+}
+
+.mp-mobile-chat-btn {
+  position: relative;
+}
+
+.mp-unread-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-left: 0.25rem;
+  vertical-align: middle;
+}
+
+/* Single Live Player Strip */
+.mp-player-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mp-player-strip__count {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ed-ink-muted);
+  margin-right: 0.25rem;
+}
+
+.mp-player-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  background: var(--ed-bg-card);
+  border: 1px solid var(--ed-border-soft);
+  color: var(--ed-ink);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.mp-player-chip[data-self="true"] {
+  border-color: color-mix(in oklab, var(--accent) 48%, transparent);
+  background: color-mix(in oklab, var(--accent) 8%, var(--ed-bg-card));
+}
+
+.mp-player-chip[data-online="false"] {
+  opacity: 0.55;
+}
+
+.mp-player-chip[data-buzzed="true"] {
+  border-color: color-mix(in oklab, var(--power, #d97706) 65%, transparent);
+  background: color-mix(in oklab, var(--power, #d97706) 14%, var(--ed-bg-card));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--power, #d97706) 18%, transparent);
+}
+
+.mp-presence-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ed-ink-muted);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.mp-presence-dot[data-online="true"] {
+  background: var(--correct);
+  opacity: 1;
+}
+
+.mp-buzz-lamp {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--power, #d97706);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--power, #d97706) 28%, transparent);
+  flex-shrink: 0;
+}
+
+.mp-player-chip__name small {
+  color: var(--ed-ink-muted);
+  font-weight: 400;
+}
+
+.mp-player-chip__score {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.04rem 0.36rem;
+  border-radius: 999px;
+  background: var(--ed-bg-sunken);
+  color: var(--ed-ink);
+}
+
+.mp-typing-bubble {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--power, #b45309);
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 0.3rem;
+  border-left: 1px solid color-mix(in oklab, var(--power, #d97706) 35%, transparent);
+}
+
+.mp-pop-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 140px;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+}
+
+.mp-pop-stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.mp-verdict-pill {
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: var(--ed-bg-sunken);
+  color: var(--ed-ink);
+}
+
+.mp-verdict-pill[data-verdict="correct"] {
+  background: color-mix(in oklab, var(--correct) 15%, transparent);
+  color: var(--correct);
+}
+
+.mp-verdict-pill[data-verdict="incorrect"] {
+  background: color-mix(in oklab, var(--incorrect) 14%, transparent);
+  color: var(--incorrect);
+}
+
+/* Inline Team Strip Cards (Team Mode Parity) */
+.mp-team-strip {
+  display: grid;
+  grid-template-columns: repeat(var(--teams, 2), minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 640px) {
+  .mp-team-strip {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+
+.mp-team-tile {
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: var(--ed-bg-card);
+  border: 1.5px solid var(--ed-border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  transition:
+    opacity var(--dur-2) var(--ease-standard),
+    border-color var(--dur-2) var(--ease-standard),
+    box-shadow var(--dur-2) var(--ease-standard);
+}
+
+.mp-team-tile[data-mine="true"] {
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+}
+
+.mp-team-tile[data-locked="true"] {
+  opacity: 0.52;
+}
+
+.mp-team-tile[data-buzzed="true"] {
+  border-color: var(--power, #d97706);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--power, #d97706) 22%, transparent);
+}
+
+.mp-team-tile__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mp-team-tile__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mp-team-yours {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.mp-team-join-btn {
+  appearance: none;
+  border: 1px solid var(--ed-border);
+  background: var(--ed-bg-sunken);
+  color: var(--ed-ink);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.16rem 0.55rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mp-team-join-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mp-team-buzz-live {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--power, #b45309);
+  background: color-mix(in oklab, var(--power, #d97706) 11%, transparent);
+  padding: 0.22rem 0.5rem;
+  border-radius: 6px;
+}
+
+.mp-team-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.mp-team-member {
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 5px;
+  background: var(--ed-bg-sunken);
+  color: var(--ed-ink-dim, var(--ed-ink-muted));
+}
+
+.mp-team-member.is-self {
+  color: var(--ed-ink);
+  font-weight: 600;
+}
+
+.mp-team-member small {
+  font-family: var(--font-mono);
+  opacity: 0.75;
+  margin-left: 0.2rem;
+}
+
+.mp-team-empty {
+  font-size: 0.74rem;
+  color: var(--ed-ink-muted);
+}
+
+/* ── Right Contextual Rail (320px Desktop / Bottom Sheet Mobile) ────────── */
+.mp-rail {
+  grid-column: 2;
+  position: sticky;
+  top: 56px;
+  height: calc(100dvh - 56px);
+  display: flex;
+  flex-direction: column;
+  background: var(--ed-bg-sunken);
+  border-left: 1px solid var(--ed-border-soft);
+  overflow: hidden;
+}
+
+.mp-rail__hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--ed-border-soft);
+  flex-shrink: 0;
+}
+
+.mp-rail__tabs {
+  flex: 1;
+}
+
+.mp-rail__tabs .m-segmented__btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.mp-rail__panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mp-rail__panel[hidden] {
+  display: none !important;
+}
+
+.mp-chat-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem 0.85rem;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.mp-chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 9px;
+  background: var(--ed-bg-card);
+  border: 1px solid var(--ed-border-soft);
+  font-family: var(--font-sans);
+  font-size: 0.83rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.mp-chat-msg--self {
+  background: color-mix(in oklab, var(--accent) 9%, var(--ed-bg-card));
+  border-color: color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+.mp-chat-msg strong {
+  font-size: 0.72rem;
+  color: var(--ed-ink-muted);
+}
+
+.mp-chat-event {
+  font-family: var(--font-sans);
+  font-size: 0.73rem;
+  color: var(--ed-ink-muted);
+  text-align: center;
+  padding: 0.15rem 0.4rem;
+}
+
+.mp-chat-verdict {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 7px;
+  background: var(--ed-bg-card);
+  border-left: 3px solid var(--ed-border);
+  overflow-wrap: anywhere;
+}
+
+.mp-chat-verdict--accept {
+  border-left-color: var(--correct);
+}
+
+.mp-chat-verdict--reject {
+  border-left-color: var(--incorrect);
+}
+
+.mp-chat-verdict--prompt {
+  border-left-color: var(--power, #d97706);
+}
+
+.mp-verdict-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  margin-left: 0.25rem;
+}
+
+.mp-chat-typing {
+  padding: 0.25rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  color: var(--ed-ink-muted);
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid var(--ed-border-soft);
+}
+
+.mp-chat-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--ed-border-soft);
+  background: var(--ed-bg-raised);
+  flex-shrink: 0;
+}
+
+.mp-chat-input {
+  font-size: 0.84rem !important;
+  padding: 0.4rem 0.65rem !important;
+}
+
+.mp-history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem 0.85rem;
+  margin: 0;
+}
+
+/* Settings Drawer body spacing & locked-room read-only chips */
+.mp-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.mp-locked-banner {
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.mp-readonly-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mp-ro-chip {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border-soft);
+  color: var(--ed-ink-muted);
+}
+
+/* Align Multiplayer fixed buzz bar with 320px right rail on desktop */
+@media (min-width: 992px) {
+  .mp-room-page .mp-buzz-bar {
+    right: 320px;
+  }
+}
+
+@media (max-width: 991.98px) {
+  .mp-stage-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .mp-rail {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: min(76vh, 540px);
+    border-left: 0;
+    border-top: 1px solid var(--ed-border);
+    border-radius: 16px 16px 0 0;
+    box-shadow: var(--shadow-4);
+    z-index: calc(var(--z-overlay, 100) + 10);
+    transform: translateY(104%);
+    transition: transform var(--dur-morph) var(--ease-spring);
+  }
+
+  .mp-rail[data-open="true"] {
+    transform: translateY(0);
+  }
+}

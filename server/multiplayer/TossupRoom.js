@@ -508,6 +508,13 @@ export default class TossupRoom {
           }
           // A private upload is only shown to its owner, so it can't be played while anyone else is here.
           if (!this.onlyUserOnline(this.verifiedUsernames[userId])) {
+            this.sendPrivateMessage(userId, {
+              type: 'room-notice',
+              reason: 'private-set-solo-only',
+              message: 'Private uploads can only be played when you are alone in a room.',
+              setName: this.query.setName || '',
+              setNames: this.query.setNames || []
+            });
             return;
           }
         }
@@ -1072,7 +1079,13 @@ export default class TossupRoom {
       const owner = await privateSetOwner(name);
       if (owner && !this.onlyUserOnline(owner)) {
         this.adjustQuery(['setName', 'setNames', 'packetNumbers'], ['', [], []]);
-        this.sendSocketMessage({ type: 'set-name', username: 'Room', value: '', setNames: [] });
+        this.sendSocketMessage({
+          type: 'set-name',
+          username: 'Room',
+          value: '',
+          setNames: [],
+          reason: 'private-set-cleared'
+        });
         return true;
       }
     }

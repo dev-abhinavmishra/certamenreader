@@ -2,7 +2,7 @@
 <html lang="en">
 
 <head>
-    <title>Certamen Reader</title>
+    <title>Multiplayer Room — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
@@ -10,11 +10,6 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
-    <link href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css" rel="stylesheet">
-    <script type="module" src="https://code.jquery.com/jquery-3.6.4.min.js"
-        integrity="sha256-oP6HI9z1XaZNBrJURtCoUT5SUnxFr8s3BzRl+cbzUq8=" crossorigin="anonymous"></script>
-    <script type="module" src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"
-        integrity="sha256-lSjKY0/srUM9BE3dPm+c4fBo1dky2v27Gdjm2uoZaL0=" crossorigin="anonymous"></script>
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
@@ -23,15 +18,10 @@
     <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
-
-    <style type="text/css">
-        .popover {
-            max-width: 100%;
-        }
-    </style>
 </head>
 
-<body>
+<body class="mp-room-page">
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
@@ -89,298 +79,272 @@
             </div>
         </div>
     </div>
-    <div class="toast-container position-fixed top-0 end-0 p-3">
-        <div id="funny-toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
-            <div class="toast-header" style="background-color: yellow;">
-                <h1 id="funny-toast-text" class="me-auto text-danger"></h1>
-                <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
-            </div>
-        </div>
-    </div>
 
-    <div class="reader-wrap" id="info">
-            <aside class="sidebar-col" id="options">
-                <div class="sidebar">
-                    <div class="timer d-block p-1 text-center" id="timer">
+    <!-- Clean 2-Zone Multiplayer Room Layout -->
+    <div class="mp-stage-wrap" id="info">
+        <main class="mp-stage-main" id="main-content">
+            <!-- Ranked banner slot -->
+            <div id="ranked-banner-slot"></div>
+
+            <!-- Compact Room Header (Timer + Settings always visible on desktop & mobile) -->
+            <header class="mp-room-bar">
+                <div class="mp-room-bar__left">
+                    <div class="mp-room-title-row">
+                        <h1 class="mp-room-title" id="room-name-title">Room</h1>
+                        <div class="mp-room-badges" id="room-badges"></div>
+                    </div>
+                    <div class="mp-room-meta" id="question-metadata">
+                        <span id="hdr-set-name">Waiting to start</span>
+                        <span class="dot" id="hdr-dot-packet" hidden></span>
+                        <span id="packet-number-info" hidden></span>
+                        <span class="dot" id="hdr-dot-num" hidden></span>
+                        <span id="question-number-info" hidden></span>
+                    </div>
+                </div>
+                <div class="mp-room-bar__right">
+                    <span class="cat-chip question-cat-badge d-none" id="question-category"></span>
+                    <span class="level-badge d-none" id="question-level"></span>
+                    <div class="mp-timer-pill" id="timer" aria-label="Question timer">
                         <span class="face">20</span><span class="fraction">.0</span>
                     </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary m-pressable" id="copy-invite-btn" title="Copy room invite link">Invite</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary d-lg-none m-pressable mp-mobile-chat-btn" id="mobile-rail-btn">
+                        Chat <span class="mp-unread-dot" id="mobile-chat-dot" hidden></span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary m-pressable" id="open-settings-btn" title="Room settings (G)">
+                        Settings <span class="kbd-hint d-none d-sm-inline-block">G</span>
+                    </button>
+                </div>
+            </header>
 
-                    <div class="sb-sec">
-                        <div class="sb-sec-hdr"><span>Players</span></div>
-                        <ul class="list-group" id="player-list-group"></ul>
-                    </div>
+            <!-- Single Live Player Strip (live buzz lamp + typing preview + stats popover) -->
+            <section class="mp-player-strip" id="live-player-strip" aria-label="Players in room"></section>
 
-                    <div class="sb-sec">
-                        <div class="sb-sec-hdr"><span>You</span></div>
-                        <div class="ed-self-username" id="self-username"></div>
-                    </div>
+            <!-- Question Stage (skeleton while connecting) -->
+            <section class="sp-question-stage mp-question-stage" id="question-stage">
+                <div class="tossup" id="question"></div>
+            </section>
 
-                    <div class="sb-sec" id="set-settings">
-                        <div class="sb-sec-hdr"><span>Current set</span>
-                            <a id="open-set-modal" class="link" data-bs-toggle="modal" data-bs-target="#set-modal">Change</a>
+            <!-- Smooth Answer Reveal Card (.m-reveal) -->
+            <div class="m-reveal sp-answer-reveal" id="answer-reveal" data-open="false" aria-hidden="true">
+                <div class="m-reveal__inner">
+                    <div class="sp-answer-card" id="answer-card" data-verdict="">
+                        <div class="sp-answer-card__top">
+                            <p class="sp-answer-card__line mb-0" id="answer"></p>
+                            <span class="mp-verdict-pill" id="verdict-pill" hidden></span>
                         </div>
-                        <div class="set-card">
-                            <div class="set-card-title" id="set-card-name">No set selected</div>
-                            <div class="set-card-meta">
-                                <span class="chip chip-active" id="set-card-difficulty">All levels</span>
-                            </div>
-                        </div>
-                        <div class="round-chips" id="rounds" title="Leave all off for every round">
-                            <span class="round-chips-label">Rounds</span>
-                            <input class="btn-check" id="round-1" data-round="Round 1" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-1">Round 1</label>
-                            <input class="btn-check" id="round-2" data-round="Round 2" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-2">Round 2</label>
-                            <input class="btn-check" id="round-3" data-round="Round 3" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-3">Round 3</label>
-                            <input class="btn-check" id="round-semifinals" data-round="Semifinals" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-semifinals">Semifinals</label>
-                            <input class="btn-check" id="round-finals" data-round="Finals" type="checkbox" autocomplete="off"><label class="round-filter-chip" for="round-finals">Finals</label>
-                        </div>
-                        <div class="d-none" id="packet-picker-container">
-                            <div class="sb-sec-hdr" style="margin-top: 0.6rem;"><span>Rounds</span></div>
-                            <div class="packets" id="packet-picker">
-                                <span class="text-muted small">Select a set first</span>
-                            </div>
-                        </div>
-                        <input class="form-control d-none" id="packet-number" type="text">
-                    </div>
-
-                    <div class="sb-sec">
-                        <div class="sb-sec-hdr"><span>Reading speed</span></div>
-                        <div class="slider-row">
-                            <input id="reading-speed" type="range" min="0" max="100" step="5">
-                            <div class="slider-label">
-                                <span>slow</span>
-                                <span class="v" id="reading-speed-display">50</span>
-                                <span>fast</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="sb-sec">
-                        <div class="sb-sec-hdr"><span>Categories</span>
-                            <a class="link" id="category-toggle-all">toggle all</a>
-                        </div>
-                        <div class="cat-grid" id="category-chips">
-                            <button type="button" class="cat-chip" data-cat="Mythology" data-checkbox-id="Mythology">Mythology</button>
-                            <button type="button" class="cat-chip" data-cat="Roman History" data-checkbox-id="roman-history">Roman History</button>
-                            <button type="button" class="cat-chip" data-cat="Latin Literature" data-checkbox-id="latin-literature">Latin Literature</button>
-                            <button type="button" class="cat-chip" data-cat="Language" data-checkbox-id="language">Language</button>
-                            <button type="button" class="cat-chip" data-cat="Culture" data-checkbox-id="culture">Culture</button>
-                        </div>
-                        <div class="d-flex gap-2 mt-1">
-                            <!-- <a class="link" data-bs-target="#category-modal" data-bs-toggle="modal" style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--accent); cursor: pointer; text-transform: uppercase; letter-spacing: 0.1em;">More filters →</a> -->
-                            <span style="flex:1"></span>
-                            <a class="link" id="clear-stats" style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-muted); cursor: pointer; text-transform: uppercase; letter-spacing: 0.1em;">Clear stats</a>
-                        </div>
-                    </div>
-
-                    <div class="sb-sec">
-                        <div class="sb-sec-hdr"><span>Room settings</span>
-                            <a class="link" href="/settings">More</a>
-                        </div>
-                        <div class="toggles">
-                            <label class="toggle-row"><span>Standard formats only</span>
-                                <input type="checkbox" id="toggle-standard-only"><span class="toggle-switch"></span>
-                            </label>
-                            <label class="toggle-row"><span>Allow skips</span>
-                                <input type="checkbox" id="toggle-skip"><span class="toggle-switch"></span>
-                            </label>
-                            <label class="toggle-row" data-on="true"><span>Public room</span>
-                                <input type="checkbox" id="toggle-visibility" checked><span class="toggle-switch"></span>
-                            </label>
-                            <label class="toggle-row"><span>Allow rebuzzes</span>
-                                <input type="checkbox" id="toggle-rebuzz"><span class="toggle-switch"></span>
-                            </label>
-                            <label class="toggle-row" data-on="true"><span>Enable timer</span>
-                                <input type="checkbox" id="toggle-timer" checked disabled><span class="toggle-switch"></span>
-                            </label>
-                            <label class="toggle-row"><span>Lock room</span>
-                                <input type="checkbox" id="toggle-lock" disabled><span class="toggle-switch"></span>
-                            </label>
-                        </div>
-                        <p class="mb-0 mt-1 text-muted" style="font-family: var(--font-mono); font-size: 0.7rem;"><i id="private-chat-warning">Chat is filtered: inappropriate words are starred out.</i></p>
-                    </div>
-
-                    <div class="sb-sec">
-                        <div class="sb-sec-hdr"><span>Shortcuts</span></div>
-                        <div class="shortcut-list">
-                            <div class="row-s"><span>Buzz</span><kbd>Space</kbd></div>
-                            <div class="row-s"><span>Next / Skip</span><kbd>N</kbd></div>
-                            <div class="row-s"><span>Chat</span><kbd>Enter</kbd></div>
-                            <div class="row-s"><span>Pause</span><kbd>P</kbd></div>
+                        <div class="sp-answer-card__actions">
+                            <button type="button" class="sp-action-btn m-pressable" id="action-copy-id" title="Copy question ID (Y)">Copy ID <kbd>Y</kbd></button>
+                            <a class="sp-action-btn" id="action-round-link" target="_blank" rel="noopener" hidden>Read round ↗</a>
+                            <button type="button" class="sp-action-btn sp-action-btn--muted" id="report-current-question">Report issue</button>
                         </div>
                     </div>
                 </div>
-            </aside>
-
-            <main class="reader-main">
-                <div class="reader-hdr">
-                    <div class="reader-hdr-meta" id="question-metadata">
-                        <b id="question-info">
-                            <span id="set-name-info"></span>
-                            <span id="packet-number-info">-</span>
-                            Question <span id="question-number-info">-</span>
-                        </b>
-                    </div>
-                    <div class="reader-hdr-right d-flex gap-2">
-                        <button class="btn btn-sm btn-outline-warning d-lg-none" id="toggle-options" type="button">Options</button>
-                        <button class="btn btn-sm btn-outline-info" id="chat" data-bs-placement="top" data-bs-toggle="tooltip" type="button"
-                            title="Shortcut: enter key">Chat</button>
-                    </div>
-                </div>
-
-                <div class="d-flex flex-wrap gap-2 align-items-center mt-2 small" id="scoreboard" role="list" aria-label="Players and scores"></div>
-
-                <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
-                    <button class="btn btn-success" id="next" data-bs-placement="top" data-bs-toggle="tooltip" type="button"
-                        title="Shortcut: n or s key">Next</button>
-                    <button class="btn btn-success d-none" id="skip" data-bs-placement="top" data-bs-toggle="tooltip"
-                        type="button" title="Shortcut: n or s key" disabled>Skip</button>
-                </div>
-
-                <div class="tossup mt-2" id="question"></div>
-                <p class="my-1 my-lg-3" id="answer"></p>
-                <ul class="room-history list-unstyled" id="room-history"></ul>
-            </main>
-        </div>
-
-    <!-- Fixed buzz bar pinned to bottom -->
-    <div class="buzz-bar-fixed" id="buzz-bar">
-        <button class="btn btn-outline-secondary" id="pause" data-bs-placement="top" data-bs-toggle="tooltip" type="button"
-            title="Shortcut: p key" disabled>Pause</button>
-        <button id="buzz" class="btn btn-buzz" data-bs-placement="top" data-bs-toggle="tooltip"
-            type="button" title="Shortcut: spacebar" disabled>Buzz</button>
-        <form id="answer-form">
-            <div class="input-group d-none" id="answer-input-group">
-                <input class="form-control buzz-answer-input" id="answer-input" type="text" placeholder="Enter answer" maxlength="256">
-                <button class="btn btn-success" id="answer-submit" type="submit">Submit</button>
             </div>
-        </form>
-        <form id="chat-form">
-            <div class="input-group d-none" id="chat-input-group">
-                <input class="form-control buzz-answer-input" id="chat-input" type="text" placeholder="Chat" maxlength="256">
-                <button class="btn btn-outline-info" id="chat-submit" type="submit">Send</button>
+        </main>
+
+        <!-- Right Contextual Rail (320px desktop / slide-up sheet mobile): Chat | History -->
+        <div class="m-drawer-backdrop d-lg-none" id="rail-backdrop" data-open="false"></div>
+        <aside class="mp-rail" id="mp-rail" aria-label="Chat and history">
+            <div class="mp-rail__hdr">
+                <div class="m-segmented mp-rail__tabs" id="rail-tabs" role="tablist">
+                    <button type="button" class="m-segmented__btn is-active" role="tab" aria-selected="true" data-value="chat">
+                        Chat <span class="mp-unread-dot" id="chat-unread-dot" hidden></span>
+                    </button>
+                    <button type="button" class="m-segmented__btn" role="tab" aria-selected="false" data-value="history">
+                        History <span class="m-segmented__count" id="history-count">0</span>
+                    </button>
+                </div>
+                <button type="button" class="m-drawer__close d-lg-none" data-drawer-close aria-label="Close chat">×</button>
             </div>
-        </form>
+
+            <!-- Chat Tab -->
+            <div class="mp-rail__panel is-active" id="rail-panel-chat" role="tabpanel">
+                <ul class="mp-chat-log list-unstyled" id="chat-log" aria-live="polite"></ul>
+                <div class="mp-chat-typing" id="chat-typing-indicator" hidden></div>
+                <form class="mp-chat-composer" id="chat-form" autocomplete="off">
+                    <input class="form-control mp-chat-input" id="chat-input" type="text" placeholder="Message room… (Enter)" maxlength="256" autocomplete="off">
+                    <button class="btn btn-sm btn-primary m-pressable" id="chat-submit" type="submit">Send</button>
+                </form>
+            </div>
+
+            <!-- History Tab -->
+            <div class="mp-rail__panel" id="rail-panel-history" role="tabpanel" hidden>
+                <ul class="room-history mp-history-list list-unstyled" id="room-history"></ul>
+            </div>
+        </aside>
     </div>
 
-    <div class="modal modal-lg" id="set-modal" tabindex="-1">
+    <!-- Signature Morphing Bottom Buzz Bar (no chat input fighting for space!) -->
+    <div class="buzz-bar-fixed buzz-bar-morph mp-buzz-bar" id="buzz-bar" data-bar-state="idle">
+        <div class="buzz-bar-morph__row" id="buzz-bar-row">
+            <button class="btn btn-outline-secondary buzz-bar-morph__side is-collapsed m-pressable" id="pause" type="button" title="Shortcut: P" disabled>
+                <span id="pause-label">Pause</span><span class="kbd-hint">P</span>
+            </button>
+
+            <div class="buzz-morph" id="buzz-morph">
+                <div class="buzz-morph__timer" id="buzz-morph-timer"></div>
+
+                <button class="buzz-morph__trigger" id="buzz" type="button" disabled>
+                    <span id="buzz-label">Connecting…</span>
+                    <span class="kbd-hint" id="buzz-kbd" hidden>S</span>
+                </button>
+
+                <form class="buzz-morph__form" id="answer-form" autocomplete="off">
+                    <div class="buzz-morph__prompt-banner" id="answer-prompt-banner" role="status">
+                        <span class="buzz-morph__prompt-badge">Prompt</span>
+                        <span id="answer-prompt-text"></span>
+                    </div>
+                    <div class="buzz-morph__form-row">
+                        <input class="buzz-morph__input" id="answer-input" type="text" placeholder="Type your answer…" maxlength="256" autocomplete="off" spellcheck="false">
+                        <button class="buzz-morph__submit m-pressable" id="answer-submit" type="submit">
+                            <span id="answer-submit-label">Submit</span><span class="kbd-hint">↵</span>
+                        </button>
+                    </div>
+                </form>
+
+                <div class="buzz-morph__other" id="buzz-other">
+                    <span class="buzz-morph__other-lamp" aria-hidden="true"></span>
+                    <span class="mp-other-text" id="buzz-other-text"></span>
+                </div>
+            </div>
+
+            <button class="btn btn-outline-secondary buzz-bar-morph__side is-collapsed m-pressable" id="skip" type="button" title="Shortcut: N" disabled>
+                <span>Skip</span><span class="kbd-hint">N</span>
+            </button>
+        </div>
+        <div class="buzz-bar-morph__hint" id="buzz-bar-hint">Connecting to room…</div>
+    </div>
+
+    <!-- Slide-over Settings Drawer (desktop right / mobile bottom sheet) -->
+    <div class="m-drawer-backdrop" id="settings-backdrop" data-open="false"></div>
+    <aside class="m-drawer m-drawer--sheet-mobile" id="settings-drawer" data-open="false" aria-hidden="true" aria-label="Room settings">
+        <div class="m-drawer__hdr">
+            <h2 class="m-drawer__title">Room Settings</h2>
+            <button type="button" class="m-drawer__close" data-drawer-close aria-label="Close settings">×</button>
+        </div>
+        <div class="m-drawer__body mp-settings-body">
+            <div class="mp-locked-banner" id="room-lock-banner" hidden></div>
+
+            <div class="sb-sec">
+                <div class="sb-sec-hdr"><span>Playing as</span></div>
+                <div class="ed-self-username" id="self-username"></div>
+            </div>
+
+            <div class="sb-sec" id="set-settings">
+                <div class="sb-sec-hdr"><span>Current set</span>
+                    <a id="open-set-modal" class="link" data-bs-toggle="modal" data-bs-target="#set-modal">Choose</a>
+                </div>
+                <div class="set-card">
+                    <div class="set-card-title" id="set-card-name">No set selected</div>
+                    <div class="set-card-meta">
+                        <span class="chip" id="set-card-difficulty">Random · all levels</span>
+                        <span class="chip" id="set-card-packets" hidden></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sb-sec">
+                <div class="sb-sec-hdr"><span>Reading speed</span></div>
+                <div class="slider-row">
+                    <input id="reading-speed" type="range" min="0" max="100" step="5">
+                    <div class="slider-label">
+                        <span>slow</span>
+                        <span class="v" id="reading-speed-display">50</span>
+                        <span>fast</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sb-sec" id="categories-section">
+                <div class="sb-sec-hdr"><span>Categories</span>
+                    <a class="link" id="category-toggle-all">Toggle All</a>
+                </div>
+                <div class="cat-grid" id="category-chips">
+                    <button type="button" class="cat-chip" data-cat="Mythology" data-checkbox-id="Mythology">Mythology</button>
+                    <button type="button" class="cat-chip" data-cat="Roman History" data-checkbox-id="roman-history">Roman History</button>
+                    <button type="button" class="cat-chip" data-cat="Latin Literature" data-checkbox-id="latin-literature">Latin Literature</button>
+                    <button type="button" class="cat-chip" data-cat="Language" data-checkbox-id="language">Language</button>
+                    <button type="button" class="cat-chip" data-cat="Culture" data-checkbox-id="culture">Culture</button>
+                </div>
+                <div class="mp-readonly-chips" id="categories-readonly" hidden></div>
+                <div class="d-flex gap-2 mt-1 sb-actions">
+                    <span style="flex:1"></span>
+                    <a class="link sb-action" id="clear-stats">Clear my stats</a>
+                </div>
+            </div>
+
+            <div class="sb-sec" id="room-toggles-section">
+                <div class="sb-sec-hdr"><span>Room rules</span>
+                    <a class="link" href="/settings">Account</a>
+                </div>
+                <div class="toggles" id="room-toggles-list">
+                    <label class="toggle-row"><span>Standard formats only</span>
+                        <input type="checkbox" id="toggle-standard-only"><span class="toggle-switch"></span>
+                    </label>
+                    <label class="toggle-row"><span>Allow skips</span>
+                        <input type="checkbox" id="toggle-skip"><span class="toggle-switch"></span>
+                    </label>
+                    <label class="toggle-row" data-on="true"><span>Public room</span>
+                        <input type="checkbox" id="toggle-visibility" checked><span class="toggle-switch"></span>
+                    </label>
+                    <label class="toggle-row"><span>Allow rebuzzes</span>
+                        <input type="checkbox" id="toggle-rebuzz"><span class="toggle-switch"></span>
+                    </label>
+                    <label class="toggle-row" data-on="true"><span>Enable timer</span>
+                        <input type="checkbox" id="toggle-timer" checked disabled><span class="toggle-switch"></span>
+                    </label>
+                    <label class="toggle-row"><span>Lock room</span>
+                        <input type="checkbox" id="toggle-lock" disabled><span class="toggle-switch"></span>
+                    </label>
+                </div>
+                <div class="mp-readonly-chips" id="rules-readonly" hidden></div>
+                <p class="mb-0 mt-1 text-muted" style="font-family: var(--font-mono); font-size: 0.7rem;"><i id="private-chat-warning">Chat is filtered: inappropriate words are starred out.</i></p>
+            </div>
+
+            <div class="sb-sec">
+                <div class="sb-sec-hdr"><span>Shortcuts</span></div>
+                <div class="shortcut-list">
+                    <div class="row-s"><span>Buzz</span><kbd>Space</kbd></div>
+                    <div class="row-s"><span>Next / Skip</span><kbd>N</kbd></div>
+                    <div class="row-s"><span>Pause</span><kbd>P</kbd></div>
+                    <div class="row-s"><span>Focus chat</span><kbd>Enter</kbd></div>
+                    <div class="row-s"><span>Room settings</span><kbd>G</kbd></div>
+                    <div class="row-s"><span>Star last</span><kbd>T</kbd></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Unified Editorial Set Picker Modal (populated by set-selector.js) -->
+    <div class="modal modal-lg ed-modal" id="set-modal" tabindex="-1">
         <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">Set Selection</h5>
+                    <div>
+                        <span class="ed-eyebrow">Room set filter</span>
+                        <h5 class="modal-title">Pick a <em>set</em></h5>
+                    </div>
                     <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="row g-3">
-                        <div class="col-12 col-md-6">
-                            <label class="form-label mb-1"><strong>Level</strong>
-                                <span class="text-muted small">(optional)</span></label>
-                            <div id="set-modal-difficulties" class="d-flex flex-wrap gap-3">
-                                <label class="form-check"><input class="form-check-input" type="checkbox" value="1">
-                                    <span class="form-check-label">Novice</span></label>
-                                <label class="form-check"><input class="form-check-input" type="checkbox" value="5">
-                                    <span class="form-check-label">Intermediate</span></label>
-                                <label class="form-check"><input class="form-check-input" type="checkbox" value="10">
-                                    <span class="form-check-label">Advanced</span></label>
-                            </div>
-                        </div>
-                        <div class="col-12 col-md-6">
-                            <label class="form-label mb-1" for="set-modal-tournament"><strong>Tournament</strong>
-                                <span class="text-muted small">(optional)</span></label>
-                            <select id="set-modal-tournament" class="form-select"></select>
-                        </div>
-                        <div class="col-12 col-md-6">
-                            <label class="form-label mb-1"><strong>Year range</strong>
-                                <span class="text-muted small">(optional)</span></label>
-                            <div class="input-group">
-                                <input id="set-modal-year-min" type="number" class="form-control" placeholder="from">
-                                <span class="input-group-text">to</span>
-                                <input id="set-modal-year-max" type="number" class="form-control" placeholder="to">
-                            </div>
-                        </div>
-                        <div class="col-12 col-md-6">
-                            <label class="form-label mb-1" for="set-modal-search"><strong>Search</strong></label>
-                            <input id="set-modal-search" type="search" class="form-control" placeholder="Filter sets…">
-                        </div>
-                        <div class="col-12">
-                            <div class="d-flex align-items-center justify-content-between mb-1">
-                                <label class="form-label mb-0"><strong>Matching sets</strong>
-                                    <span class="text-muted small">(click to toggle — optional)</span></label>
-                                <button id="set-modal-clear" type="button" class="btn btn-sm btn-outline-secondary">Clear selected sets</button>
-                            </div>
-                            <div id="set-modal-list" class="list-group" style="max-height: 320px; overflow-y: auto;"></div>
-                            <div class="small text-muted mt-2">Currently selected:
-                                <span id="set-modal-current">(no set selected)</span></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
+                    <span id="set-modal-current">No set selected — questions will be random</span>
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- Hidden category checkbox store for CategoryManager compatibility -->
     <div class="modal modal-lg" id="category-modal" tabindex="-1">
         <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Category Selection</h5>
-                    <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
-                </div>
                 <div class="modal-body">
-                    <div class="row">
-                        <div class="col-4" id="categories">
-                            <h5 class="text-center">Category</h5>
-                            <input class="btn-check" id="Mythology" data-category="Mythology" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-primary w-100 rounded-0 my-1" for="Mythology">Mythology<br></label>
-
-                            <input class="btn-check" id="roman-history" data-category="Roman History" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-success w-100 rounded-0 my-1" for="roman-history">Roman History<br></label>
-
-                            <input class="btn-check" id="latin-literature" data-category="Latin Literature" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-warning w-100 rounded-0 my-1" for="latin-literature">Latin Literature<br></label>
-
-                            <input class="btn-check" id="language" data-category="Language" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-danger w-100 rounded-0 my-1" for="language">Language<br></label>
-
-                            <input class="btn-check" id="culture" data-category="Culture" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-info w-100 rounded-0 my-1" for="culture">Culture<br></label>
-
-                            <!--<input class="btn-check" id="Harvard" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-danger w-100 rounded-0 my-1" for="Harvard">Harvard<br></label>
-
-                            <input class="btn-check" id="Yale" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-success w-100 rounded-0 my-1" for="Yale">Yale<br></label>
-
-                            <input class="btn-check" id="Princeton" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-warning w-100 rounded-0 my-1" for="Princeton">Princeton<br></label>
-
-                            <input class="btn-check" id="Duke" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Duke">Duke<br></label>
-
-                            <input class="btn-check" id="Premier" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Mythology">Premier<br></label>
-
-                            <input class="btn-check" id="Keartamen" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Keartamen">Keartamen<br></label>
-
-                            <input class="btn-check" id="Massachusetts" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Massachusetts">Massachusetts<br></label>
-
-                            <input class="btn-check" id="Current Events" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Current Events">Current
-                                Events<br></label>
-
-                            <input class="btn-check" id="Geography" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Geography">Geography<br></label>
-
-                            <input class="btn-check" id="Other Academic" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Other Academic">Other
-                                Academic<br></label>
-
-                            <input class="btn-check" id="Trash" type="checkbox" autocomplete="off">
-                            <label class="btn btn-outline-secondary w-100 rounded-0 my-1" for="Trash">Trash<br></label>-->
-                        </div>
+                    <div id="categories">
+                        <input class="btn-check" id="Mythology" data-category="Mythology" type="checkbox" autocomplete="off">
+                        <input class="btn-check" id="roman-history" data-category="Roman History" type="checkbox" autocomplete="off">
+                        <input class="btn-check" id="latin-literature" data-category="Latin Literature" type="checkbox" autocomplete="off">
+                        <input class="btn-check" id="language" data-category="Language" type="checkbox" autocomplete="off">
+                        <input class="btn-check" id="culture" data-category="Culture" type="checkbox" autocomplete="off">
                     </div>
                 </div>
             </div>
@@ -402,7 +366,7 @@
                         </div>
                         <div class="mb-3">
                             <label class="col-form-label" for="report-question-reason">Reason:</label>
-                            <select class="form-select" id="report-question-reason" aria-label="Default select example">
+                            <select class="form-select" id="report-question-reason">
                                 <option value="wrong-category" selected>Wrong category/subcategory</option>
                                 <option value="answer-checking">Incorrect answer checking</option>
                                 <option value="text-error">Error in question or answer text</option>
@@ -410,10 +374,8 @@
                             </select>
                         </div>
                         <div>
-                            <p class="text-muted">If your answer was parsed incorrectly, please enter what answer you
-                                gave below.</p>
-                            <label class="col-form-label" for="report-question-description">Additional
-                                Information:</label>
+                            <p class="text-muted">If your answer was parsed incorrectly, please enter what answer you gave below.</p>
+                            <label class="col-form-label" for="report-question-description">Additional Information:</label>
                             <textarea class="form-control" id="report-question-description" rows="3"></textarea>
                         </div>
                     </form>
@@ -428,8 +390,6 @@
 
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
     <script type="module" src="/script.js"></script>
-
-    <script type="module" src="/readers.js"></script>
     <script type="module" src="/multiplayer/room.js"></script>
     <script>
       (function () {
@@ -444,7 +404,7 @@
           syncChip(chip);
           chip.addEventListener('click', (e) => {
             e.preventDefault();
-            cb.click();          // toggles + fires the click handler in room.js
+            cb.click();
             syncChip(chip);
           });
           cb.addEventListener('change', () => syncChip(chip));
@@ -469,11 +429,6 @@
           update();
           cb.addEventListener('change', update);
         });
-        const speed = document.getElementById('reading-speed');
-        const speedDisplay = document.getElementById('reading-speed-display');
-        if (speed && speedDisplay) {
-          speed.addEventListener('input', () => { speedDisplay.textContent = speed.value; });
-        }
       })();
     </script>
 </body>
