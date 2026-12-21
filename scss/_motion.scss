@@ -555,7 +555,10 @@
 
 .buzz-bar-morph__side.is-collapsed {
   opacity: 0;
-  max-width: 0;
+  min-width: 0 !important;
+  width: 0 !important;
+  max-width: 0 !important;
+  flex: 0 0 0 !important;
   margin: 0 !important;
   padding-left: 0 !important;
   padding-right: 0 !important;

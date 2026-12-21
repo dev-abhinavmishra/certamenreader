@@ -5,7 +5,7 @@
 
 /* ── 1. Unified Set Picker Modal (.sp-set-modal) ────────────────────────── */
 .sp-set-modal .modal-dialog {
-  max-width: 760px;
+  max-width: 820px;
 }
 
 .sp-set-modal__body {
@@ -54,8 +54,8 @@
 
 .sp-set-filters {
   display: grid;
-  grid-template-columns: auto 1fr minmax(170px, 210px);
-  gap: 0.75rem 1rem;
+  grid-template-columns: auto minmax(0, 1fr) minmax(160px, 200px);
+  gap: 0.75rem 1.15rem;
   align-items: end;
   padding: 0.75rem 0.9rem;
   background: var(--ed-bg-sunken);
@@ -93,6 +93,7 @@
 
 .sp-year-presets {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem;
 }
@@ -271,6 +272,7 @@
 
 /* ── 2. Singleplayer & Shared Morphing Buzz Bar Enhancements ────────────── */
 .buzz-bar-fixed.buzz-bar-morph {
+  width: auto !important;
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: center;
