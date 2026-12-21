@@ -166,9 +166,11 @@ export default class TossupRoom {
 
     this.timerInterval = null;
     this.timeRemaining = 0;
+    this.timerPhase = 'idle';
+    this.timerMax = 0;
 
-    this.DEAD_TIME_LIMIT = 20; // time to buzz after question is read
-    this.ANSWER_TIME_LIMIT = 20; // time to give answer after buzzing
+    this.DEAD_TIME_LIMIT = 10; // time to buzz after question finishes reading
+    this.ANSWER_TIME_LIMIT = 5; // time to give answer after buzzing
 
     getSetList().then(({ setList }) => {
       this.setList = setList;
@@ -299,6 +301,16 @@ export default class TossupRoom {
           word: this.questionSplit.slice(0, this.wordIndex).join(' ')
         })
       );
+      if (this.timerInterval && this.timeRemaining > 0) {
+        socket.send(
+          JSON.stringify({
+            type: 'timer-update',
+            timeRemaining: this.timeRemaining,
+            timerPhase: this.timerPhase,
+            timerMax: this.timerMax
+          })
+        );
+      }
     }
 
     if (
@@ -806,7 +818,7 @@ export default class TossupRoom {
 
     this.startServerTimer(this.ANSWER_TIME_LIMIT * 10, () => {
       this.giveAnswer(userId, this.liveAnswer);
-    });
+    }, 'answer');
   }
 
   createPlayer (userId) {
@@ -827,11 +839,7 @@ export default class TossupRoom {
     if (this.buzzedIn !== userId) return;
 
     this.liveAnswer = '';
-    clearInterval(this.timerInterval);
-    this.sendSocketMessage({
-      type: 'timer-update',
-      timeRemaining: this.ANSWER_TIME_LIMIT * 10
-    });
+    this.stopServerTimer({ notify: true });
 
     if (Object.keys(this.tossup).length === 0) {
       this.buzzedIn = null; // nothing to answer; never leave the room locked
@@ -889,7 +897,7 @@ export default class TossupRoom {
       case 'prompt':
         this.startServerTimer(this.ANSWER_TIME_LIMIT * 10, () => {
           this.giveAnswer(userId, this.liveAnswer);
-        });
+        }, 'answer');
     }
 
     this.sendSocketMessage({
@@ -927,8 +935,7 @@ export default class TossupRoom {
     // and its countdown. A countdown left running would fire partway through
     // the next question and reveal it while words were still arriving.
     clearTimeout(this.timeoutID);
-    clearInterval(this.timerInterval);
-    this.timerInterval = null;
+    this.stopServerTimer({ notify: true });
     this.readGeneration++;
 
     this.buzzedIn = null;
@@ -967,8 +974,10 @@ export default class TossupRoom {
     if (this.paused) {
       clearTimeout(this.timeoutID);
       clearInterval(this.timerInterval);
+      this.timerInterval = null;
     } else if (this.wordIndex >= this.questionSplit.length) {
-      this.startServerTimer(this.timeRemaining, this.revealQuestion.bind(this));
+      const resumeTime = this.timeRemaining > 0 ? this.timeRemaining : this.DEAD_TIME_LIMIT * 10;
+      this.startServerTimer(resumeTime, this.revealQuestion.bind(this), 'dead', this.DEAD_TIME_LIMIT * 10);
     } else {
       this.readQuestion(Date.now());
     }
@@ -985,7 +994,8 @@ export default class TossupRoom {
     if (this.wordIndex >= this.questionSplit.length) {
       this.startServerTimer(
         this.DEAD_TIME_LIMIT * 10,
-        this.revealQuestion.bind(this)
+        this.revealQuestion.bind(this),
+        'dead'
       );
       return;
     }
@@ -1028,6 +1038,7 @@ export default class TossupRoom {
     if (Object.keys(this.tossup).length === 0) return;
 
     clearTimeout(this.timeoutID);
+    this.stopServerTimer({ notify: true });
     this.readGeneration++;
 
     this.questionProgress = QuestionProgressEnum.ANSWER_REVEALED;
@@ -1097,13 +1108,33 @@ export default class TossupRoom {
     this.sockets[userId]?.send(message);
   }
 
+  stopServerTimer ({ notify = false } = {}) {
+    if (this.timerInterval) {
+      clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
+    this.timeRemaining = 0;
+    this.timerPhase = 'idle';
+    this.timerMax = 0;
+    if (notify) {
+      this.sendSocketMessage({
+        type: 'timer-update',
+        timeRemaining: 0,
+        timerPhase: 'idle',
+        timerMax: 0
+      });
+    }
+  }
+
   /**
    *
    * @param {number} time
    * @param {Function} callback - called when timer is up
+   * @param {'answer' | 'dead'} phase
+   * @param {number} maxTime
    * @returns
    */
-  startServerTimer (time, callback) {
+  startServerTimer (time, callback, phase = 'answer', maxTime = time) {
     if (this.settings.timer === false) {
       return;
     }
@@ -1113,18 +1144,38 @@ export default class TossupRoom {
     }
 
     this.timeRemaining = time;
+    this.timerPhase = phase;
+    this.timerMax = maxTime;
+
+    this.sendSocketMessage({
+      type: 'timer-update',
+      timeRemaining: this.timeRemaining,
+      timerPhase: this.timerPhase,
+      timerMax: this.timerMax
+    });
 
     this.timerInterval = setInterval(() => {
+      this.timeRemaining--;
       if (this.timeRemaining <= 0) {
         clearInterval(this.timerInterval);
+        this.timerInterval = null;
+        this.timeRemaining = 0;
+        this.sendSocketMessage({
+          type: 'timer-update',
+          timeRemaining: 0,
+          timerPhase: this.timerPhase,
+          timerMax: this.timerMax
+        });
         callback();
+        return;
       }
 
       this.sendSocketMessage({
         type: 'timer-update',
-        timeRemaining: this.timeRemaining
+        timeRemaining: this.timeRemaining,
+        timerPhase: this.timerPhase,
+        timerMax: this.timerMax
       });
-      this.timeRemaining--;
     }, 100);
   }
 }

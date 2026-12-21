@@ -4,10 +4,9 @@ import account from '../accounts.js';
 import api from '../api/index.js';
 import audio from '../audio/index.js';
 import CategoryManager from '../utilities/category-manager.js';
-import { roundLabel } from '../utilities/rounds.js';
+import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { initSetSelector } from '../utilities/set-selector.js';
-import { createTossupCard } from '../utilities/index.js';
-import { escapeHTML, formatAnswerList } from '../utilities/strings.js';
+import { escapeHTML, formatAnswerList, removeParentheses } from '../utilities/strings.js';
 import {
   flipLayout,
   nudgeElement,
@@ -111,6 +110,7 @@ const chatTypingEl = document.getElementById('chat-typing-indicator');
 const chatUnreadDot = document.getElementById('chat-unread-dot');
 const mobileChatDot = document.getElementById('mobile-chat-dot');
 const historyCountEl = document.getElementById('history-count');
+const roomHistoryEl = document.getElementById('room-history');
 const chatPanelEl = document.getElementById('rail-panel-chat');
 const historyPanelEl = document.getElementById('rail-panel-history');
 
@@ -183,9 +183,11 @@ const state = {
   tossup: {},
   allowSkip: false,
   isPaused: false,
+  timerEnabled: true,
+  lastQuestionVerdict: null,
   barPhase: 'connecting',
   buzzPendingTimer: null,
-  lastAnswerTimerMax: 100
+  lastAnswerTimerMax: 50
 };
 
 function ensureQuestionElement () {
@@ -362,8 +364,8 @@ function setTimerHairline (fraction, { active = false } = {}) {
   }
   const c = Math.max(0, Math.min(1, fraction));
   buzzTimerBarEl.style.transform = `scaleX(${c.toFixed(4)})`;
-  if (c <= 0.25) buzzTimerBarEl.classList.add('is-urgent');
-  else if (c <= 0.55) buzzTimerBarEl.classList.add('is-warn');
+  if (c <= 0.2) buzzTimerBarEl.classList.add('is-urgent');
+  else if (c <= 0.5) buzzTimerBarEl.classList.add('is-warn');
 }
 
 function setBarPhase (nextPhase, opts = {}) {
@@ -485,16 +487,169 @@ function setBarPhase (nextPhase, opts = {}) {
   });
 }
 
-function updateTimerDisplay (time) {
-  const seconds = Math.floor(time / 10);
-  const tenths = time % 10;
+function stripHtmlToText (html) {
+  const div = document.createElement('div');
+  div.innerHTML = String(html || '');
+  return (div.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function appendHistoryCard (t, verdict) {
+  if (!t || Object.keys(t).length === 0) return;
+
+  const rawAnswer = t.answer || '';
+  const shortAnswer = stripHtmlToText(removeParentheses(rawAnswer)) || 'Question';
+  const questionPreview = stripHtmlToText(t.question);
+  const diff = t.set?.difficulty ?? t.difficulty;
+  const levelLabel = DIFFICULTY_LABELS[diff] || '';
+
+  const li = document.createElement('li');
+  li.className = 'mp-hist-card';
+
+  const hdr = document.createElement('div');
+  hdr.className = 'mp-hist-card__hdr';
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = 'card-header-clickable mp-hist-card__toggle';
+  toggleBtn.setAttribute('aria-expanded', 'false');
+  toggleBtn.innerHTML = `
+    <span class="mp-hist-card__title-row">
+      <span class="mp-hist-card__title">${escapeHTML(shortAnswer)}</span>
+      <span class="mp-hist-card__chev" aria-hidden="true">▾</span>
+    </span>
+    ${questionPreview ? `<span class="mp-hist-card__preview">${escapeHTML(questionPreview)}</span>` : ''}
+  `;
+  hdr.appendChild(toggleBtn);
+
+  const bodyWrap = document.createElement('div');
+  bodyWrap.className = 'm-reveal mp-hist-card__body-wrap';
+  bodyWrap.dataset.open = 'false';
+  bodyWrap.setAttribute('aria-hidden', 'true');
+
+  const bodyInner = document.createElement('div');
+  bodyInner.className = 'm-reveal__inner';
+
+  const body = document.createElement('div');
+  body.className = 'mp-hist-card__body';
+  body.innerHTML = `
+    <div class="mp-hist-card__question">${t.question || ''}</div>
+    <div class="mp-hist-card__answer"><strong>ANSWER:</strong> ${formatAnswerList(rawAnswer, t.acceptedAnswers, t.matchedAnswerIndex)}</div>
+  `;
+
+  bodyInner.appendChild(body);
+  bodyWrap.appendChild(bodyInner);
+
+  toggleBtn.addEventListener('click', () => {
+    const nextOpen = bodyWrap.dataset.open !== 'true';
+    setReveal(bodyWrap, nextOpen);
+    toggleBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+    li.dataset.expanded = nextOpen ? 'true' : 'false';
+  });
+
+  const meta = document.createElement('div');
+  meta.className = 'mp-hist-card__meta';
+
+  if (t.set?.name) {
+    const setPill = document.createElement('span');
+    setPill.className = 'mp-hist-pill mp-hist-pill--set';
+    setPill.textContent = t.set.name;
+    setPill.title = t.set.name;
+    meta.appendChild(setPill);
+  }
+
+  if (t.packet) {
+    const num = t.number ?? t.questionNumber;
+    const label = num != null ? `${roundLabel(t.packet)} #${num}` : roundLabel(t.packet);
+    if (t.set?.name && t.packet.number) {
+      const roundLink = document.createElement('a');
+      roundLink.className = 'mp-hist-pill mp-hist-pill--link';
+      roundLink.href = roundPageUrl(t.set.name, t.packet.number);
+      roundLink.target = '_blank';
+      roundLink.rel = 'noopener';
+      roundLink.title = 'Read the whole round';
+      roundLink.textContent = label;
+      meta.appendChild(roundLink);
+    } else {
+      const roundPill = document.createElement('span');
+      roundPill.className = 'mp-hist-pill';
+      roundPill.textContent = label;
+      meta.appendChild(roundPill);
+    }
+  }
+
+  if (t.category) {
+    const catPill = document.createElement('span');
+    catPill.className = 'mp-hist-pill mp-hist-pill--cat';
+    catPill.dataset.cat = t.category;
+    catPill.textContent = t.category;
+    meta.appendChild(catPill);
+  }
+
+  if (levelLabel) {
+    const lvlPill = document.createElement('span');
+    lvlPill.className = 'mp-hist-pill';
+    lvlPill.textContent = levelLabel;
+    meta.appendChild(lvlPill);
+  }
+
+  const verdictPill = document.createElement('span');
+  if (verdict?.directive === 'accept') {
+    verdictPill.className = 'mp-hist-pill mp-hist-pill--accept';
+    verdictPill.textContent = `✓ ${verdict.username} (+${verdict.score})`;
+  } else if (verdict?.directive === 'reject') {
+    verdictPill.className = 'mp-hist-pill mp-hist-pill--reject';
+    verdictPill.textContent = `✗ ${verdict.username}${verdict.score < 0 ? ` (${verdict.score})` : ''}`;
+  } else {
+    verdictPill.className = 'mp-hist-pill mp-hist-pill--dead';
+    verdictPill.textContent = 'Dead';
+  }
+  meta.appendChild(verdictPill);
+
+  li.append(hdr, bodyWrap, meta);
+  roomHistoryEl.prepend(li);
+}
+
+function clearTimerDisplay () {
+  timerEl.classList.add('d-none');
+  timerEl.classList.remove('timer-green', 'timer-yellow', 'timer-red', 'is-warn', 'is-urgent');
+  timerEl.dataset.timerPhase = 'idle';
+  setTimerHairline(0, { active: false });
+}
+
+function updateTimerDisplay (time, { phase = null, max = null } = {}) {
+  if (!state.timerEnabled || phase === 'idle') {
+    clearTimerDisplay();
+    return;
+  }
+
+  const effectivePhase = phase || (state.activeBuzzer ? 'answer' : 'dead');
+  const defaultMax = effectivePhase === 'answer' ? 50 : 100;
+  const effectiveMax = max && max > 0
+    ? max
+    : (effectivePhase === 'answer' ? Math.max(state.lastAnswerTimerMax, time, defaultMax) : Math.max(defaultMax, time));
+  if (effectivePhase === 'answer') state.lastAnswerTimerMax = effectiveMax;
+
+  const clamped = Math.max(0, Number(time) || 0);
+  const seconds = Math.floor(clamped / 10);
+  const tenths = clamped % 10;
   timerEl.querySelector('.face').innerText = seconds;
   timerEl.querySelector('.fraction').innerText = '.' + tenths;
-  timerEl.classList.toggle('is-warn', time <= 50 && time > 20);
-  timerEl.classList.toggle('is-urgent', time <= 20);
-  if (state.barPhase === 'answering') {
-    if (time > state.lastAnswerTimerMax) state.lastAnswerTimerMax = time;
-    setTimerHairline(time / Math.max(1, state.lastAnswerTimerMax), { active: true });
+  timerEl.dataset.timerPhase = effectivePhase;
+  timerEl.classList.remove('d-none', 'timer-green', 'timer-yellow', 'timer-red', 'is-warn', 'is-urgent');
+
+  const ratio = clamped / Math.max(1, effectiveMax);
+  if (ratio > 0.5) {
+    timerEl.classList.add('timer-green');
+  } else if (ratio > 0.2) {
+    timerEl.classList.add('timer-yellow', 'is-warn');
+  } else {
+    timerEl.classList.add('timer-red', 'is-urgent');
+  }
+
+  if (state.barPhase === 'answering' && effectivePhase === 'answer') {
+    setTimerHairline(ratio, { active: true });
+  } else if (state.barPhase !== 'answering') {
+    setTimerHairline(0, { active: false });
   }
 }
 
@@ -604,9 +759,10 @@ socket.addEventListener('message', (event) => {
       ensureQuestionElement();
       state.players = data.players || {};
       state.allowSkip = Boolean(data.skip);
+      state.timerEnabled = Boolean(data.timer);
       document.getElementById('toggle-skip').checked = state.allowSkip;
-      document.getElementById('toggle-timer').checked = Boolean(data.timer);
-      timerEl.classList.toggle('d-none', !data.timer);
+      document.getElementById('toggle-timer').checked = state.timerEnabled;
+      clearTimerDisplay();
       document.getElementById('reading-speed').value = data.readingSpeed ?? 50;
       document.getElementById('reading-speed-display').textContent = data.readingSpeed ?? 50;
       syncToggleVisuals();
@@ -707,7 +863,7 @@ socket.addEventListener('message', (event) => {
 
     case 'buzz': {
       clearTimeout(state.buzzPendingTimer);
-      state.lastAnswerTimerMax = 100;
+      state.lastAnswerTimerMax = 50;
       state.activeBuzzer = {
         userId: data.userId,
         username: data.username,
@@ -718,6 +874,7 @@ socket.addEventListener('message', (event) => {
       renderTeams();
       if (data.userId === USER_ID) setBarPhase('answering', { clearInput: true, promptText: '' });
       else setBarPhase('answering-other');
+      if (state.timerEnabled) updateTimerDisplay(50, { phase: 'answer', max: 50 });
       break;
     }
 
@@ -764,6 +921,7 @@ socket.addEventListener('message', (event) => {
       verdictPillEl.hidden = false;
       verdictPillEl.dataset.verdict = data.directive === 'accept' ? 'correct' : 'incorrect';
       verdictPillEl.textContent = `${data.username}: “${data.givenAnswer}” · ${data.directive === 'accept' ? `+${data.score}` : 'Incorrect'}`;
+      state.lastQuestionVerdict = { directive: data.directive, username: data.username, givenAnswer: data.givenAnswer, score: data.score };
 
       if (audio.soundEffects && data.userId === USER_ID) {
         if (data.directive === 'accept') audio.correct.play();
@@ -779,6 +937,7 @@ socket.addEventListener('message', (event) => {
 
     case 'reveal-answer': {
       resetTypewriter();
+      clearTimerDisplay();
       state.activeBuzzer = null;
       state.lockedTeams.clear();
       ensureQuestionElement().innerHTML = data.question;
@@ -801,7 +960,7 @@ socket.addEventListener('message', (event) => {
       if (data.type !== 'start' && state.tossup && Object.keys(state.tossup).length > 0 && questionEl?.innerHTML) {
         state.tossup.question = questionEl.innerHTML;
         state.tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
-        createTossupCard(state.tossup);
+        appendHistoryCard(state.tossup, state.lastQuestionVerdict);
         historyCount++;
         historyCountEl.textContent = String(historyCount);
         window.requestAnimationFrame(() => railTabsSeg.sync(true));
@@ -810,8 +969,10 @@ socket.addEventListener('message', (event) => {
       state.tossup = data.tossup || {};
       state.lockedTeams.clear();
       state.activeBuzzer = null;
+      state.lastQuestionVerdict = null;
       state.isPaused = false;
       resetTypewriter();
+      clearTimerDisplay();
       ensureQuestionElement().innerHTML = '';
       setReveal(answerRevealEl, false);
       answerEl.textContent = '';
@@ -819,7 +980,6 @@ socket.addEventListener('message', (event) => {
       answerCardEl.dataset.verdict = '';
       updateQuestionHeader(state.tossup);
       renderTeams();
-      updateTimerDisplay(200);
       setBarPhase('reading');
       logEvent(`${data.username} ${data.type === 'start' ? 'started the game' : 'advanced to next question'}`, { coalesceKey: 'advance' });
       break;
@@ -842,7 +1002,10 @@ socket.addEventListener('message', (event) => {
       break;
 
     case 'timer-update':
-      updateTimerDisplay(data.timeRemaining);
+      updateTimerDisplay(data.timeRemaining, {
+        phase: data.timerPhase || null,
+        max: data.timerMax || null
+      });
       break;
 
     case 'chat':
@@ -892,8 +1055,9 @@ socket.addEventListener('message', (event) => {
       break;
 
     case 'toggle-timer':
-      document.getElementById('toggle-timer').checked = Boolean(data.timer);
-      timerEl.classList.toggle('d-none', !data.timer);
+      state.timerEnabled = Boolean(data.timer);
+      document.getElementById('toggle-timer').checked = state.timerEnabled;
+      if (!state.timerEnabled) clearTimerDisplay();
       syncToggleVisuals();
       break;
 
@@ -1037,13 +1201,22 @@ document.addEventListener('keydown', (e) => {
   switch (e.key.toLowerCase()) {
     case 'n':
     case 's':
-      if (state.barPhase === 'idle' || state.barPhase === 'resolved') buzzBtn.click();
-      else if (state.barPhase === 'reading' && state.allowSkip) skipBtn.click();
+      if (state.barPhase === 'idle' || state.barPhase === 'resolved') {
+        e.preventDefault();
+        buzzBtn.click();
+      } else if (state.barPhase === 'reading' && state.allowSkip) {
+        e.preventDefault();
+        skipBtn.click();
+      }
       break;
     case 'p':
-      if (state.barPhase === 'reading') pauseBtn.click();
+      if (state.barPhase === 'reading') {
+        e.preventDefault();
+        pauseBtn.click();
+      }
       break;
     case 'g':
+      e.preventDefault();
       settingsDrawer.toggle();
       break;
   }

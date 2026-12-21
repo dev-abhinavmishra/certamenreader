@@ -2,13 +2,14 @@
 
 import account from '../accounts.js';
 import questionStats from '../auth/question-stats.js';
+import star from '../auth/star.js';
 import api from '../api/index.js';
 import audio from '../audio/index.js';
 import CategoryManager from '../utilities/category-manager.js';
 import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { initSetSelector } from '../utilities/set-selector.js';
-import { arrayToRange, createTossupCard } from '../utilities/index.js';
-import { escapeHTML, formatAnswerList } from '../utilities/strings.js';
+import { arrayToRange } from '../utilities/index.js';
+import { escapeHTML, formatAnswerList, removeParentheses } from '../utilities/strings.js';
 import {
   flipLayout,
   nudgeElement,
@@ -216,10 +217,12 @@ let isLockedRoom = false;
 let allowSkip = false;
 let isPaused = false;
 let canBuzz = true;
+let timerEnabled = true;
 let activeBuzzer = null; // { userId, username, liveAnswer }
+let lastQuestionVerdict = null; // { directive, username, givenAnswer, score }
 let barPhase = 'connecting';
 let buzzPendingTimer = null;
-let lastAnswerTimerMax = 100; // tenths (10s)
+let lastAnswerTimerMax = 50; // tenths (5.0s)
 
 function normalizeSetNames (value) {
   if (Array.isArray(value)) {
@@ -331,8 +334,8 @@ function setTimerHairline (fraction, { active = false } = {}) {
   }
   const c = Math.max(0, Math.min(1, fraction));
   buzzTimerBarEl.style.transform = `scaleX(${c.toFixed(4)})`;
-  if (c <= 0.25) buzzTimerBarEl.classList.add('is-urgent');
-  else if (c <= 0.55) buzzTimerBarEl.classList.add('is-warn');
+  if (c <= 0.2) buzzTimerBarEl.classList.add('is-urgent');
+  else if (c <= 0.5) buzzTimerBarEl.classList.add('is-warn');
 }
 
 function setBarPhase (nextPhase, opts = {}) {
@@ -640,18 +643,220 @@ function resetTypewriter () {
   typewriter.queue = [];
 }
 
-function updateTimerDisplay (time) {
-  const seconds = Math.floor(time / 10);
-  const tenths = time % 10;
+function stripHtmlToText (html) {
+  const div = document.createElement('div');
+  div.innerHTML = String(html || '');
+  return (div.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function appendHistoryCard (t, verdict) {
+  if (!t || Object.keys(t).length === 0) return;
+
+  const rawAnswer = t.answer || '';
+  const shortAnswer = stripHtmlToText(removeParentheses(rawAnswer)) || 'Question';
+  const questionPreview = stripHtmlToText(t.question);
+  const diff = t.set?.difficulty ?? t.difficulty;
+  const levelLabel = DIFFICULTY_LABELS[diff] || '';
+
+  const li = document.createElement('li');
+  li.className = 'mp-hist-card';
+
+  const hdr = document.createElement('div');
+  hdr.className = 'mp-hist-card__hdr';
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = 'card-header-clickable mp-hist-card__toggle';
+  toggleBtn.setAttribute('aria-expanded', 'false');
+  toggleBtn.innerHTML = `
+    <span class="mp-hist-card__title-row">
+      <span class="mp-hist-card__title">${escapeHTML(shortAnswer)}</span>
+      <span class="mp-hist-card__chev" aria-hidden="true">▾</span>
+    </span>
+    ${questionPreview ? `<span class="mp-hist-card__preview">${escapeHTML(questionPreview)}</span>` : ''}
+  `;
+  hdr.appendChild(toggleBtn);
+
+  if (t._id) {
+    const starBtn = document.createElement('button');
+    starBtn.type = 'button';
+    starBtn.className = 'star-tossup mp-hist-card__star';
+    starBtn.setAttribute('aria-pressed', 'false');
+    starBtn.setAttribute('aria-label', 'Star this tossup');
+    starBtn.title = 'Star this tossup';
+    starBtn.textContent = '☆';
+
+    const setStarredUI = (isStarred) => {
+      starBtn.classList.toggle('selected', isStarred);
+      starBtn.dataset.starred = isStarred ? 'true' : 'false';
+      starBtn.setAttribute('aria-pressed', isStarred ? 'true' : 'false');
+      starBtn.setAttribute('aria-label', isStarred ? 'Unstar this tossup' : 'Star this tossup');
+      starBtn.title = isStarred ? 'Unstar this tossup' : 'Star this tossup';
+      starBtn.textContent = isStarred ? '★' : '☆';
+    };
+
+    starBtn.addEventListener('click', async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (starBtn.classList.contains('selected')) {
+        star.unstarTossup(t._id);
+        setStarredUI(false);
+      } else if (await star.starTossup(t._id)) {
+        setStarredUI(true);
+      }
+    });
+
+    star.isStarredTossup(t._id).then((isStarred) => {
+      if (isStarred) setStarredUI(true);
+    }).catch(() => {});
+
+    hdr.appendChild(starBtn);
+  }
+
+  const bodyWrap = document.createElement('div');
+  bodyWrap.className = 'm-reveal mp-hist-card__body-wrap';
+  bodyWrap.dataset.open = 'false';
+  bodyWrap.setAttribute('aria-hidden', 'true');
+
+  const bodyInner = document.createElement('div');
+  bodyInner.className = 'm-reveal__inner';
+
+  const body = document.createElement('div');
+  body.className = 'mp-hist-card__body';
+  body.innerHTML = `
+    <div class="mp-hist-card__question">${t.question || ''}</div>
+    <div class="mp-hist-card__answer"><strong>ANSWER:</strong> ${formatAnswerList(rawAnswer, t.acceptedAnswers, t.matchedAnswerIndex)}</div>
+  `;
+
+  if (t._id) {
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'mp-hist-card__actions';
+    const reportBtn = document.createElement('button');
+    reportBtn.type = 'button';
+    reportBtn.className = 'mp-hist-card__report';
+    reportBtn.textContent = 'Report issue';
+    reportBtn.addEventListener('click', () => {
+      document.getElementById('report-question-id').value = t._id;
+      window.bootstrap?.Modal.getOrCreateInstance(document.getElementById('report-question-modal')).show();
+    });
+    actionsRow.appendChild(reportBtn);
+    body.appendChild(actionsRow);
+  }
+
+  bodyInner.appendChild(body);
+  bodyWrap.appendChild(bodyInner);
+
+  toggleBtn.addEventListener('click', () => {
+    const nextOpen = bodyWrap.dataset.open !== 'true';
+    setReveal(bodyWrap, nextOpen);
+    toggleBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+    li.dataset.expanded = nextOpen ? 'true' : 'false';
+  });
+
+  const meta = document.createElement('div');
+  meta.className = 'mp-hist-card__meta';
+
+  if (t.set?.name) {
+    const setPill = document.createElement('span');
+    setPill.className = 'mp-hist-pill mp-hist-pill--set';
+    setPill.textContent = t.set.name;
+    setPill.title = t.set.name;
+    meta.appendChild(setPill);
+  }
+
+  if (t.packet) {
+    const num = t.number ?? t.questionNumber;
+    const label = num != null ? `${roundLabel(t.packet)} #${num}` : roundLabel(t.packet);
+    if (t.set?.name && t.packet.number) {
+      const roundLink = document.createElement('a');
+      roundLink.className = 'mp-hist-pill mp-hist-pill--link';
+      roundLink.href = roundPageUrl(t.set.name, t.packet.number);
+      roundLink.target = '_blank';
+      roundLink.rel = 'noopener';
+      roundLink.title = 'Read the whole round';
+      roundLink.textContent = label;
+      meta.appendChild(roundLink);
+    } else {
+      const roundPill = document.createElement('span');
+      roundPill.className = 'mp-hist-pill';
+      roundPill.textContent = label;
+      meta.appendChild(roundPill);
+    }
+  }
+
+  if (t.category) {
+    const catPill = document.createElement('span');
+    catPill.className = 'mp-hist-pill mp-hist-pill--cat';
+    catPill.dataset.cat = t.category;
+    catPill.textContent = t.category;
+    meta.appendChild(catPill);
+  }
+
+  if (levelLabel) {
+    const lvlPill = document.createElement('span');
+    lvlPill.className = 'mp-hist-pill';
+    lvlPill.textContent = levelLabel;
+    meta.appendChild(lvlPill);
+  }
+
+  const verdictPill = document.createElement('span');
+  if (verdict?.directive === 'accept') {
+    verdictPill.className = 'mp-hist-pill mp-hist-pill--accept';
+    verdictPill.textContent = `✓ ${verdict.username} (+${verdict.score})`;
+  } else if (verdict?.directive === 'reject') {
+    verdictPill.className = 'mp-hist-pill mp-hist-pill--reject';
+    verdictPill.textContent = `✗ ${verdict.username}${verdict.score < 0 ? ` (${verdict.score})` : ''}`;
+  } else {
+    verdictPill.className = 'mp-hist-pill mp-hist-pill--dead';
+    verdictPill.textContent = 'Dead';
+  }
+  meta.appendChild(verdictPill);
+
+  li.append(hdr, bodyWrap, meta);
+  roomHistoryEl.prepend(li);
+}
+
+function clearTimerDisplay () {
+  timerEl.classList.add('d-none');
+  timerEl.classList.remove('timer-green', 'timer-yellow', 'timer-red', 'is-warn', 'is-urgent');
+  timerEl.dataset.timerPhase = 'idle';
+  setTimerHairline(0, { active: false });
+}
+
+function updateTimerDisplay (time, { phase = null, max = null } = {}) {
+  if (!timerEnabled || phase === 'idle') {
+    clearTimerDisplay();
+    return;
+  }
+
+  const effectivePhase = phase || (activeBuzzer ? 'answer' : 'dead');
+  const defaultMax = effectivePhase === 'answer' ? 50 : 100;
+  const effectiveMax = max && max > 0
+    ? max
+    : (effectivePhase === 'answer' ? Math.max(lastAnswerTimerMax, time, defaultMax) : Math.max(defaultMax, time));
+  if (effectivePhase === 'answer') lastAnswerTimerMax = effectiveMax;
+
+  const clamped = Math.max(0, Number(time) || 0);
+  const seconds = Math.floor(clamped / 10);
+  const tenths = clamped % 10;
   timerEl.querySelector('.face').innerText = seconds;
   timerEl.querySelector('.fraction').innerText = '.' + tenths;
+  timerEl.dataset.timerPhase = effectivePhase;
+  timerEl.classList.remove('d-none', 'timer-green', 'timer-yellow', 'timer-red', 'is-warn', 'is-urgent');
 
-  timerEl.classList.toggle('is-warn', time <= 50 && time > 20);
-  timerEl.classList.toggle('is-urgent', time <= 20);
+  const ratio = clamped / Math.max(1, effectiveMax);
+  if (ratio > 0.5) {
+    timerEl.classList.add('timer-green');
+  } else if (ratio > 0.2) {
+    timerEl.classList.add('timer-yellow', 'is-warn');
+  } else {
+    timerEl.classList.add('timer-red', 'is-urgent');
+  }
 
-  if (barPhase === 'answering') {
-    if (time > lastAnswerTimerMax) lastAnswerTimerMax = time;
-    setTimerHairline(time / Math.max(1, lastAnswerTimerMax), { active: true });
+  if (barPhase === 'answering' && effectivePhase === 'answer') {
+    setTimerHairline(ratio, { active: true });
+  } else if (barPhase !== 'answering') {
+    setTimerHairline(0, { active: false });
   }
 }
 
@@ -898,7 +1103,10 @@ socket.onmessage = function (event) {
       break;
 
     case 'timer-update':
-      updateTimerDisplay(data.timeRemaining);
+      updateTimerDisplay(data.timeRemaining, {
+        phase: data.timerPhase || null,
+        max: data.timerMax || null
+      });
       break;
 
     case 'toggle-lock':
@@ -930,14 +1138,16 @@ socket.onmessage = function (event) {
       break;
 
     case 'toggle-timer':
+      timerEnabled = Boolean(data.timer);
       logEvent(data.username, `${data.timer ? 'enabled' : 'disabled'} the timer`);
       document.getElementById('toggle-timer').checked = data.timer;
-      timerEl.classList.toggle('d-none', !data.timer);
+      if (!timerEnabled) clearTimerDisplay();
       syncToggleVisuals();
       break;
 
     case 'toggle-visibility':
       isPublicRoom = Boolean(data.public);
+      timerEnabled = true;
       renderRoomBadges();
       logEvent(data.username, `made the room ${data.public ? 'public' : 'private'}`);
       document.getElementById('toggle-visibility').checked = data.public;
@@ -986,7 +1196,7 @@ socket.onclose = function (event) {
 function socketOnBuzz (message) {
   clearTimeout(buzzPendingTimer);
   activeBuzzer = { userId: message.userId, username: message.username, liveAnswer: '' };
-  lastAnswerTimerMax = 100;
+  lastAnswerTimerMax = 50;
   logEvent(message.username, 'buzzed');
   renderPlayerStrip();
 
@@ -994,6 +1204,10 @@ function socketOnBuzz (message) {
     setBarPhase('answering', { clearInput: true, promptText: '' });
   } else {
     setBarPhase('answering-other');
+  }
+
+  if (timerEnabled) {
+    updateTimerDisplay(50, { phase: 'answer', max: 50 });
   }
 }
 
@@ -1016,9 +1230,10 @@ function socketOnConnectionAcknowledged (message) {
 
   document.getElementById('toggle-rebuzz').checked = Boolean(message.rebuzz);
   document.getElementById('toggle-skip').checked = allowSkip;
-  document.getElementById('toggle-timer').checked = Boolean(message.timer);
+  timerEnabled = Boolean(message.timer);
+  document.getElementById('toggle-timer').checked = timerEnabled;
   document.getElementById('toggle-timer').disabled = isPublicRoom;
-  timerEl.classList.toggle('d-none', !message.timer);
+  clearTimerDisplay();
   document.getElementById('toggle-visibility').checked = isPublicRoom;
   document.getElementById('toggle-lock').disabled = isPublicRoom;
   document.getElementById('reading-speed').value = message.readingSpeed;
@@ -1121,6 +1336,7 @@ async function socketOnGiveAnswer (message) {
   verdictPillEl.hidden = false;
   verdictPillEl.dataset.verdict = directive === 'accept' ? 'correct' : 'incorrect';
   verdictPillEl.textContent = `${actor}: “${givenAnswer}” · ${directive === 'accept' ? `+${score}` : 'Incorrect'}`;
+  lastQuestionVerdict = { directive, username: actor, givenAnswer, score };
 
   if (directive === 'accept') {
     canBuzz = false;
@@ -1154,6 +1370,7 @@ async function socketOnGiveAnswer (message) {
 
 function socketOnRevealAnswer (data) {
   resetTypewriter();
+  clearTimerDisplay();
   activeBuzzer = null;
   ensureQuestionElement().innerHTML = data.question;
   answerEl.dataset.rawAnswer = data.answer;
@@ -1198,7 +1415,9 @@ function socketOnLeave (message) {
 function socketOnStart (message) {
   logEvent(message.username, 'started the game');
   resetTypewriter();
+  clearTimerDisplay();
   activeBuzzer = null;
+  lastQuestionVerdict = null;
   canBuzz = true;
   isPaused = false;
   tossup = message.tossup || {};
@@ -1218,7 +1437,7 @@ function socketOnNext (message) {
   if (tossup && Object.keys(tossup).length > 0 && questionEl?.innerHTML) {
     tossup.question = questionEl.innerHTML;
     tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
-    createTossupCard(tossup);
+    appendHistoryCard(tossup, lastQuestionVerdict);
     historyCount++;
     historyCountEl.textContent = String(historyCount);
     window.requestAnimationFrame(() => railTabsSeg.sync(true));
@@ -1226,9 +1445,11 @@ function socketOnNext (message) {
 
   tossup = message.tossup || {};
   activeBuzzer = null;
+  lastQuestionVerdict = null;
   canBuzz = true;
   isPaused = false;
   resetTypewriter();
+  clearTimerDisplay();
   ensureQuestionElement().innerHTML = '';
   setReveal(answerRevealEl, false);
   answerEl.textContent = '';
@@ -1236,7 +1457,6 @@ function socketOnNext (message) {
   answerCardEl.dataset.verdict = '';
   updateQuestionHeader(tossup);
   renderPlayerStrip();
-  updateTimerDisplay(200);
   setBarPhase('reading');
 }
 
@@ -1448,22 +1668,34 @@ document.addEventListener('keydown', (event) => {
   switch (event.key.toLowerCase()) {
     case 'n':
     case 's':
-      if (barPhase === 'idle' || barPhase === 'resolved') buzzBtn.click();
-      else if (barPhase === 'reading' && allowSkip) skipBtn.click();
+      if (barPhase === 'idle' || barPhase === 'resolved') {
+        event.preventDefault();
+        buzzBtn.click();
+      } else if (barPhase === 'reading' && allowSkip) {
+        event.preventDefault();
+        skipBtn.click();
+      }
       break;
     case 'p':
-      if (barPhase === 'reading') pauseBtn.click();
+      if (barPhase === 'reading') {
+        event.preventDefault();
+        pauseBtn.click();
+      }
       break;
     case 'g':
+      event.preventDefault();
       settingsDrawer.toggle();
       break;
     case 'k':
+      event.preventDefault();
       roomHistoryEl.getElementsByClassName('card-header-clickable')[0]?.click();
       break;
     case 't':
+      event.preventDefault();
       roomHistoryEl.getElementsByClassName('star-tossup')[0]?.click();
       break;
     case 'y':
+      event.preventDefault();
       if (tossup?._id) {
         navigator.clipboard.writeText(tossup._id).then(() => {
           showToast('Question ID copied.', { type: 'info' });

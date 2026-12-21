@@ -93,8 +93,8 @@
                 <div class="mp-room-bar__right">
                     <span class="cat-chip question-cat-badge d-none" id="question-category"></span>
                     <span class="level-badge d-none" id="question-level"></span>
-                    <div class="mp-timer-pill" id="timer" aria-label="Question timer">
-                        <span class="face">20</span><span class="fraction">.0</span>
+                    <div class="mp-timer-pill d-none" id="timer" aria-label="Question timer" data-timer-phase="idle">
+                        <span class="face">5</span><span class="fraction">.0</span>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-secondary m-pressable" id="copy-invite-btn" title="Copy room invite link">Invite</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary d-lg-none m-pressable mp-mobile-chat-btn" id="mobile-rail-btn">
@@ -222,7 +222,7 @@
             <div class="sb-sec">
                 <div class="sb-sec-hdr"><span>Reading speed</span></div>
                 <div class="slider-row">
-                    <input id="reading-speed" type="range" min="0" max="100" step="5">
+                    <input id="reading-speed" type="range" min="0" max="100" step="5" value="50">
                     <div class="slider-label">
                         <span>slow</span>
                         <span class="v" id="reading-speed-display">50</span>

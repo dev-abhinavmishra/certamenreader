@@ -16,3 +16,518 @@
 #bonus-answer-reveal {
   scroll-margin-bottom: calc(var(--buzz-bar-h, 112px) + 2.5rem);
 }
+
+/* Fix legacy Bootstrap float-end metadata overlap inside history card footers */
+.room-history .card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  line-height: 1.4;
+}
+
+.room-history .card-footer .float-end {
+  float: none !important;
+  margin-left: auto;
+}
+
+
+/* ── 2. Multiplayer Settings Drawer: Editorial Slider & Section Formatting ─ */
+#settings-drawer .sb-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+#settings-drawer .sb-sec-hdr {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--ed-border-soft);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ed-ink-muted);
+}
+
+#settings-drawer .slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  padding-top: 0.15rem;
+}
+
+#settings-drawer input[type="range"] {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  cursor: pointer;
+}
+
+#settings-drawer input[type="range"]:focus-visible {
+  outline: none;
+}
+
+#settings-drawer input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--track, var(--ed-border-strong));
+  border-radius: 999px;
+}
+
+#settings-drawer input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-top: -5.5px;
+  box-shadow: 0 0 0 2px var(--ed-bg-raised);
+  border: none;
+  cursor: pointer;
+  transition: transform var(--dur-1, 120ms) var(--ease-standard, ease);
+}
+
+#settings-drawer input[type="range"]:hover::-webkit-slider-thumb,
+#settings-drawer input[type="range"]:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 3px var(--accent-glow, rgba(99, 85, 212, 0.22));
+}
+
+#settings-drawer input[type="range"]::-moz-range-track {
+  height: 4px;
+  background: var(--track, var(--ed-border-strong));
+  border-radius: 999px;
+}
+
+#settings-drawer input[type="range"]::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--ed-bg-raised);
+  cursor: pointer;
+}
+
+#settings-drawer .slider-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  color: var(--ed-ink-muted);
+}
+
+#settings-drawer .slider-label .v {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ed-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+#settings-drawer .toggle-row:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+
+/* ── 3. Multiplayer Stage Centering & Comfortable Reading Measure ────────── */
+.mp-stage-main {
+  align-items: center;
+  padding: 1.35rem clamp(1rem, 3vw, 2.5rem) calc(var(--buzz-bar-h, 112px) + 2.5rem);
+}
+
+.mp-stage-main > * {
+  width: 100%;
+  max-width: min(76ch, 100%);
+  margin-inline: auto;
+}
+
+#ranked-banner-slot:empty {
+  display: none;
+}
+
+/* Override #question { max-width: var(--measure); } (62ch left-aligned) so
+   tossup text fills the centered multiplayer stage cleanly with balanced
+   left/right breathing room and zero awkward gap next to the right rail. */
+.mp-question-stage #question,
+.mp-question-stage .tossup {
+  max-width: 100%;
+  width: 100%;
+}
+
+@media (max-width: 575.98px) {
+  .mp-stage-main {
+    padding: 0.9rem 0.95rem calc(var(--buzz-bar-h, 112px) + 2rem);
+  }
+}
+
+
+/* ── 4. Multiplayer Answer Card & Header Metadata Non-Overlap ────────────── */
+.sp-answer-card__top {
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.sp-answer-card__line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mp-verdict-pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.sp-answer-card__actions {
+  gap: 0.45rem;
+}
+
+.mp-room-bar__right {
+  min-width: 0;
+}
+
+
+/* ── 5. Multiplayer History Cards Inside 320px Right Rail ────────────────── */
+.mp-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border-top: 0;
+}
+
+.mp-hist-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  background: var(--ed-bg-card);
+  border: 1px solid var(--ed-border-soft);
+  transition: border-color var(--dur-1, 120ms) var(--ease-standard, ease);
+}
+
+.mp-hist-card:hover {
+  border-color: var(--ed-border);
+}
+
+.mp-hist-card__hdr {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.mp-hist-card__toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  cursor: pointer;
+  color: var(--ed-ink);
+}
+
+.mp-hist-card__title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.mp-hist-card__title {
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ed-ink);
+  overflow-wrap: anywhere;
+}
+
+.mp-hist-card__chev {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--ed-ink-muted);
+  transition: transform var(--dur-2, 180ms) var(--ease-standard, ease);
+}
+
+.mp-hist-card[data-expanded="true"] .mp-hist-card__chev {
+  transform: rotate(180deg);
+}
+
+.mp-hist-card__preview {
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  line-height: 1.38;
+  color: var(--ed-ink-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mp-hist-card[data-expanded="true"] .mp-hist-card__preview {
+  display: none;
+}
+
+.mp-hist-card__star {
+  appearance: none;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--ed-border-soft);
+  background: var(--ed-bg-sunken);
+  color: var(--ed-ink-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mp-hist-card__star:hover {
+  border-color: var(--ed-border);
+  color: var(--ed-ink);
+}
+
+.mp-hist-card__star[data-starred="true"],
+.mp-hist-card__star.selected {
+  border-color: color-mix(in oklab, var(--power, #d97706) 55%, transparent);
+  background: color-mix(in oklab, var(--power, #d97706) 14%, transparent);
+  color: var(--power, #b45309);
+}
+
+.mp-hist-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--ed-border-soft);
+}
+
+.mp-hist-card__question {
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  line-height: 1.52;
+  color: var(--ed-ink);
+  overflow-wrap: anywhere;
+}
+
+.mp-hist-card__answer {
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  line-height: 1.42;
+  color: var(--ed-ink);
+  padding: 0.4rem 0.55rem;
+  border-radius: 7px;
+  background: var(--ed-bg-sunken);
+  border-left: 2.5px solid var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.mp-hist-card__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mp-hist-card__report {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  color: var(--ed-ink-muted);
+  cursor: pointer;
+}
+
+.mp-hist-card__report:hover {
+  color: var(--ed-ink);
+  text-decoration: underline;
+}
+
+.mp-hist-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--ed-border-soft);
+}
+
+.mp-hist-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.12rem 0.44rem;
+  border-radius: 5px;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border-soft);
+  color: var(--ed-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-hist-pill--set {
+  max-width: 18ch;
+}
+
+.mp-hist-pill--link {
+  color: var(--accent);
+  border-color: color-mix(in oklab, var(--accent) 32%, transparent);
+}
+
+.mp-hist-pill--link:hover {
+  background: var(--accent-soft);
+  text-decoration: underline;
+}
+
+.mp-hist-pill--cat[data-cat="Mythology"] { color: var(--c-mythology); }
+.mp-hist-pill--cat[data-cat="Roman History"] { color: var(--c-roman-history); }
+.mp-hist-pill--cat[data-cat="Latin Literature"] { color: var(--c-latin-literature); }
+.mp-hist-pill--cat[data-cat="Language"] { color: var(--c-language); }
+.mp-hist-pill--cat[data-cat="Culture"] { color: var(--c-culture); }
+
+.mp-hist-pill--accept {
+  background: color-mix(in oklab, var(--correct) 14%, transparent);
+  border-color: color-mix(in oklab, var(--correct) 40%, transparent);
+  color: var(--correct);
+  font-weight: 600;
+}
+
+.mp-hist-pill--reject {
+  background: color-mix(in oklab, var(--incorrect) 12%, transparent);
+  border-color: color-mix(in oklab, var(--incorrect) 38%, transparent);
+  color: var(--incorrect);
+  font-weight: 600;
+}
+
+.mp-hist-pill--dead {
+  color: var(--ed-ink-muted);
+}
+
+
+/* ── 6. Multiplayer Bigger Timer Matching Singleplayer #tossup-timer ─────── */
+#timer.mp-timer-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 5.6rem;
+  padding: 0.72rem 0.9rem 0.34rem;
+  border-radius: 10px;
+  background: var(--ed-bg-sunken);
+  border: 1.5px solid var(--ed-border);
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum" 1;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--ed-ink);
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+#timer.mp-timer-pill::before {
+  content: 'TIMER';
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.65;
+  line-height: 1;
+}
+
+#timer.mp-timer-pill[data-timer-phase="answer"]::before {
+  content: 'BUZZ';
+}
+
+#timer.mp-timer-pill[data-timer-phase="dead"]::before {
+  content: 'TIME';
+}
+
+#timer.mp-timer-pill .face {
+  font-size: 1.48rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+#timer.mp-timer-pill .fraction {
+  font-size: 0.9rem;
+  font-weight: 600;
+  opacity: 0.78;
+  margin-left: 1px;
+}
+
+#timer.mp-timer-pill.timer-green {
+  color: var(--correct);
+  border-color: color-mix(in oklab, var(--correct) 48%, transparent);
+  background: color-mix(in oklab, var(--correct) 10%, var(--ed-bg-sunken));
+}
+
+#timer.mp-timer-pill.timer-yellow {
+  color: var(--power, #b45309);
+  border-color: color-mix(in oklab, var(--power, #d97706) 55%, transparent);
+  background: color-mix(in oklab, var(--power, #d97706) 11%, var(--ed-bg-sunken));
+}
+
+#timer.mp-timer-pill.timer-red {
+  color: var(--incorrect);
+  border-color: color-mix(in oklab, var(--incorrect) 60%, transparent);
+  background: color-mix(in oklab, var(--incorrect) 12%, var(--ed-bg-sunken));
+  box-shadow: 0 0 18px color-mix(in oklab, var(--incorrect) 35%, transparent);
+  animation: timerPulse 0.6s ease-in-out infinite alternate;
+}
+
+@media (max-width: 575.98px) {
+  #timer.mp-timer-pill {
+    min-width: 4.8rem;
+    padding: 0.62rem 0.7rem 0.28rem;
+  }
+
+  #timer.mp-timer-pill .face {
+    font-size: 1.24rem;
+  }
+
+  #timer.mp-timer-pill .fraction {
+    font-size: 0.78rem;
+  }
+}
