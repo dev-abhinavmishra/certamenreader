@@ -1,4 +1,5 @@
 import announcementsRouter from './announcements.js';
+import appleRouter from './apple.js';
 import deleteAccountRouter from './delete-account.js';
 import emailRouter from './email.js';
 import getProfileRouter from './get-profile.js';
@@ -25,6 +26,7 @@ router.use(rateLimit({
 }));
 
 router.use('/announcements', announcementsRouter);
+router.use('/apple', appleRouter);
 router.use('/delete-account', deleteAccountRouter);
 router.use('/email', emailRouter);
 router.use('/get-profile', getProfileRouter);
