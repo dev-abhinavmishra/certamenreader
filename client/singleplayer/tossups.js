@@ -930,7 +930,13 @@ async function revealQuestion () {
           ` <span class="pp-pop">+${result.pp.toLocaleString()}<small>pp</small></span>`);
       } else if (result.replay) {
         ans.insertAdjacentHTML('beforeend',
-          ' <span class="pp-pop pp-pop-replay" title="You already earned PP on this question.">replay · 0 pp</span>');
+          ' <span class="pp-pop pp-pop-replay" title="You have played this question before, so it earns no PP.">replay · 0 pp</span>');
+      } else if (result.ppReason === 'self-graded') {
+        ans.insertAdjacentHTML('beforeend',
+          ' <span class="pp-pop pp-pop-replay" title="Turn on type-to-answer to earn PP.">self-graded · 0 pp</span>');
+      } else if (result.ppReason === 'before-question') {
+        ans.insertAdjacentHTML('beforeend',
+          ' <span class="pp-pop pp-pop-replay" title="On a passage, buzzes before the question is read earn no PP.">before the question · 0 pp</span>');
       }
     }
   }
