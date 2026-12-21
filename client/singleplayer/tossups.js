@@ -148,6 +148,7 @@ let currentStarred = false;
 // 'self-grade-tossup' | 'resolved' | 'bonus-input' | 'bonus-reveal-wait' |
 // 'self-grade-bonus' | 'bonus-next'
 let barPhase = 'idle';
+let pendingDeferFocus = false;
 
 let tossups = [{}];
 let activePacketQueue = [];
@@ -511,9 +512,24 @@ function setBarPhase (nextPhase, opts = {}) {
 
     buzzHintEl.innerHTML = hintHtml;
 
-    // Keyboard-first contract: focus synchronously inside flipLayout!
+    // Keyboard-first contract: focus synchronously on buzz (0ms typing latency),
+    // or defer by 1 tick when triggered by a printable shortcut like 'n' -> next bonus
+    // so the browser's char/textInput event can never leak into the freshly-focused input.
     if (focusInput) {
-      answerInput.focus({ preventScroll: true });
+      if (pendingDeferFocus) {
+        pendingDeferFocus = false;
+        window.setTimeout(() => {
+          if (barPhase === 'bonus-input' || barPhase === 'answering') {
+            answerInput.value = '';
+            answerInput.focus({ preventScroll: true });
+          }
+        }, 0);
+      } else {
+        answerInput.focus({ preventScroll: true });
+      }
+    } else {
+      pendingDeferFocus = false;
+      if (document.activeElement === answerInput) answerInput.blur();
     }
   });
 }
@@ -2025,7 +2041,10 @@ document.addEventListener('keydown', (event) => {
       if (barPhase === 'idle' || barPhase === 'resolved' || barPhase === 'bonus-next') {
         event.preventDefault();
         event.stopPropagation();
-        if (barPhase === 'bonus-next') suppressShortcutCharLeak(key);
+        if (barPhase === 'bonus-next') {
+          pendingDeferFocus = true;
+          suppressShortcutCharLeak(key);
+        }
         buzzBtn.click();
       } else if (barPhase === 'reading') {
         event.preventDefault();
@@ -2039,7 +2058,10 @@ document.addEventListener('keydown', (event) => {
       } else if (barPhase === 'resolved' || barPhase === 'bonus-next' || barPhase === 'idle') {
         event.preventDefault();
         event.stopPropagation();
-        if (barPhase === 'bonus-next') suppressShortcutCharLeak(key);
+        if (barPhase === 'bonus-next') {
+          pendingDeferFocus = true;
+          suppressShortcutCharLeak(key);
+        }
         buzzBtn.click();
       } else if (barPhase === 'bonus-reveal-wait') {
         event.preventDefault();
