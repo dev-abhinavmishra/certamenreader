@@ -13,6 +13,7 @@
 
 import account from '../accounts.js';
 import audio from '../audio/index.js';
+import { flipLayout, nudgeElement, setReveal } from '../utilities/motion.js';
 import { createLockdown, fullscreenSupported } from './lockdown.js';
 import { createCanvasPresenter, keepPresenterFresh } from './question-canvas.js';
 
@@ -41,6 +42,7 @@ const el = {
   conn: $('hdr-conn'),
   gateTitle: $('gate-title'),
   gateStatus: $('gate-status'),
+  gateSkeleton: $('gate-skeleton'),
   gateMaxText: $('gate-max-text'),
   gateNoFs: $('gate-nofs'),
   gateError: $('gate-error'),
@@ -58,10 +60,13 @@ const el = {
   feedback: $('feedback'),
   fbResult: $('fb-result'),
   fbPoints: $('fb-points'),
+  controls: $('controls'),
+  actionMorph: $('action-morph'),
   countdown: $('countdown'),
   countdownLabel: $('countdown-label'),
   countdownBar: $('countdown-bar'),
   countdownText: $('countdown-text'),
+  promptReveal: $('prompt-reveal'),
   prompt: $('prompt-text'),
   answerForm: $('answer-form'),
   answerInput: $('answer-input'),
@@ -128,10 +133,20 @@ const lockdown = createLockdown({
   isAnswerField: node => node === el.answerInput
 });
 
+// GPU-composited scaleX adapter for question-canvas.js progress updates.
+const progressProxy = {
+  style: {
+    set width (val) {
+      const pct = parseFloat(val) || 0;
+      el.readProgress.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
+    }
+  }
+};
+
 const presenter = createCanvasPresenter({
   canvas: el.canvas,
   wrap: el.canvasWrap,
-  progress: el.readProgress
+  progress: progressProxy
 });
 
 keepPresenterFresh(presenter, el.canvasWrap);
@@ -198,12 +213,37 @@ function modalOpen () {
   return !el.modal.hidden;
 }
 
+function setFeedbackVisible (open) {
+  if (!el.feedback) return;
+  el.feedback.dataset.open = open ? 'true' : 'false';
+  el.feedback.setAttribute('aria-hidden', open ? 'false' : 'true');
+}
+
+function syncBarState () {
+  if (!el.controls) return;
+  let stateName = 'idle';
+  if (game.answering) stateName = 'answering';
+  else if (!el.nextRow.hidden) stateName = 'between';
+  else if (game.buzzPending) stateName = 'buzz-pending';
+  else if (game.canBuzz && !el.buzz.disabled) stateName = 'buzz-ready';
+  else if (game.kind === 'bonus') stateName = 'bonus-reading';
+  el.controls.dataset.barState = stateName;
+}
+
+function morphControls (mutate) {
+  flipLayout([el.actionMorph, el.controls], () => {
+    mutate();
+    syncBarState();
+  }, { duration: 280 });
+}
+
 function updateControls () {
   const usable = isOpen() && !lockdown.isConcealed() && !modalOpen();
   el.buzz.disabled = !(game.canBuzz && !game.buzzPending && usable);
   el.answerInput.disabled = !usable;
   el.answerForm.querySelector('button').disabled = !usable;
   el.next.disabled = !isOpen();
+  syncBarState();
 }
 
 // ---------------------------------------------------------------------------
@@ -219,7 +259,7 @@ function startCountdown (label, seconds, onExpire = null) {
   if (!(seconds > 0)) {
     // Unknown after a reconnect: the server still enforces its own deadline.
     el.countdownText.textContent = '';
-    el.countdownBar.style.width = '0%';
+    el.countdownBar.style.transform = 'scaleX(0)';
     el.countdown.dataset.low = 'false';
     return;
   }
@@ -233,7 +273,8 @@ function startCountdown (label, seconds, onExpire = null) {
 function tickCountdown () {
   const left = Math.max(0, countdown.deadline - window.performance.now());
   el.countdownText.textContent = `${(left / 1000).toFixed(1)}s`;
-  el.countdownBar.style.width = `${(left / countdown.total) * 100}%`;
+  const ratio = countdown.total > 0 ? Math.max(0, Math.min(1, left / countdown.total)) : 0;
+  el.countdownBar.style.transform = `scaleX(${ratio})`;
   el.countdown.dataset.low = String(left < 3000);
   if (left <= 0) {
     const fn = countdown.onExpire;
@@ -274,32 +315,38 @@ function buzz () {
 }
 
 function openAnswer (seconds, promptText) {
+  const hasPrompt = promptText !== undefined && promptText !== null;
   game.answering = true;
   game.canBuzz = false;
   game.buzzPending = false;
   clearTimeout(buzzAckTimer);
-  el.buzz.hidden = true;
-  el.nextRow.hidden = true;
-  el.answerForm.hidden = false;
-  el.prompt.hidden = promptText === undefined || promptText === null;
-  el.prompt.textContent = el.prompt.hidden ? '' : `Prompt: ${promptText}`;
-  if (promptText !== undefined && promptText !== null) el.answerInput.value = '';
-  else if (draftAnswer) el.answerInput.value = draftAnswer;
-  draftAnswer = null;
-  startCountdown(promptText !== undefined && promptText !== null ? 'Prompt' : 'Answer', seconds, autoSubmit);
+  morphControls(() => {
+    el.buzz.hidden = true;
+    el.nextRow.hidden = true;
+    el.answerForm.hidden = false;
+    el.prompt.textContent = hasPrompt ? `Prompt: ${promptText}` : '';
+    setReveal(el.promptReveal, hasPrompt);
+    if (hasPrompt) el.answerInput.value = '';
+    else if (draftAnswer) el.answerInput.value = draftAnswer;
+    draftAnswer = null;
+    updateControls();
+    if (!el.answerInput.disabled) el.answerInput.focus({ preventScroll: true });
+  });
+  if (hasPrompt) nudgeElement(el.answerForm);
+  startCountdown(hasPrompt ? 'Prompt' : 'Answer', seconds, autoSubmit);
   setPhaseText('Answer now');
-  updateControls();
-  if (!el.answerInput.disabled) el.answerInput.focus({ preventScroll: true });
   announce(`Answer now${seconds ? `, ${seconds} seconds` : ''}.`);
 }
 
 function closeAnswer () {
   game.answering = false;
-  el.answerForm.hidden = true;
-  el.prompt.hidden = true;
-  el.prompt.textContent = '';
-  el.answerInput.value = '';
-  syncBuzzVisibility();
+  morphControls(() => {
+    el.answerForm.hidden = true;
+    el.prompt.textContent = '';
+    setReveal(el.promptReveal, false);
+    el.answerInput.value = '';
+    syncBuzzVisibility();
+  });
 }
 
 function syncBuzzVisibility () {
@@ -319,6 +366,7 @@ function submitAnswer () {
   closeAnswer();
   stopCountdown();
   el.buzz.disabled = true;
+  if (el.controls) el.controls.dataset.barState = 'checking';
   setPhaseText('Checking…');
   el.main.focus({ preventScroll: true });
 }
@@ -331,15 +379,19 @@ function showNext () {
     setPhaseText('Last question done. Finishing…');
     return;
   }
-  el.nextRow.hidden = false;
-  syncBuzzVisibility();
-  updateControls();
+  morphControls(() => {
+    el.nextRow.hidden = false;
+    syncBuzzVisibility();
+    updateControls();
+  });
 }
 
 function hideNext () {
   clearTimeout(nextTimer);
-  el.nextRow.hidden = true;
-  syncBuzzVisibility();
+  morphControls(() => {
+    el.nextRow.hidden = true;
+    syncBuzzVisibility();
+  });
 }
 
 function sendNext () {
@@ -482,6 +534,7 @@ el.vmContinue.addEventListener('click', async () => {
 
 function showGate (mode) {
   game.gateMode = mode;
+  if (el.gateSkeleton) el.gateSkeleton.hidden = true;
   showScreen('gate');
   const fs = fullscreenSupported();
   el.gateNoFs.hidden = fs;
@@ -659,7 +712,7 @@ function resync (m, previousQuestion) {
   syncBuzzVisibility();
   if (!sameQuestion) {
     presenter.begin(0);
-    el.feedback.hidden = true;
+    setFeedbackVisible(false);
     el.qLabel.textContent = questionLabel(kind, game.questionNumber, null);
   }
   switch (m.phase) {
@@ -700,7 +753,7 @@ function onQuestionStart (m) {
   if (game.answering) closeAnswer();
   stopCountdown();
   hideNext();
-  el.feedback.hidden = true;
+  setFeedbackVisible(false);
   game.phase = game.kind === 'bonus' ? 'bonus-reading' : 'reading';
   if (m.questionNumber) game.questionNumber = m.questionNumber;
   game.canBuzz = game.kind === 'tossup';
@@ -755,10 +808,10 @@ function onResult (m) {
   game.buzzPending = false;
   const points = Number(m.points) || 0;
   game.score = m.score ?? game.score + points;
-  el.feedback.hidden = false;
   el.feedback.dataset.result = m.result;
   el.fbResult.textContent = RESULT_TEXT[m.result] || 'Done';
   el.fbPoints.textContent = `${points > 0 ? '+' : ''}${points} point${Math.abs(points) === 1 ? '' : 's'} · score ${game.score}`;
+  setFeedbackVisible(true);
   setPhaseText('');
   renderHeader();
   if (m.result === 'correct') playSound(audio.correct);

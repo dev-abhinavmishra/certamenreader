@@ -1,6 +1,7 @@
 import account from '../accounts.js';
+import { clearLoadingTimer, renderLoadError, renderLoading } from '../utilities/motion.js';
 import {
-  api, h, clear, flash, setBusy, spinner, errorPanel, statusPill, modeLabel,
+  api, h, clear, flash, setBusy, statusPill, modeLabel,
   formatDateTime, plural
 } from './shared.js';
 
@@ -74,12 +75,17 @@ function sortTournaments (a, b) {
 }
 
 async function loadList () {
-  clear(listEl, spinner('Loading your tournaments…'));
+  renderLoading(listEl, 'tournament-cards', 3, { slowText: 'Still loading your tournaments…' });
   let data;
   try {
     data = await api('');
+    clearLoadingTimer(listEl);
   } catch (err) {
-    clear(listEl, errorPanel(err, { backHref: '/', backLabel: 'Back to home' }));
+    renderLoadError(listEl, {
+      title: 'Could not load your tournaments',
+      message: err?.message || 'Check your connection and try again.',
+      onRetry: loadList
+    });
     return;
   }
 

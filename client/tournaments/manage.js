@@ -1,3 +1,4 @@
+import { initSegmented, renderLoadError, skeletonMarkup } from '../utilities/motion.js';
 import {
   api, h, clear, flash, setBusy, errorPanel, statusPill, confirmDialog, alertDialog, formModal,
   formatDateTime, formatTime, formatDate, roundWindow, windowState, serverNow, syncClock,
@@ -106,6 +107,42 @@ function readInt (id, label, { min, max } = {}) {
 
 // ── Shell ─────────────────────────────────────────────────────────────────
 
+// Individual format 3-tab layout (matching team tournaments' ergonomics
+// instead of an 8-card vertical scroll wall).
+const INDIV_TABS = [
+  { id: 'rounds', label: 'Rounds' },
+  { id: 'players', label: 'Players & Attempts' },
+  { id: 'setup', label: 'Setup' }
+];
+let indivSegmented = null;
+
+function showIndivTab (id, { replace = false } = {}) {
+  if (!el.indivPanels) return;
+  for (const tab of INDIV_TABS) {
+    const on = tab.id === id;
+    el.indivPanels[tab.id].hidden = !on;
+  }
+  indivSegmented?.setValue(id, { silent: true });
+  const url = `${window.location.pathname}${window.location.search}#${id}`;
+  if (replace) window.history.replaceState(null, '', url);
+  else if (window.location.hash !== `#${id}`) window.history.pushState(null, '', url);
+}
+
+function updateIndivTabCounts () {
+  if (!el.indivTabCounts) return;
+  const rCount = rounds().length;
+  const pCount = activeEntries().length;
+  if (el.indivTabCounts.rounds) {
+    el.indivTabCounts.rounds.textContent = String(rCount);
+    el.indivTabCounts.rounds.hidden = rCount === 0;
+  }
+  if (el.indivTabCounts.players) {
+    el.indivTabCounts.players.textContent = String(pCount);
+    el.indivTabCounts.players.hidden = pCount === 0;
+  }
+  indivSegmented?.sync(true);
+}
+
 function renderShell () {
   const t = state.tournament;
   document.title = `Manage ${t.name || 'tournament'} - Certamen Reader`;
@@ -124,13 +161,50 @@ function renderShell () {
   el.settings = h('div');
   el.organizer = h('div');
   el.danger = h('div');
+  el.indivTabCounts = {};
+  el.indivPanels = {};
+
+  const segNav = h('div', { class: 'm-segmented tn-manage-segmented', role: 'tablist', 'aria-label': 'Manage sections' },
+    INDIV_TABS.map(tab => {
+      const count = h('span', { class: 'm-segmented__count', hidden: true });
+      el.indivTabCounts[tab.id] = count;
+      return h('button', {
+        type: 'button',
+        role: 'tab',
+        class: 'm-segmented__btn',
+        id: `tn-itab-${tab.id}`,
+        dataset: { value: tab.id },
+        'aria-controls': `tn-ipanel-${tab.id}`,
+        'aria-selected': 'false'
+      }, h('span', { text: tab.label }), count);
+    }));
+
+  el.indivPanels.rounds = h('div', { class: 'tn-manage-panel', id: 'tn-ipanel-rounds', role: 'tabpanel', 'aria-labelledby': 'tn-itab-rounds' },
+    h('div', { class: 'tn-grid-2' },
+      h('div', { class: 'tn-col' }, el.rounds),
+      h('div', { class: 'tn-col' }, el.invite)));
+
+  el.indivPanels.players = h('div', { class: 'tn-manage-panel', id: 'tn-ipanel-players', role: 'tabpanel', 'aria-labelledby': 'tn-itab-players' },
+    h('div', { class: 'tn-grid-2' },
+      h('div', { class: 'tn-col' }, el.attempts),
+      h('div', { class: 'tn-col' }, el.players)));
+
+  el.indivPanels.setup = h('div', { class: 'tn-manage-panel', id: 'tn-ipanel-setup', role: 'tabpanel', 'aria-labelledby': 'tn-itab-setup' },
+    h('div', { class: 'tn-grid-2' },
+      h('div', { class: 'tn-col' }, el.details, el.settings),
+      h('div', { class: 'tn-col' }, el.organizer, el.danger)));
 
   clear(root,
     el.header,
     el.notice,
-    h('div', { class: 'tn-grid-2' },
-      h('div', { class: 'tn-col' }, el.rounds, el.attempts, el.players),
-      h('div', { class: 'tn-col' }, el.details, el.invite, el.settings, el.organizer, el.danger)));
+    segNav,
+    el.indivPanels.rounds,
+    el.indivPanels.players,
+    el.indivPanels.setup);
+
+  indivSegmented = initSegmented(segNav, (val) => {
+    showIndivTab(val);
+  });
 
   renderHeader();
   renderNotice();
@@ -142,6 +216,11 @@ function renderShell () {
   renderSettings();
   renderOrganizer();
   renderDanger();
+  updateIndivTabCounts();
+
+  const fromHash = window.location.hash.slice(1);
+  const initialTab = INDIV_TABS.some(tab => tab.id === fromHash) ? fromHash : 'rounds';
+  showIndivTab(initialTab, { replace: true });
 }
 
 // ── Team format shell ─────────────────────────────────────────────────────
@@ -563,6 +642,7 @@ function renderRounds () {
               return;
             }
             selectRound(round.id);
+            showIndivTab('players');
             el.attempts.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
           const deleteBtn = h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger', text: 'Delete' });
@@ -583,6 +663,7 @@ function renderRounds () {
   }
 
   clear(el.rounds, sectionCard('rounds-title', 'Rounds', { flush: true, sub: `Times in ${timeZoneName()}`, actions: addBtn }, body));
+  updateIndivTabCounts();
 }
 
 async function loadSets () {
@@ -795,6 +876,7 @@ function renderPlayers () {
       : 'No players yet. Share the invite link to get registrations.');
 
   clear(el.players, sectionCard('players-title', 'Players', { flush: true, sub: String(list.length) }, body));
+  updateIndivTabCounts();
 }
 
 async function removePlayer (entry, btn) {
@@ -940,9 +1022,15 @@ function renderAttempts () {
 
   let body;
   if (state.attemptsError) {
-    body = h('div', { class: 'tn-card-body' }, h('div', { class: 'alert alert-danger tn-flash', text: state.attemptsError }));
+    body = h('div', { class: 'tn-card-body' });
+    renderLoadError(body, {
+      title: 'Could not load attempts',
+      message: state.attemptsError,
+      onRetry: loadAttempts
+    });
   } else if (!state.attempts) {
-    body = spinner('Loading attempts…');
+    body = h('div', { class: 'tn-card-body' });
+    body.innerHTML = skeletonMarkup('rows', 4);
   } else {
     body = renderAttemptList(round);
   }
@@ -1349,16 +1437,39 @@ async function refreshTournament () {
   }
 }
 
+function renderManageSkeleton () {
+  root.innerHTML = `
+    <div class="tn-skeleton-shell" role="status" aria-label="Loading tournament management">
+      <div class="m-skeleton-card">
+        <span class="m-skeleton m-skeleton--pill" style="width:110px"></span>
+        <span class="m-skeleton m-skeleton--title" style="width:46%"></span>
+        <span class="m-skeleton m-skeleton--line" style="width:62%"></span>
+      </div>
+      ${skeletonMarkup('stats', 3)}
+      ${skeletonMarkup('rows', 4)}
+    </div>
+  `;
+}
+
 async function init () {
   if (!tournamentId) {
     clear(root, errorPanel({ status: 404, message: 'No tournament was specified in the address.' }));
     return;
   }
+  renderManageSkeleton();
   let res;
   try {
     res = await fetchTournament();
   } catch (err) {
-    clear(root, errorPanel(err));
+    if (err.status === 403 || err.status === 404) {
+      clear(root, errorPanel(err));
+      return;
+    }
+    renderLoadError(root, {
+      title: 'Could not load tournament dashboard',
+      message: err?.message || 'Check your connection and try again.',
+      onRetry: init
+    });
     return;
   }
   if (!STAFF_ROLES.includes(res.role)) {
@@ -1387,6 +1498,10 @@ async function init () {
   }
   loadAttempts();
   scheduleAttemptsRefresh();
+  window.addEventListener('popstate', () => {
+    const tab = window.location.hash.slice(1);
+    if (INDIV_TABS.some(t => t.id === tab)) showIndivTab(tab, { replace: true });
+  });
   setInterval(refreshTournament, 30 * 1000);
   // Re-render the rounds table each minute so "Window open" / "Ended" stay current.
   setInterval(() => {

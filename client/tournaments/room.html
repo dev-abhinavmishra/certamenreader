@@ -2,7 +2,7 @@
 <html lang="en">
 
 <head>
-    <title>Tournament Room - Certamen Reader</title>
+    <title>Live Team Room — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
@@ -59,6 +59,11 @@
                     <div class="rm-lobby-body">
                         <h1 id="lobby-title">Room <span id="lobby-room"></span></h1>
                         <p id="lobby-intro"></p>
+                        <div class="rm-connect-skeleton" id="lobby-skeleton" role="status" aria-label="Connecting to room">
+                            <span class="m-skeleton m-skeleton--line" style="width: 78%"></span>
+                            <span class="m-skeleton m-skeleton--line" style="width: 62%"></span>
+                            <span class="m-skeleton m-skeleton--line" style="width: 48%"></span>
+                        </div>
                         <ul class="tp-rules rm-rules" id="lobby-rules"></ul>
                         <p class="rm-lineup-note" id="lineup-note"></p>
                         <p class="tp-note" id="gate-nofs" hidden>This browser cannot go fullscreen (for example, Safari on iPhone). You can still play, but leaving this tab or app is still recorded as a violation.</p>
@@ -79,7 +84,7 @@
                                     aria-label="Question text. It is drawn as an image during tournament rounds and cannot be read aloud by assistive technology."></canvas>
                             </div>
                             <div class="tp-progress" aria-hidden="true"><span id="read-progress"></span></div>
-                            <div class="rm-verdict" id="verdict" hidden>
+                            <div class="rm-verdict" id="verdict" data-open="false" aria-hidden="true">
                                 <p class="rm-verdict-title" id="verdict-title"></p>
                                 <p class="rm-verdict-detail" id="verdict-detail"></p>
                                 <p class="rm-reveal" id="reveal" hidden><span>Answer</span> <b id="reveal-text"></b></p>
@@ -164,28 +169,42 @@
                         <span class="rm-callout-sub" id="callout-sub"></span>
                     </span>
                 </div>
-                <div class="rm-controls">
+                <div class="rm-controls" id="controls" data-bar-state="idle">
                     <div class="tp-countdown rm-countdown" id="countdown" hidden>
                         <span class="tp-countdown-label" id="countdown-label"></span>
                         <span class="tp-countdown-bar"><span id="countdown-bar"></span></span>
                         <span class="tp-countdown-text" id="countdown-text"></span>
                     </div>
-                    <p class="tp-prompt" id="prompt-text" hidden></p>
-                    <form class="tp-answer rm-answer" id="answer-form" autocomplete="off" hidden>
-                        <label class="visually-hidden" for="answer-input">Your answer</label>
-                        <input class="form-control form-control-lg" id="answer-input" type="text" maxlength="200"
-                            placeholder="Type your answer, then Enter" autocomplete="off" autocorrect="off"
-                            autocapitalize="off" spellcheck="false" enterkeyhint="send"
-                            data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
-                            data-lpignore="true" data-1p-ignore="true">
-                        <button class="btn btn-success btn-lg" id="answer-submit" type="submit">Submit</button>
-                    </form>
-                    <div class="rm-defer" id="defer" hidden>
-                        <span class="rm-defer-label" id="defer-label">Pass the answer to</span>
-                        <span class="rm-defer-options" id="defer-options"></span>
+                    <div class="m-reveal" id="prompt-reveal" data-open="false" aria-hidden="true">
+                        <div class="m-reveal__inner">
+                            <p class="tp-prompt" id="prompt-text"></p>
+                        </div>
                     </div>
-                    <button class="tp-buzz rm-buzz" id="buzz" type="button" hidden disabled>Buzz <kbd>Space</kbd></button>
-                    <p class="rm-buzz-why" id="buzz-why" hidden></p>
+                    <div class="rm-action-morph" id="action-morph">
+                        <form class="tp-answer rm-answer" id="answer-form" autocomplete="off" hidden>
+                            <label class="visually-hidden" for="answer-input">Your answer</label>
+                            <input class="form-control form-control-lg" id="answer-input" type="text" maxlength="200"
+                                placeholder="Type your answer, then Enter" autocomplete="off" autocorrect="off"
+                                autocapitalize="off" spellcheck="false" enterkeyhint="send"
+                                data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
+                                data-lpignore="true" data-1p-ignore="true">
+                            <button class="btn btn-success btn-lg m-pressable" id="answer-submit" type="submit">Submit</button>
+                        </form>
+                        <button class="tp-buzz rm-buzz m-pressable" id="buzz" type="button" hidden disabled>Buzz <kbd>Space</kbd></button>
+                    </div>
+                    <div class="m-reveal" id="defer-reveal" data-open="false" aria-hidden="true">
+                        <div class="m-reveal__inner">
+                            <div class="rm-defer" id="defer">
+                                <span class="rm-defer-label" id="defer-label">Pass the answer to</span>
+                                <span class="rm-defer-options" id="defer-options"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="m-reveal" id="buzz-why-reveal" data-open="false" aria-hidden="true">
+                        <div class="m-reveal__inner">
+                            <p class="rm-buzz-why" id="buzz-why"></p>
+                        </div>
+                    </div>
                     <p class="tp-offline" id="offline-note" hidden>Reconnecting… the match keeps going without you.</p>
                 </div>
             </div>

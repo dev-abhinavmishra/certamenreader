@@ -23,6 +23,7 @@
 
 import account from '../accounts.js';
 import audio from '../audio/index.js';
+import { flipLayout, nudgeElement, setReveal } from '../utilities/motion.js';
 import { createLockdown, fullscreenSupported } from './lockdown.js';
 import { createCanvasPresenter, keepPresenterFresh } from './question-canvas.js';
 import { createTables } from './tables.js';
@@ -67,6 +68,7 @@ const el = {
   lobbySub: $('lobby-sub'),
   lobbyRoom: $('lobby-room'),
   lobbyIntro: $('lobby-intro'),
+  lobbySkeleton: $('lobby-skeleton'),
   lobbyRules: $('lobby-rules'),
   lineupNote: $('lineup-note'),
   gateNoFs: $('gate-nofs'),
@@ -114,6 +116,8 @@ const el = {
   endLobby: $('end-lobby'),
   // bar
   bar: $('bar'),
+  controls: $('controls'),
+  actionMorph: $('action-morph'),
   callout: $('callout'),
   calloutCode: $('callout-code'),
   calloutMain: $('callout-main'),
@@ -122,14 +126,17 @@ const el = {
   countdownLabel: $('countdown-label'),
   countdownBar: $('countdown-bar'),
   countdownText: $('countdown-text'),
+  promptReveal: $('prompt-reveal'),
   prompt: $('prompt-text'),
   answerForm: $('answer-form'),
   answerInput: $('answer-input'),
   answerSubmit: $('answer-submit'),
+  deferReveal: $('defer-reveal'),
   defer: $('defer'),
   deferLabel: $('defer-label'),
   deferOptions: $('defer-options'),
   buzz: $('buzz'),
+  buzzWhyReveal: $('buzz-why-reveal'),
   buzzWhy: $('buzz-why'),
   offline: $('offline-note'),
   tables: $('tables'),
@@ -181,10 +188,20 @@ if (!username) {
   throw new Error('A tournament room requires a signed-in account.');
 }
 
+// GPU-composited scaleX adapter for question-canvas.js progress updates.
+const progressProxy = {
+  style: {
+    set width (val) {
+      const pct = parseFloat(val) || 0;
+      el.readProgress.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
+    }
+  }
+};
+
 const presenter = createCanvasPresenter({
   canvas: el.canvas,
   wrap: el.canvasWrap,
-  progress: el.readProgress
+  progress: progressProxy
 });
 keepPresenterFresh(presenter, el.canvasWrap);
 
@@ -401,7 +418,7 @@ function startCountdown (label, seconds, onExpire = null) {
   if (!(seconds > 0)) {
     // Unknown (a snapshot without secondsLeft): the server keeps its own time.
     el.countdownText.textContent = '';
-    el.countdownBar.style.width = '0%';
+    el.countdownBar.style.transform = 'scaleX(0)';
     el.countdown.dataset.low = 'false';
     countdown.deadline = 0;
     return;
@@ -427,7 +444,8 @@ function relabelCountdown (label, onExpire) {
 function tickCountdown () {
   const left = Math.max(0, countdown.deadline - window.performance.now());
   el.countdownText.textContent = `${(left / 1000).toFixed(1)}s`;
-  el.countdownBar.style.width = `${(left / countdown.total) * 100}%`;
+  const ratio = countdown.total > 0 ? Math.max(0, Math.min(1, left / countdown.total)) : 0;
+  el.countdownBar.style.transform = `scaleX(${ratio})`;
   el.countdown.dataset.low = String(left < 3000);
   if (left <= 0) {
     const fn = countdown.onExpire;
@@ -579,12 +597,31 @@ function buzzStatus () {
   return { show: true, enabled: true, why: '' };
 }
 
-function updateControls () {
+function syncRoomBarState (b) {
+  if (!el.controls) return;
+  let barState = 'idle';
+  if (state.answer) barState = state.answer.kind === 'bonus' ? 'bonus-answering' : 'answering';
+  else if (state.answerSent) barState = 'checking';
+  else if (state.buzzPending) barState = 'buzz-pending';
+  else if (b.show && b.enabled) barState = 'buzz-ready';
+  else if (b.show && b.why) barState = 'locked';
+  el.controls.dataset.barState = barState;
+}
+
+function updateControls ({ animate = true } = {}) {
   const b = buzzStatus();
-  el.buzz.hidden = !b.show;
-  el.buzz.disabled = !b.enabled;
-  el.buzzWhy.hidden = !b.show || !b.why;
+  const buzzVisChanged = animate && el.buzz.hidden !== !b.show;
+  const applyBuzz = () => {
+    el.buzz.hidden = !b.show;
+    el.buzz.disabled = !b.enabled;
+    syncRoomBarState(b);
+  };
+  if (buzzVisChanged) flipLayout([el.actionMorph, el.controls], applyBuzz, { duration: 280 });
+  else applyBuzz();
+
+  const showWhy = Boolean(b.show && b.why);
   el.buzzWhy.textContent = b.why || '';
+  setReveal(el.buzzWhyReveal, showWhy);
 
   const usable = isOpen() && !lockdown?.isConcealed() && !modalOpen();
   el.answerInput.disabled = !usable;
@@ -612,37 +649,44 @@ function buzz () {
 
 function openAnswer (kind, seconds, promptText = null) {
   const wasOpen = Boolean(state.answer);
+  const hasPrompt = promptText !== null;
   state.answer = { kind };
   state.answerSent = false;
   state.buzzPending = false;
   clearTimeout(buzzAckTimer);
-  el.answerForm.hidden = false;
-  el.prompt.hidden = promptText === null;
-  el.prompt.textContent = promptText === null ? '' : `Prompt: ${promptText}`;
-  if (promptText !== null) el.answerInput.value = '';
-  else if (state.draft) el.answerInput.value = state.draft;
-  else if (!wasOpen) el.answerInput.value = '';
-  state.draft = null;
-  const label = promptText !== null ? 'Prompt' : kind === 'bonus' ? 'Your bonus answer' : 'Your answer';
+  flipLayout([el.actionMorph, el.controls], () => {
+    el.answerForm.hidden = false;
+    el.buzz.hidden = true;
+    el.prompt.textContent = hasPrompt ? `Prompt: ${promptText}` : '';
+    setReveal(el.promptReveal, hasPrompt);
+    if (hasPrompt) el.answerInput.value = '';
+    else if (state.draft) el.answerInput.value = state.draft;
+    else if (!wasOpen) el.answerInput.value = '';
+    state.draft = null;
+    updateControls({ animate: false });
+    if (!el.answerInput.disabled) el.answerInput.focus({ preventScroll: true });
+  }, { duration: 280 });
+  if (hasPrompt) nudgeElement(el.answerForm);
+  const label = hasPrompt ? 'Prompt' : kind === 'bonus' ? 'Your bonus answer' : 'Your answer';
   if (seconds > 0) startCountdown(label, seconds, autoSubmit);
   else if (secondsRemaining() !== null) relabelCountdown(label, autoSubmit); // deferred to: same clock
   else startCountdown(label, 0);
   el.qPhase.textContent = 'Answer now';
-  updateControls();
-  if (!el.answerInput.disabled) el.answerInput.focus({ preventScroll: true });
   announce(`Answer now${seconds ? `, ${Math.round(seconds)} seconds` : ''}.`);
 }
 
 function closeAnswer () {
   if (!state.answer) return;
   state.answer = null;
-  el.answerForm.hidden = true;
-  el.prompt.hidden = true;
-  el.prompt.textContent = '';
-  el.answerInput.value = '';
-  if (countdown.onExpire === autoSubmit) countdown.onExpire = null;
-  if (document.activeElement === el.answerInput) el.main.focus({ preventScroll: true });
-  updateControls();
+  flipLayout([el.actionMorph, el.controls], () => {
+    el.answerForm.hidden = true;
+    el.prompt.textContent = '';
+    setReveal(el.promptReveal, false);
+    el.answerInput.value = '';
+    if (countdown.onExpire === autoSubmit) countdown.onExpire = null;
+    if (document.activeElement === el.answerInput) el.main.focus({ preventScroll: true });
+    updateControls({ animate: false });
+  }, { duration: 280 });
 }
 
 function autoSubmit () {
@@ -685,7 +729,7 @@ function renderDefer () {
   const y = you();
   const show = Boolean(s) && seated() && y.captain && !y.lockedOut && !y.disqualified &&
     BONUS_PHASES.has(s.phase) && s.bonusTable === y.table && !state.answerSent && isOpen();
-  el.defer.hidden = !show;
+  setReveal(el.deferReveal, show);
   if (!show) {
     el.deferOptions.replaceChildren();
     return;
@@ -1312,6 +1356,7 @@ window.addEventListener('beforeunload', e => {
 // ---------------------------------------------------------------------------
 
 function onRoom (m) {
+  if (el.lobbySkeleton) el.lobbySkeleton.hidden = true;
   const previousPhase = state.snap?.phase;
   state.snap = m;
   syncClock(m.serverTime);
@@ -1422,8 +1467,14 @@ function phaseText (m) {
   }
 }
 
+function setVerdictVisible (open) {
+  if (!el.verdict) return;
+  el.verdict.dataset.open = open ? 'true' : 'false';
+  el.verdict.setAttribute('aria-hidden', open ? 'false' : 'true');
+}
+
 function hideVerdict () {
-  el.verdict.hidden = true;
+  setVerdictVisible(false);
   el.verdictTitle.textContent = '';
   el.verdictDetail.textContent = '';
   el.reveal.hidden = true;
@@ -1498,6 +1549,7 @@ function onReadingDone (m) {
 function onBuzz (m) {
   presenter.stopReading();
   const me = isMe(m.table, m.seat);
+  const lostRace = !me && state.buzzPending;
   if (!(me && state.buzzPending)) playSound(audio.buzz);
   state.buzzPending = false;
   clearTimeout(buzzAckTimer);
@@ -1508,6 +1560,7 @@ function onBuzz (m) {
     openAnswer('tossup', m.seconds);
   } else {
     if (state.answer) closeAnswer();
+    if (lostRace) nudgeElement(el.buzz);
     startCountdown(`${seatCode(m.table, m.seat)} answering`, m.seconds);
     el.qPhase.textContent = `${seatCode(m.table, m.seat)} answering`;
   }
@@ -1609,12 +1662,12 @@ function onResult (m) {
     title = 'Dead tossup';
     detail = 'No points.';
   }
-  el.verdict.hidden = false;
   el.verdict.dataset.outcome = m.outcome === 'correct' ? 'correct' : m.outcome === 'dead' ? 'dead' : 'incorrect';
   el.verdictTitle.textContent = title;
   el.verdictDetail.textContent = detail;
   el.reveal.hidden = !m.answer;
   el.revealText.textContent = m.answer ? String(m.answer) : '';
+  setVerdictVisible(true);
   el.qPhase.textContent = '';
   if (m.kind !== 'bonus' && m.outcome !== 'correct') callout('idle', { main: 'Dead tossup', sub: `${state.nextUp}.` });
   el.chatLog.replaceChildren();

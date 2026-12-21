@@ -310,9 +310,12 @@ kbd {
 .tp-progress span {
   display: block;
   height: 100%;
-  width: 0;
+  width: 100%;
   background: var(--accent, #6355d4);
-  transition: width 0.2s linear;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+  transition: transform 0.2s linear;
 }
 
 .tp-concealed {
@@ -355,6 +358,20 @@ kbd {
   justify-content: center;
   gap: 0.25rem;
   text-align: center;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--bg-card, var(--bg, #fff)) 94%, transparent);
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-reveal, 280ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--dur-reveal, 280ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.tp-feedback[data-open="true"] {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
 }
 
 .tp-feedback[hidden] {
@@ -427,6 +444,12 @@ kbd {
   height: 100%;
   width: 100%;
   background: var(--accent, #6355d4);
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
+  transition:
+    transform 100ms linear,
+    background-color var(--dur-2, 180ms) var(--ease-standard, ease);
 }
 
 .tp-countdown[data-low="true"] .tp-countdown-bar span {
@@ -450,6 +473,53 @@ kbd {
   border-left: 3px solid var(--accent, #6355d4);
   background: var(--bg-sunken, rgba(0, 0, 0, 0.04));
   font-weight: 600;
+}
+
+.tp-action-morph {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-radius: 12px;
+  transition:
+    box-shadow var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.tp-controls[data-bar-state="answering"] .tp-answer {
+  padding: 0.35rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--accent, #6355d4);
+  background: var(--bg-raised, var(--bg-card, #fff));
+  box-shadow: 0 0 0 4px var(--accent-glow, rgba(99, 85, 212, 0.16));
+  transition:
+    border-color var(--dur-2, 180ms) var(--ease-standard, ease),
+    box-shadow var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.tp-controls[data-bar-state="buzz-pending"] .tp-buzz {
+  transform: scale(0.985);
+  opacity: 0.72;
+}
+
+.tp-connect-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.6rem 0 1rem;
+  max-width: 28rem;
+}
+
+.tp-connect-skeleton[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-feedback,
+  .tp-action-morph,
+  .tp-progress span,
+  .tp-countdown-bar span {
+    transition: none !important;
+  }
 }
 
 .tp-answer {

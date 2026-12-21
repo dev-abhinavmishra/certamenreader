@@ -541,3 +541,37 @@
 @media (max-width: 640px) {
     #tn-root { gap: 1.1rem; }
 }
+
+
+/* ── Motion, Segmented Manage Tabs & Skeletons ── */
+.tn-skeleton-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.tn-manage-segmented {
+    align-self: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.tn-manage-panel[hidden] {
+    display: none !important;
+}
+
+.tn-manage-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    animation: tnPanelIn var(--dur-2, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes tnPanelIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tn-manage-panel { animation: none !important; }
+}

@@ -1,4 +1,5 @@
 import account from '../accounts.js';
+import { clearLoadingTimer, renderLoadError, skeletonMarkup } from '../utilities/motion.js';
 import {
   api, h, clear, flash, setBusy, errorPanel, statusPill, modeLabel, confirmDialog,
   formatDateTime, formatCountdown, roundWindow, windowState, serverNow, syncClock,
@@ -361,7 +362,10 @@ function renderStandings () {
     return section;
   }
   if (!standings) {
-    section.append(emptyState('Loading standings…'));
+    const sk = document.createElement('div');
+    sk.className = 'tn-card-body';
+    sk.innerHTML = skeletonMarkup('table', 4);
+    section.append(sk);
     return section;
   }
   const rounds = Array.isArray(standings.rounds) ? standings.rounds : [];
@@ -873,7 +877,10 @@ function renderTeamStandings () {
     return section;
   }
   if (!standings) {
-    section.append(emptyState('Loading standings…'));
+    const sk = document.createElement('div');
+    sk.className = 'tn-card-body';
+    sk.innerHTML = skeletonMarkup('table', 4);
+    section.append(sk);
     return section;
   }
   const rounds = Array.isArray(standings.rounds) ? standings.rounds : [];
@@ -1056,11 +1063,26 @@ async function load () {
   render();
 }
 
+function renderLobbySkeleton () {
+  root.innerHTML = `
+    <div class="tn-skeleton-shell" role="status" aria-label="Loading tournament lobby">
+      <div class="m-skeleton-card">
+        <span class="m-skeleton m-skeleton--pill" style="width:110px"></span>
+        <span class="m-skeleton m-skeleton--title" style="width:45%"></span>
+        <span class="m-skeleton m-skeleton--line" style="width:65%"></span>
+      </div>
+      ${skeletonMarkup('rows', 3)}
+      ${skeletonMarkup('table', 4)}
+    </div>
+  `;
+}
+
 async function init () {
   if (!tournamentId) {
     clear(root, errorPanel({ status: 404, message: 'No tournament was specified in the address.' }));
     return;
   }
+  renderLobbySkeleton();
   try {
     me = await account.getUsername();
   } catch (_e) {
@@ -1068,17 +1090,27 @@ async function init () {
   }
   try {
     await load();
+    clearLoadingTimer(root);
   } catch (err) {
+    clearLoadingTimer(root);
     if (isRosterRefusal(err)) {
       await renderNotOnRoster(err);
       return;
     }
-    if (err.status === 403 && !joinCode) {
-      err.message = (err.message && err.message !== "You don't have access to this tournament.")
-        ? `${err.message} If you were sent an invite link, open it to register.`
-        : 'This tournament is invite-only. Open the invite link from your organizer to register.';
+    if (err.status === 403 || err.status === 404) {
+      if (err.status === 403 && !joinCode) {
+        err.message = (err.message && err.message !== "You don't have access to this tournament.")
+          ? `${err.message} If you were sent an invite link, open it to register.`
+          : 'This tournament is invite-only. Open the invite link from your organizer to register.';
+      }
+      clear(root, errorPanel(err));
+      return;
     }
-    clear(root, errorPanel(err));
+    renderLoadError(root, {
+      title: 'Could not load tournament',
+      message: err?.message || 'Check your connection and try again.',
+      onRetry: init
+    });
     return;
   }
 

@@ -2,7 +2,7 @@
 <html lang="en">
 
 <head>
-    <title>Manage Tournament - Certamen Reader</title>
+    <title>Manage Tournament — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Manage a tournament: schedule, players or teams, rooms, results, challenges and violations.">
@@ -24,6 +24,7 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
@@ -76,9 +77,17 @@
 
     <main class="tn-page" id="main-content">
         <div id="tn-root">
-            <div class="empty-state tn-loading" role="status">
-                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-                <span>Loading tournament…</span>
+            <div class="tn-skeleton-shell" role="status" aria-label="Loading organizer dashboard">
+                <div class="m-skeleton-card">
+                    <span class="m-skeleton m-skeleton--pill" style="width:110px"></span>
+                    <span class="m-skeleton m-skeleton--title" style="width:48%"></span>
+                    <span class="m-skeleton m-skeleton--line" style="width:62%"></span>
+                </div>
+                <div class="m-skeleton-stack">
+                    <div class="m-skeleton-row"><span class="m-skeleton m-skeleton--line" style="width:45%"></span><span class="m-skeleton m-skeleton--pill" style="width:76px"></span></div>
+                    <div class="m-skeleton-row"><span class="m-skeleton m-skeleton--line" style="width:58%"></span><span class="m-skeleton m-skeleton--pill" style="width:76px"></span></div>
+                    <div class="m-skeleton-row"><span class="m-skeleton m-skeleton--line" style="width:38%"></span><span class="m-skeleton m-skeleton--pill" style="width:76px"></span></div>
+                </div>
             </div>
         </div>
     </main>
