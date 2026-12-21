@@ -1957,6 +1957,36 @@ document.getElementById('toggle-boni-on-drop').addEventListener('click', functio
   window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
 });
 
+let shortcutCharGuard = null;
+
+function suppressShortcutCharLeak (char) {
+  const ch = String(char || '').toLowerCase();
+  if (!ch || ch.length !== 1) return;
+  shortcutCharGuard = ch;
+  window.setTimeout(() => {
+    if (shortcutCharGuard === ch) shortcutCharGuard = null;
+  }, 80);
+  window.requestAnimationFrame(() => {
+    if (barPhase === 'bonus-input' || barPhase === 'answering') {
+      if (answerInput.value.toLowerCase() === ch) answerInput.value = '';
+    }
+  });
+}
+
+answerInput.addEventListener('beforeinput', (event) => {
+  if (shortcutCharGuard && event.data && event.data.toLowerCase() === shortcutCharGuard && answerInput.value === '') {
+    event.preventDefault();
+    shortcutCharGuard = null;
+  }
+});
+
+answerInput.addEventListener('input', () => {
+  if (shortcutCharGuard && answerInput.value.toLowerCase() === shortcutCharGuard) {
+    answerInput.value = '';
+    shortcutCharGuard = null;
+  }
+});
+
 // ── Keyboard Shortcuts ──────────────────────────────────────────────────────
 document.addEventListener('keydown', (event) => {
   if (document.querySelector('.modal.show')) return;
@@ -1994,6 +2024,8 @@ document.addEventListener('keydown', (event) => {
     case 's':
       if (barPhase === 'idle' || barPhase === 'resolved' || barPhase === 'bonus-next') {
         event.preventDefault();
+        event.stopPropagation();
+        if (barPhase === 'bonus-next') suppressShortcutCharLeak(key);
         buzzBtn.click();
       } else if (barPhase === 'reading') {
         event.preventDefault();
@@ -2006,6 +2038,8 @@ document.addEventListener('keydown', (event) => {
         secondaryBtn.click();
       } else if (barPhase === 'resolved' || barPhase === 'bonus-next' || barPhase === 'idle') {
         event.preventDefault();
+        event.stopPropagation();
+        if (barPhase === 'bonus-next') suppressShortcutCharLeak(key);
         buzzBtn.click();
       } else if (barPhase === 'bonus-reveal-wait') {
         event.preventDefault();

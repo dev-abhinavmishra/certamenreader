@@ -587,7 +587,7 @@ export function initSetSelector (opts = {}) {
 
     if (field === 'name') {
       popoverEl.style.left = '0px';
-      popoverEl.style.width = `${Math.round(shellW)}px`;
+      popoverEl.style.width = '100%';
       return;
     }
 
@@ -1630,8 +1630,11 @@ export function initSetSelector (opts = {}) {
     closeActiveField();
   });
 
-  // Two-step Escape (capture phase beats Bootstrap's default Escape close)
-  modal.addEventListener('keydown', (e) => {
+  // Two-step Escape on document capture so closing any dropdown (including Year slider)
+  // always lets a second Escape close the floating bubble even if focus leaves the popover.
+  document.addEventListener('keydown', (e) => {
+    if (!modal.classList.contains('show')) return;
+
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     const inInput = tag === 'input' || tag === 'textarea' || tag === 'select';
 
@@ -1642,11 +1645,13 @@ export function initSetSelector (opts = {}) {
     }
 
     if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
       if (activeField !== null) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
         closeActiveField();
-        return;
+        modal.focus({ preventScroll: true });
+      } else {
+        closeModal();
       }
       return;
     }
