@@ -135,6 +135,10 @@ export function initSegmented (container, onChange) {
     container.prepend(thumb);
   }
 
+  let initialized = false;
+  let animatingUntil = 0;
+  let lastContainerWidth = container.clientWidth;
+
   const getButtons = () => Array.from(container.querySelectorAll('.m-segmented__btn'));
 
   function sync (instant = false) {
@@ -144,14 +148,19 @@ export function initSegmented (container, onChange) {
       thumb.style.opacity = '0';
       return;
     }
-    if (instant) thumb.style.transition = 'none';
+    const skipAnim = instant || prefersReducedMotion() || !initialized;
+    if (skipAnim) thumb.style.transition = 'none';
     thumb.style.opacity = '1';
     thumb.style.width = `${active.offsetWidth}px`;
-    thumb.style.transform = `translateX(${active.offsetLeft}px)`;
-    if (instant) {
+    thumb.style.height = `${active.offsetHeight}px`;
+    thumb.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+    if (skipAnim) {
       // Force layout before restoring transition
-      void thumb.offsetWidth;
+      thumb.getBoundingClientRect();
       thumb.style.transition = '';
+      initialized = true;
+    } else {
+      animatingUntil = Date.now() + 340;
     }
   }
 
@@ -162,7 +171,7 @@ export function initSegmented (container, onChange) {
       btn.setAttribute('aria-selected', match ? 'true' : 'false');
       btn.classList.toggle('is-active', match);
     }
-    sync();
+    sync(false);
     if (!silent && typeof onChange === 'function') onChange(value);
   }
 
@@ -172,12 +181,19 @@ export function initSegmented (container, onChange) {
     setValue(btn.dataset.value);
   });
 
-  if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver(() => sync(true));
+  if (typeof window.ResizeObserver !== 'undefined') {
+    const ro = new window.ResizeObserver(() => {
+      const w = container.clientWidth;
+      const widthChanged = Math.abs(w - lastContainerWidth) > 2;
+      lastContainerWidth = w;
+      // Never snap mid-slide when a button's font-weight or badge count changes slightly
+      if (Date.now() < animatingUntil) return;
+      sync(widthChanged && initialized);
+    });
     ro.observe(container);
   }
   window.addEventListener('resize', () => sync(true), { passive: true });
-  requestAnimationFrame(() => sync(true));
+  window.requestAnimationFrame(() => sync(true));
 
   return { sync, setValue };
 }
@@ -427,7 +443,7 @@ export function showToast (message, { type = 'info', duration = 3200 } = {}) {
   toast.textContent = message;
   toastStack.appendChild(toast);
 
-  requestAnimationFrame(() => toast.classList.add('is-shown'));
+  window.requestAnimationFrame(() => toast.classList.add('is-shown'));
 
   setTimeout(() => {
     toast.classList.remove('is-shown');

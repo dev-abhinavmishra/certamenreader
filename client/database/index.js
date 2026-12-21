@@ -395,7 +395,10 @@ function SegmentedControl({
     className: `m-segmented ${className}`.trim(),
     role: "tablist",
     "aria-label": ariaLabel
-  }, options.map(opt => {
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "m-segmented__thumb",
+    "aria-hidden": "true"
+  }), options.map(opt => {
     const active = opt.value === value;
     return /*#__PURE__*/React.createElement("button", {
       key: opt.value,

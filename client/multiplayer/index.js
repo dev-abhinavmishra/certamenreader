@@ -29,7 +29,10 @@ let activeFilter = 'all';
 let hasLoadedOnce = false;
 
 initSegmented(document.getElementById('mp-mode-switch'), (val) => {
-  if (val === 'team') window.location.href = '/multiplayer/team';
+  if (val === 'team') {
+    const delay = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 0 : 210;
+    window.setTimeout(() => { window.location.href = '/multiplayer/team'; }, delay);
+  }
 });
 
 const filterSeg = initSegmented(document.getElementById('mp-filter-tabs'), (val) => {

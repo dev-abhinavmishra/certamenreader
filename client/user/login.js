@@ -14,6 +14,37 @@ let resend = null; // what "send it again" re-sends
 
 if (redirect) $('google-btn').href = '/auth/google?redirect=' + encodeURIComponent(redirect);
 
+const authTabsEl = document.querySelector('.auth-tabs');
+let authThumbEl = null;
+let authThumbReady = false;
+if (authTabsEl) {
+  authTabsEl.classList.add('m-slide-group');
+  authThumbEl = document.createElement('span');
+  authThumbEl.className = 'm-slide-thumb';
+  authThumbEl.setAttribute('aria-hidden', 'true');
+  authTabsEl.prepend(authThumbEl);
+}
+
+function syncAuthThumb (instant = false) {
+  if (!authTabsEl || !authThumbEl) return;
+  const active = authTabsEl.querySelector('.auth-tab.active, .auth-tab[aria-selected="true"]');
+  if (!active || active.offsetWidth === 0) return;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const skip = instant || reduced || !authThumbReady;
+  if (skip) authThumbEl.style.transition = 'none';
+  authThumbEl.style.opacity = '1';
+  authThumbEl.style.width = `${active.offsetWidth}px`;
+  authThumbEl.style.height = `${active.offsetHeight}px`;
+  authThumbEl.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+  if (skip) {
+    authThumbEl.getBoundingClientRect();
+    authThumbEl.style.transition = '';
+    authThumbReady = true;
+  }
+}
+
+window.addEventListener('resize', () => syncAuthThumb(true), { passive: true });
+
 function show (view) {
   main.hidden = view !== 'login' && view !== 'signup';
   forgotForm.hidden = view !== 'forgot';
@@ -26,6 +57,7 @@ function show (view) {
       tab.setAttribute('aria-selected', String(on));
       tab.classList.toggle('active', on);
     }
+    window.requestAnimationFrame(() => syncAuthThumb(false));
     alertBox($('auth-alert'));
     document.title = `${view === 'signup' ? 'Create account' : 'Log in'} · Certamen Reader`;
   }

@@ -351,7 +351,7 @@ function mountQuickSearch (navbar) {
     modal.inert = false;
     activeIdx = 0;
     renderSuggestions();
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       input.focus();
       input.select();
     });
@@ -474,7 +474,177 @@ function buildAccountDropdown ({ authed, name, username, admin }) {
   document.body.classList.add('account-nav-ready');
 }
 
+// ── Universal Smooth Sliding Indicator for Connected Button / Tab Groups ──
+const SLIDE_GROUP_SPECS = [
+  { selector: '.db-tabs', itemSelector: '.db-tab', navDelay: true },
+  { selector: '.user-subnav', itemSelector: '.user-subnav__link', navDelay: true },
+  { selector: '.about-tabs', itemSelector: '.nav-link', navDelay: true },
+  { selector: '.auth-tabs', itemSelector: '.auth-tab', navDelay: false },
+  { selector: '.nav-tabs:not(.about-tabs)', itemSelector: '.nav-link', navDelay: false },
+  { selector: '.mt-tabs', itemSelector: 'button', navDelay: false },
+  { selector: '.sb-scope-group', itemSelector: '.sb-scope-btn', navDelay: false },
+  { selector: '.btn-group[role="group"]', itemSelector: 'button, .btn', navDelay: false }
+];
+
+function isSlideItemActive (el) {
+  if (!el) return false;
+  return (
+    el.classList.contains('is-active') ||
+    el.classList.contains('active') ||
+    el.getAttribute('aria-selected') === 'true' ||
+    el.getAttribute('aria-current') === 'page' ||
+    el.dataset.on === 'true' ||
+    el.dataset.active === 'true' ||
+    el.getAttribute('aria-pressed') === 'true'
+  );
+}
+
+function attachSlidingGroup (container, spec) {
+  if (!container || container.dataset.mSlideInit === 'true') return;
+  if (container.classList.contains('m-segmented')) return;
+  if (container.classList.contains('dropdown-checklist')) return;
+
+  const getItems = () => Array.from(container.querySelectorAll(spec.itemSelector))
+    .filter(el => !el.hidden && el.offsetParent !== null);
+
+  if (container.querySelectorAll(spec.itemSelector).length < 2) return;
+
+  container.dataset.mSlideInit = 'true';
+  container.classList.add('m-slide-group');
+
+  let thumb = container.querySelector(':scope > .m-slide-thumb');
+  if (!thumb) {
+    thumb = document.createElement('span');
+    thumb.className = 'm-slide-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    container.prepend(thumb);
+  }
+
+  let initialized = false;
+  let animatingUntil = 0;
+  let lastWidth = container.clientWidth;
+
+  function moveThumb (target, instant = false) {
+    if (!target || target.offsetWidth === 0) {
+      thumb.style.opacity = '0';
+      return;
+    }
+    const cRect = container.getBoundingClientRect();
+    const tRect = target.getBoundingClientRect();
+    const left = (tRect.left - cRect.left) + container.scrollLeft;
+    const top = (tRect.top - cRect.top) + container.scrollTop;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const skip = instant || reduced || !initialized;
+
+    if (skip) thumb.style.transition = 'none';
+    thumb.style.opacity = '1';
+    thumb.style.width = `${tRect.width}px`;
+    thumb.style.height = `${tRect.height}px`;
+    thumb.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+
+    if (skip) {
+      thumb.getBoundingClientRect();
+      thumb.style.transition = '';
+      initialized = true;
+    } else {
+      animatingUntil = Date.now() + 340;
+    }
+  }
+
+  function sync (instant = false) {
+    const items = getItems();
+    const active = items.find(isSlideItemActive);
+    if (!active) {
+      thumb.style.opacity = '0';
+      return;
+    }
+    moveThumb(active, instant);
+  }
+
+  container.addEventListener('click', (e) => {
+    const item = e.target.closest(spec.itemSelector);
+    if (!item || !container.contains(item)) return;
+
+    // Cross-page link tabs: slide smoothly to the clicked tab before navigating
+    if (
+      spec.navDelay &&
+      item.tagName === 'A' &&
+      item.getAttribute('href') &&
+      !e.defaultPrevented &&
+      e.button === 0 &&
+      !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
+    ) {
+      const href = item.getAttribute('href');
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (!isSlideItemActive(item) && !reduced) {
+        e.preventDefault();
+        for (const other of getItems()) {
+          other.classList.remove('is-active', 'active');
+          other.removeAttribute('aria-current');
+        }
+        item.classList.add('is-active', 'active');
+        moveThumb(item, false);
+        window.setTimeout(() => { window.location.href = href; }, 195);
+        return;
+      }
+    }
+
+    // Immediate slide for in-page button groups; MutationObserver / Bootstrap tab event also syncs
+    window.requestAnimationFrame(() => sync(false));
+  });
+
+  container.addEventListener('shown.bs.tab', () => sync(false));
+
+  if (typeof window.MutationObserver !== 'undefined') {
+    const mo = new window.MutationObserver(() => sync(false));
+    mo.observe(container, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'aria-selected', 'aria-current', 'aria-pressed', 'data-on', 'data-active', 'hidden']
+    });
+  }
+
+  if (typeof window.ResizeObserver !== 'undefined') {
+    const ro = new window.ResizeObserver(() => {
+      const w = container.clientWidth;
+      const changed = Math.abs(w - lastWidth) > 2;
+      lastWidth = w;
+      if (Date.now() < animatingUntil) return;
+      sync(changed && initialized);
+    });
+    ro.observe(container);
+  }
+
+  window.addEventListener('resize', () => sync(true), { passive: true });
+  window.requestAnimationFrame(() => sync(true));
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(() => sync(true)).catch(() => {});
+  }
+}
+
+function scanSlidingGroups (root = document) {
+  for (const spec of SLIDE_GROUP_SPECS) {
+    root.querySelectorAll?.(spec.selector).forEach(el => attachSlidingGroup(el, spec));
+  }
+}
+
+function initAllSlidingGroups () {
+  scanSlidingGroups(document);
+  if (typeof window.MutationObserver !== 'undefined' && document.body) {
+    const bodyObserver = new window.MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.addedNodes.length) {
+          scanSlidingGroups(document);
+          break;
+        }
+      }
+    });
+    bodyObserver.observe(document.body, { childList: true, subtree: true });
+  }
+}
+
 enhanceNavbar();
+initAllSlidingGroups();
 
 account.getUsername().then(username => {
   if (!username) {

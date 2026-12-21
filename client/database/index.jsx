@@ -350,6 +350,7 @@ function SegmentedControl ({ options, value, onChange, ariaLabel, className = ''
 
   return (
     <div ref={ref} className={`m-segmented ${className}`.trim()} role='tablist' aria-label={ariaLabel}>
+      <span className='m-segmented__thumb' aria-hidden='true' />
       {options.map(opt => {
         const active = opt.value === value;
         return (

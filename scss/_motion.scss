@@ -80,18 +80,19 @@
 
 .m-segmented__thumb {
   position: absolute;
-  top: 3px;
+  top: 0;
   left: 0;
-  bottom: 3px;
   border-radius: 7px;
   background: var(--ed-bg-card);
-  border: 1px solid var(--ed-border);
-  box-shadow: var(--shadow-1);
+  border: 1px solid color-mix(in oklab, var(--accent) 32%, var(--ed-border));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14), 0 0 0 1px color-mix(in oklab, var(--accent) 10%, transparent);
   transform-origin: left center;
+  will-change: transform, width;
   transition:
-    transform var(--dur-3) var(--ease-spring),
-    width var(--dur-3) var(--ease-spring),
-    opacity var(--dur-1) var(--ease-standard);
+    transform var(--dur-3, 280ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+    width var(--dur-3, 280ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+    height var(--dur-3, 280ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--dur-1, 120ms) var(--ease-standard, ease);
   pointer-events: none;
   z-index: 0;
 }
@@ -113,7 +114,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  transition: color var(--dur-1) var(--ease-standard);
+  transition: color var(--dur-2, 180ms) var(--ease-standard, ease);
 }
 
 .m-segmented__btn:hover {
@@ -133,6 +134,173 @@
   border-radius: var(--r-pill);
   background: color-mix(in oklab, var(--accent) 14%, transparent);
   color: var(--accent);
+}
+
+/* --- Universal Sliding Button Group (.m-slide-group) ------------ */
+.m-slide-group {
+  position: relative;
+}
+
+.m-slide-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 8px;
+  background: var(--ed-bg-card);
+  border: 1px solid color-mix(in oklab, var(--accent) 32%, var(--ed-border));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14), 0 0 0 1px color-mix(in oklab, var(--accent) 10%, transparent);
+  will-change: transform, width;
+  transition:
+    transform var(--dur-3, 280ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+    width var(--dur-3, 280ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+    height var(--dur-3, 280ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--dur-1, 120ms) var(--ease-standard, ease);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.m-slide-group > *:not(.m-slide-thumb) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Pill-track styling for connected tab/subnav bars site-wide */
+.db-tabs.m-slide-group,
+.about-tabs.m-slide-group,
+.mt-tabs.m-slide-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-bottom: 0 !important;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border-soft);
+  border-radius: 10px;
+  margin-bottom: 1.15rem;
+}
+
+.db-tabs.m-slide-group .db-tab,
+.about-tabs.m-slide-group .nav-link,
+.mt-tabs.m-slide-group button {
+  border: 0 !important;
+  border-bottom: 0 !important;
+  border-radius: 7px !important;
+  padding: 0.4rem 0.9rem !important;
+  margin: 0 !important;
+  background: transparent !important;
+  color: var(--ed-ink-muted);
+  transition: color var(--dur-2, 180ms) var(--ease-standard, ease);
+}
+
+.db-tabs.m-slide-group .db-tab:hover,
+.db-tabs.m-slide-group .db-tab.active,
+.db-tabs.m-slide-group .db-tab.is-active,
+.about-tabs.m-slide-group .nav-link:hover,
+.about-tabs.m-slide-group .nav-link.active,
+.about-tabs.m-slide-group .nav-link.is-active,
+.mt-tabs.m-slide-group button:hover,
+.mt-tabs.m-slide-group button[aria-selected="true"] {
+  background: transparent !important;
+  color: var(--ed-ink) !important;
+  font-weight: 600;
+}
+
+/* User stars/stats subnav: let .m-slide-thumb carry the active card pill */
+.user-subnav.m-slide-group .user-subnav__link {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.user-subnav.m-slide-group .user-subnav__link.is-active,
+.user-subnav.m-slide-group .user-subnav__link.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--ed-ink) !important;
+}
+
+/* Auth Login / Create account tabs */
+.auth-tabs.m-slide-group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border-soft);
+  border-radius: 10px;
+}
+
+.auth-tabs.m-slide-group .auth-tab {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 7px;
+}
+
+/* Standard Bootstrap .nav-tabs (Admin, User Stats) */
+.nav-tabs.m-slide-group:not(.about-tabs) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border-soft);
+  border-radius: 10px;
+}
+
+.nav-tabs.m-slide-group:not(.about-tabs) .nav-item {
+  margin: 0;
+}
+
+.nav-tabs.m-slide-group:not(.about-tabs) .nav-link {
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: var(--ed-ink-muted);
+  padding: 0.4rem 0.85rem;
+  transition: color var(--dur-2, 180ms) var(--ease-standard, ease);
+}
+
+.nav-tabs.m-slide-group:not(.about-tabs) .nav-link.active,
+.nav-tabs.m-slide-group:not(.about-tabs) .nav-link[aria-selected="true"] {
+  background: transparent !important;
+  color: var(--ed-ink) !important;
+  font-weight: 600;
+}
+
+/* Floating Bubble Set Picker Scope tabs */
+.sb-scope-group.m-slide-group .sb-scope-btn {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Connected Bootstrap .btn-group[role="group"] (Admin filter, Tournament rulings) */
+.btn-group.m-slide-group {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--ed-bg-sunken);
+  border: 1px solid var(--ed-border-soft);
+  border-radius: 9px;
+}
+
+.btn-group.m-slide-group > .btn,
+.btn-group.m-slide-group > button {
+  border: 0 !important;
+  border-radius: 6px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ed-ink-muted) !important;
+}
+
+.btn-group.m-slide-group > .btn.active,
+.btn-group.m-slide-group > button.active,
+.btn-group.m-slide-group > button[aria-pressed="true"] {
+  color: var(--ed-ink) !important;
+  font-weight: 600;
 }
 
 /* --- Slide-over Drawer / Mobile Bottom Sheet (.m-drawer) -------- */
@@ -852,7 +1020,9 @@ details[open] > *:not(summary) {
     animation: none !important;
   }
 
-  .dropdown-toggle::after {
+  .dropdown-toggle::after,
+  .m-segmented__thumb,
+  .m-slide-thumb {
     transition: none !important;
   }
 }
