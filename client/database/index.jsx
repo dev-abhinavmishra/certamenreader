@@ -8,18 +8,13 @@ import { getBonusPartLabel } from '../utilities/index.js';
 import { insertTokensIntoHTML } from '../utilities/insert-tokens-into-html.js';
 import { initSegmented, showToast } from '../utilities/motion.js';
 import { ROUNDS, roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js';
-import { parseYear, setsInSeries } from '../utilities/set-series.js';
+import { setsInSeries } from '../utilities/set-series.js';
 import { formatAnswerline } from '../utilities/strings.js';
 
 const paginationShiftLength = window.screen.width > 992 ? 10 : 5;
 
 const CATEGORIES = ['Mythology', 'Roman History', 'Latin Literature', 'Language', 'Culture'];
 const LEVEL_NAMES = { 1: 'Novice', 5: 'Intermediate', 10: 'Advanced' };
-const LEVELS = [
-  { value: 1, label: 'Novice' },
-  { value: 5, label: 'Intermediate' },
-  { value: 10, label: 'Advanced' }
-];
 const SCOPE_OPTIONS = [
   { value: 'all', label: 'All text' },
   { value: 'answer', label: 'Answerline' },
@@ -35,9 +30,6 @@ const RECENT_KEY = 'db-recent-searches';
 const MAX_RECENT = 6;
 const SINGLEPLAYER_QUERY_KEY = 'singleplayer-tossup-query';
 const SINGLEPLAYER_QUERY_VERSION = '04-26-2026';
-
-// Every year that has a set (including 2026+), newest first.
-const SET_YEARS = [...new Set(api.getSetList().map(parseYear).filter(Boolean))].sort((a, b) => b - a);
 
 function loadRecentSearches () {
   try {
@@ -320,6 +312,20 @@ function selectionLabel (setNames) {
   if (setNames.length === 1) return setNames[0];
   if (setNames.length <= 2) return setNames.join(', ');
   return `${setNames.length} sets`;
+}
+
+function unifiedSetFilterSummary (setNames, difficulties, minYear, maxYear) {
+  const parts = [];
+  if (setNames && setNames.length > 0) {
+    parts.push(selectionLabel(setNames));
+  }
+  if (difficulties && difficulties.length > 0) {
+    parts.push(difficulties.length === 1 ? LEVEL_NAMES[difficulties[0]] : `${difficulties.length} levels`);
+  }
+  if (minYear || maxYear) {
+    parts.push(`${minYear || 'Any'}–${maxYear || 'Present'}`);
+  }
+  return parts.length ? parts.join(' · ') : 'Sets · Level · Year';
 }
 
 // ── Reusable Animated Segmented Control wrapper for React ──────────────────
@@ -1231,12 +1237,16 @@ function QueryForm () {
     return Math.floor(10000 / perPage);
   }
 
-  function syncSetPicker (names) {
-    window.__dbInitialSetNames = names;
-    if (window.__dbSetPicker) {
-      window.__dbSetPicker.setNames(names);
+  function syncSetPicker (filters) {
+    const payload = Array.isArray(filters) ? { setNames: filters } : (filters || {});
+    window.__dbInitialFilters = { ...(window.__dbInitialFilters || {}), ...payload };
+    if ('setNames' in payload) window.__dbInitialSetNames = payload.setNames;
+    if (window.__dbSetPicker?.setFilters) {
+      window.__dbSetPicker.setFilters(payload);
+    } else if (window.__dbSetPicker && 'setNames' in payload) {
+      window.__dbSetPicker.setNames(payload.setNames);
     } else {
-      window.dispatchEvent(new CustomEvent('db-sets-sync', { detail: { setNames: names } }));
+      window.dispatchEvent(new CustomEvent('db-filters-sync', { detail: payload }));
     }
   }
 
@@ -1459,18 +1469,34 @@ function QueryForm () {
 
   // Hydrate from URL on mount + subscribe to set-picker, popstate, report submit, and stars
   React.useEffect(() => {
-    syncSetPicker(initial.setNames);
+    syncSetPicker({
+      setNames: initial.setNames,
+      difficulties: initial.difficulties,
+      minYear: initial.minYear,
+      maxYear: initial.maxYear
+    });
 
     if (initial.hasAny) {
       executeQuery(initial, { target: 'both', pushHistory: false, recordRecent: false });
     }
 
-    // Listen for set-picker modal changes
-    const onSetsChanged = (event) => {
-      const names = Array.isArray(event.detail?.setNames) ? event.detail.setNames : [];
-      setSetNames(names);
+    // Listen for Floating Bubble Set Picker changes (Sets, Level, Year range)
+    const onFiltersChanged = (event) => {
+      const detail = event.detail || {};
+      if ('setNames' in detail) {
+        setSetNames(Array.isArray(detail.setNames) ? detail.setNames : []);
+      }
+      if ('difficulties' in detail) {
+        setDifficulties(Array.isArray(detail.difficulties) ? detail.difficulties.map(Number).filter(n => n === 1 || n === 5 || n === 10) : []);
+      }
+      if ('minYear' in detail) {
+        setMinYear(detail.minYear ? String(detail.minYear) : '');
+      }
+      if ('maxYear' in detail) {
+        setMaxYear(detail.maxYear ? String(detail.maxYear) : '');
+      }
     };
-    window.addEventListener('db-sets-changed', onSetsChanged);
+    window.addEventListener('db-filters-changed', onFiltersChanged);
 
     // Wire report modal submit once
     const reportSubmit = document.getElementById('report-question-submit');
@@ -1503,7 +1529,12 @@ function QueryForm () {
       setTossupPage(parsed.tossupPagination);
       setBonusPage(parsed.bonusPagination);
       setActiveTab(parsed.activeTab);
-      syncSetPicker(parsed.setNames);
+      syncSetPicker({
+        setNames: parsed.setNames,
+        difficulties: parsed.difficulties,
+        minYear: parsed.minYear,
+        maxYear: parsed.maxYear
+      });
 
       if (parsed.hasAny) {
         executeQuery(parsed, { target: 'both', pushHistory: false, recordRecent: false });
@@ -1534,7 +1565,7 @@ function QueryForm () {
     }).catch(() => {});
 
     return () => {
-      window.removeEventListener('db-sets-changed', onSetsChanged);
+      window.removeEventListener('db-filters-changed', onFiltersChanged);
       window.removeEventListener('popstate', onPopState);
       reportSubmit?.removeEventListener('click', onReportSubmit);
       abortRef.current?.abort();
@@ -1588,12 +1619,17 @@ function QueryForm () {
     if ('categories' in patch) setCategories(patch.categories);
     if ('difficulties' in patch) setDifficulties(patch.difficulties);
     if ('rounds' in patch) setRounds(patch.rounds);
-    if ('setNames' in patch) {
-      setSetNames(patch.setNames);
-      syncSetPicker(patch.setNames);
-    }
+    if ('setNames' in patch) setSetNames(patch.setNames);
     if ('minYear' in patch) setMinYear(patch.minYear);
     if ('maxYear' in patch) setMaxYear(patch.maxYear);
+    if ('setNames' in patch || 'difficulties' in patch || 'minYear' in patch || 'maxYear' in patch) {
+      const bubblePatch = {};
+      if ('setNames' in patch) bubblePatch.setNames = patch.setNames;
+      if ('difficulties' in patch) bubblePatch.difficulties = patch.difficulties;
+      if ('minYear' in patch) bubblePatch.minYear = patch.minYear;
+      if ('maxYear' in patch) bubblePatch.maxYear = patch.maxYear;
+      syncSetPicker(bubblePatch);
+    }
     if ('scope' in patch) setScope(patch.scope);
     if ('questionType' in patch) setQuestionType(patch.questionType);
     if ('regex' in patch) setRegex(patch.regex);
@@ -1939,115 +1975,25 @@ function QueryForm () {
             </div>
           </div>
 
-          {/* Level Dropdown */}
-          <div className='dropdown db-filter-dropdown'>
-            <button
-              type='button'
-              className={`db-filter-btn dropdown-toggle ${difficulties.length ? 'is-active' : ''}`}
-              id='level-select-button'
-              data-bs-toggle='dropdown'
-              data-bs-auto-close='outside'
-              aria-expanded='false'
-            >
-              {difficulties.length === 0 ? 'Any level' : difficulties.length === 1 ? LEVEL_NAMES[difficulties[0]] : `${difficulties.length} levels`}
-            </button>
-            <ul className='dropdown-menu db-check-menu' id='difficulties' aria-labelledby='level-select-button'>
-              {LEVELS.map(lvl => (
-                <li key={lvl.value} className={difficulties.includes(lvl.value) ? 'active' : ''}>
-                  <label>
-                    <input
-                      type='checkbox'
-                      value={lvl.value}
-                      checked={difficulties.includes(lvl.value)}
-                      onChange={() => {
-                        setDifficulties(prev => prev.includes(lvl.value) ? prev.filter(x => x !== lvl.value) : [...prev, lvl.value]);
-                      }}
-                    />
-                    <span>{lvl.label}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Set Picker Modal Trigger */}
+          {/* Unified Floating Command Bubble Filter (Sets · Level · Year) */}
           <button
             type='button'
-            className={`db-filter-btn db-set-picker ${setNames.length ? 'is-active' : ''}`}
+            className={`db-filter-btn db-set-picker db-unified-bubble-btn ${(setNames.length || difficulties.length || minYear || maxYear) ? 'is-active' : ''}`}
             id='db-set-picker'
             data-bs-toggle='modal'
             data-bs-target='#set-modal'
+            aria-label='Filter by sets, level, and year'
           >
-            <span className={`db-set-picker-label ${setNames.length === 0 ? 'is-empty' : ''}`} id='db-set-picker-label'>
-              {selectionLabel(setNames)}
+            <span
+              className={`db-set-picker-label ${!(setNames.length || difficulties.length || minYear || maxYear) ? 'is-empty' : ''}`}
+              id='db-bubble-trigger-label'
+            >
+              {unifiedSetFilterSummary(setNames, difficulties, minYear, maxYear)}
             </span>
-            <span className='db-set-picker-cta'>Change</span>
+            <span className='db-set-picker-cta'>
+              {(setNames.length || difficulties.length || minYear || maxYear) ? 'Edit' : 'Filter'}
+            </span>
           </button>
-
-          {/* Year Range */}
-          <div className='db-year-range' role='group' aria-label='Year range'>
-            <div className='dropdown db-filter-dropdown'>
-              <button
-                type='button'
-                className={`db-filter-btn dropdown-toggle ${minYear ? 'is-active' : ''}`}
-                id='min-year'
-                aria-label='From year'
-                data-bs-toggle='dropdown'
-                aria-expanded='false'
-              >
-                {minYear || 'From'}
-              </button>
-              <ul className='dropdown-menu db-year-menu' aria-labelledby='min-year'>
-                <li>
-                  <button type='button' className={`dropdown-item ${!minYear ? 'active' : ''}`} onClick={() => setMinYear('')}>
-                    Any start year
-                  </button>
-                </li>
-                {SET_YEARS.filter(y => !maxYear || y <= Number(maxYear)).map(y => (
-                  <li key={y}>
-                    <button
-                      type='button'
-                      className={`dropdown-item ${String(minYear) === String(y) ? 'active' : ''}`}
-                      onClick={() => setMinYear(String(y))}
-                    >
-                      {y}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <span aria-hidden='true'>–</span>
-            <div className='dropdown db-filter-dropdown'>
-              <button
-                type='button'
-                className={`db-filter-btn dropdown-toggle ${maxYear ? 'is-active' : ''}`}
-                id='max-year'
-                aria-label='To year'
-                data-bs-toggle='dropdown'
-                aria-expanded='false'
-              >
-                {maxYear || 'To'}
-              </button>
-              <ul className='dropdown-menu db-year-menu' aria-labelledby='max-year'>
-                <li>
-                  <button type='button' className={`dropdown-item ${!maxYear ? 'active' : ''}`} onClick={() => setMaxYear('')}>
-                    Any end year
-                  </button>
-                </li>
-                {SET_YEARS.filter(y => !minYear || y >= Number(minYear)).map(y => (
-                  <li key={y}>
-                    <button
-                      type='button'
-                      className={`dropdown-item ${String(maxYear) === String(y) ? 'active' : ''}`}
-                      onClick={() => setMaxYear(String(y))}
-                    >
-                      {y}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
 
           {/* Round Dropdown */}
           <div className='dropdown db-filter-dropdown'>

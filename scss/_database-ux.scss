@@ -158,40 +158,25 @@
   display: none;
 }
 
-/* Editorial Year dropdown menus (matches Level / Round dropdowns) */
-.db-page .db-year-menu {
-  max-height: 15rem;
-  overflow-y: auto;
-  min-width: 8.5rem;
-  padding: 0.3rem;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: var(--shadow-3, 0 12px 32px rgba(0, 0, 0, 0.25));
-}
-
-.db-page .db-year-menu .dropdown-item {
-  border-radius: 6px;
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  padding: 0.38rem 0.65rem;
-  color: var(--ink-dim);
-}
-
-.db-page .db-year-menu .dropdown-item:hover,
-.db-page .db-year-menu .dropdown-item.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.db-page .db-year-range .db-filter-dropdown {
-  flex: 1 1 auto;
-}
-
-.db-page .db-year-range .db-filter-btn {
-  min-width: 5.5rem;
+/* Unified Sets · Level · Year Floating Bubble trigger */
+.db-page .db-filters .db-unified-bubble-btn {
+  min-width: 13.5rem;
+  max-width: 24rem;
   justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.db-page .db-unified-bubble-btn .db-set-picker-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 991.98px) {
+  .db-page .db-filters .db-unified-bubble-btn {
+    max-width: none;
+    width: 100%;
+  }
 }
 
 @media (max-width: 575.98px) {
