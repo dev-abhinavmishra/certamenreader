@@ -661,6 +661,7 @@ async function giveAnswer (givenAnswer) {
   let { directive, directedPrompt, matchedIndex } = await api.checkAnswer(tossup.answer, givenAnswer,
     {
       category: tossup.category,
+      question: tossup.question,
       acceptedAnswers: tossup.acceptedAnswers,
       promptAnswers: tossup.promptAnswers,
       rejectAnswers: tossup.rejectAnswers
@@ -1009,6 +1010,7 @@ async function giveBonusAnswer (givenAnswer) {
   const correctAnswer = currentBonus.answers[currentBonusPart];
   let { directive, matchedIndex } = await api.checkAnswer(correctAnswer, givenAnswer, {
     category: currentBonus.category,
+    question: currentBonus.parts[currentBonusPart],
     acceptedAnswers: currentBonus.acceptedAnswers?.[currentBonusPart],
     promptAnswers: currentBonus.promptAnswers?.[currentBonusPart],
     rejectAnswers: currentBonus.rejectAnswers?.[currentBonusPart]

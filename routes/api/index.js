@@ -20,6 +20,8 @@ import schoolsRouter from './schools.js';
 import setListRouter from './set-list.js';
 import sourcesRouter from './sources.js';
 import tossupByIdRouter from './tossup-by-id.js';
+import tournamentMatchControlRouter from './tournament-match-control.js';
+import tournamentsRouter from './tournaments.js';
 
 import { RANKED_ENABLED } from '../../constants.js';
 
@@ -69,5 +71,8 @@ router.use('/schools', schoolsRouter);
 router.use('/set-list', setListRouter);
 router.use('/sources', sourcesRouter);
 router.use('/tossup-by-id', tossupByIdRouter);
+// Before /tournaments: live team-match controls for staff (its own router).
+router.use('/tournaments/:id/match-control', tournamentMatchControlRouter);
+router.use('/tournaments', tournamentsRouter);
 
 export default router;

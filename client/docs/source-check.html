@@ -11,7 +11,7 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;var l=document.createElement('link');l.id='custom-css';l.rel='stylesheet';l.href='/bootstrap/'+t+'.css';document.head.appendChild(l)})()</script>
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
 </head>
@@ -21,7 +21,7 @@
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
-                <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="373" height="669" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
+                <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
             </a>
             <button class="navbar-toggler" data-bs-target="#navbarSupportedContent" data-bs-toggle="collapse" type="button"
                 aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
@@ -101,13 +101,13 @@
                 </div>
 
                 <h2 id="sources">The sources</h2>
-                <p>The library is the set of books the NJCL lists for certamen (<a href="https://docs.google.com/document/d/1fmB0yTtgaL7oMy-7TV8eghDDeOPIc5XjrqngNXg3EB4/edit?tab=t.0" target="_blank" rel="noopener">see the NJCL source list</a>): thirteen books covering Roman history, mythology, Latin literature and daily life, about 7,000 pages in all.</p>
+                <p>The library is the set of books the NJCL lists for certamen (<a href="https://docs.google.com/document/d/1fmB0yTtgaL7oMy-7TV8eghDDeOPIc5XjrqngNXg3EB4/edit?tab=t.0" target="_blank" rel="noopener">see the NJCL source list</a>): thirteen books covering Roman history, mythology, Latin literature and daily life, plus Books I–V of Livy, about 7,600 pages in all.</p>
                 <div class="docs-table-wrap">
                     <table class="docs-table">
                         <thead><tr><th>Area</th><th>Books</th></tr></thead>
                         <tbody>
                             <tr><td>Mythology</td><td>Grimal; March; Tripp; Morford &amp; Lenardon</td></tr>
-                            <tr><td>History</td><td>Cary &amp; Scullard; Ward, Heichelheim &amp; Yeo; Scarre, <i>Chronicle of the Roman Emperors</i>; Matyszak, <i>Chronicle of the Roman Republic</i></td></tr>
+                            <tr><td>History</td><td>Cary &amp; Scullard; Ward, Heichelheim &amp; Yeo; Scarre, <i>Chronicle of the Roman Emperors</i>; Matyszak, <i>Chronicle of the Roman Republic</i>; Livy, <i>History of Rome</i> Books I–V (Bell's translation)</td></tr>
                             <tr><td>Literature</td><td>Conte; Hadas</td></tr>
                             <tr><td>Life &amp; culture</td><td>Adkins &amp; Adkins; Johnston, <i>The Private Life of the Romans</i>; Claridge, <i>Rome</i> (Oxford Archaeological Guide)</td></tr>
                         </tbody>
