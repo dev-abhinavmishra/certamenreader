@@ -432,22 +432,31 @@ a.list-group-item:hover {
     font-weight: 500;
 }
 
-/* Hover-to-open dropdowns for the Multiplayer and Database parents. Only kicks
-// in on pointer-capable devices; mobile / touch users still tap the parent
-// link to land on /multiplayer or /db directly (the Database pages carry their
-// own tabs). */
+/* Hover-to-open dropdowns for the Multiplayer and Database parents. Smooth
+   opacity + vertical glide instead of an abrupt display snap. */
 @media (hover: hover) and (min-width: 992px) {
+    .nav-multiplayer > .dropdown-menu,
+    .nav-database > .dropdown-menu {
+        display: block;
+        margin-top: 0;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateY(-4px) scale(0.985);
+        transform-origin: top center;
+        transition:
+            opacity var(--dur-2, 180ms) var(--ease-standard, ease),
+            transform var(--dur-2, 180ms) var(--ease-spring, ease-out),
+            visibility var(--dur-2, 180ms) linear;
+    }
     .nav-multiplayer:hover > .dropdown-menu,
     .nav-database:hover > .dropdown-menu,
     .nav-multiplayer:focus-within > .dropdown-menu,
     .nav-database:focus-within > .dropdown-menu {
-        display: block;
-        margin-top: 0;
-    }
-    // Bridge the gap so the menu doesn't close while moving from link → items.
-    .nav-multiplayer > .dropdown-menu,
-    .nav-database > .dropdown-menu {
-        margin-top: 0;
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
     }
 }
 
@@ -2135,8 +2144,8 @@ body:not(.account-nav-ready) #login-link {
 }
 .tossup[data-done="true"] .word { animation-duration: 0.01s; opacity: 1; }
 @keyframes wordIn {
-    from { opacity: 0; filter: blur(2px); }
-    to { opacity: 1; filter: blur(0); }
+    from { opacity: 0; transform: translateY(2px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 .tossup .power-mark {
     display: inline-block;
@@ -7117,3 +7126,6 @@ a.ed-level-chip { text-decoration: none; }
 .whats-new-list a { color: var(--accent); }
 .whats-new-list a:hover { text-decoration: underline; }
 .whats-new-list span { color: var(--ink-muted); font-size: var(--t-md); line-height: 1.45; }
+
+/* Fluid motion tokens, morph primitives, drawers, toasts, and skeletons */
+@import "./motion";

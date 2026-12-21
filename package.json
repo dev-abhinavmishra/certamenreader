@@ -10,7 +10,7 @@
         "start": "node index.js",
         "start:in": "LOCAL_DEV_BYPASS_AUTH=true node index.js",
         "start:out": "LOCAL_DEV_BYPASS_AUTH=false node index.js",
-        "sass": "sass scss/light.scss client/bootstrap/light.css && sass scss/dark.scss client/bootstrap/dark.css",
+        "sass": "sass --style=compressed scss/light.scss client/bootstrap/light.css && sass --style=compressed scss/dark.scss client/bootstrap/dark.css",
         "lint": "npx semistandard --fix",
         "test:all": "npm test",
         "seed:demo": "node tools/seed-demo.js",
