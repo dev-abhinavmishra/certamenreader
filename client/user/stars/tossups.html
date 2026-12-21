@@ -2,7 +2,7 @@
 <html lang="en">
 
 <head>
-    <title>Certamen Reader</title>
+    <title>Starred Tossups — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="View your starred tossups.">
@@ -22,6 +22,7 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
@@ -71,9 +72,22 @@
         </div>
     </nav>
 
-    <div class="container-xl mt-3 mb-5 pb-5">
+    <main id="main-content" class="container-xl mt-4 mb-5 pb-5">
+        <header class="c-page-head user-page-head">
+            <span class="c-page-head__eyebrow">Saved questions</span>
+            <div class="user-page-head__row">
+                <div>
+                    <h1>Starred <em>tossups</em></h1>
+                    <p>Questions you bookmarked while reading. Click any card header to fold it away, or reveal linked boni inline.</p>
+                </div>
+                <nav class="user-subnav" aria-label="Starred questions sections">
+                    <a class="user-subnav__link is-active" href="/user/stars/tossups" aria-current="page">Tossups</a>
+                    <a class="user-subnav__link" href="/user/stars/bonuses">Bonuses</a>
+                </nav>
+            </div>
+        </header>
         <div id="tossup-list"></div>
-    </div>
+    </main>
 
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
     <script type="module" src="/script.js"></script>

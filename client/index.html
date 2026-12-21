@@ -93,33 +93,36 @@
                 </div>
                 <p class="land-cta-note">To access the full website, please create an account.</p>
 
-                <dl class="land-stats">
-                    <div class="land-stat">
-                        <dd class="land-stat-v" id="land-questions">—</dd>
-                        <dt class="land-stat-l">Questions</dt>
+                <dl class="land-stats" id="land-stats">
+                    <div class="land-stat" id="land-stat-questions">
+                        <dd class="land-stat-v" id="land-questions"><span class="m-skeleton m-skeleton--inline-stat" aria-hidden="true"></span></dd>
+                        <dt class="land-stat-l" id="land-questions-label">Questions</dt>
                     </div>
-                    <div class="land-stat">
-                        <dd class="land-stat-v" id="land-players">—</dd>
-                        <dt class="land-stat-l">Active players</dt>
+                    <div class="land-stat" id="land-stat-players">
+                        <dd class="land-stat-v" id="land-players"><span class="m-skeleton m-skeleton--inline-stat" aria-hidden="true"></span></dd>
+                        <dt class="land-stat-l" id="land-players-label">Practice modes</dt>
                     </div>
-                    <div class="land-stat">
-                        <dd class="land-stat-v" id="land-tournaments">—</dd>
+                    <div class="land-stat" id="land-stat-sets">
+                        <dd class="land-stat-v" id="land-tournaments"><span class="m-skeleton m-skeleton--inline-stat" aria-hidden="true"></span></dd>
                         <dt class="land-stat-l">Sets</dt>
                     </div>
                 </dl>
             </div>
 
-            <!-- Live demo of the reader. Decorative: it shows what the product
-                 does rather than being playable, so it is hidden from the
-                 accessibility tree and the copy above carries the meaning. -->
-            <aside class="land-demo" aria-hidden="true">
+            <!-- Live interactive preview of the streaming reader. -->
+            <aside class="land-demo" aria-label="Interactive streaming question preview">
                 <div class="land-demo-hdr">
                     <span class="land-demo-cat">Mythology</span>
                     <span class="land-demo-meta">2024 NJCL · Round 3 · Q7</span>
                     <span class="land-demo-wpm">▶ 340 wpm</span>
                 </div>
                 <div class="land-demo-body">
-                    <p class="land-demo-q"><span id="land-demo-text"></span><span class="land-demo-caret"></span></p>
+                    <p class="land-demo-q"><span id="land-demo-text"></span><span class="land-demo-caret" id="land-demo-caret"></span></p>
+                    <div class="m-reveal land-demo-answer-wrap" id="land-demo-answer-wrap" data-open="false" aria-hidden="true">
+                        <div class="m-reveal__inner">
+                            <div class="land-demo-answer" id="land-demo-answer"></div>
+                        </div>
+                    </div>
                 </div>
                 <div class="land-demo-foot">
                     <div class="land-demo-celrow">
@@ -127,7 +130,7 @@
                         <span class="land-demo-read"><span id="land-demo-pct">0</span>% read</span>
                     </div>
                     <div class="land-demo-bar"><span id="land-demo-fill"></span></div>
-                    <div class="land-demo-buzz">Buzz in</div>
+                    <button type="button" class="land-demo-buzz m-pressable" id="land-demo-buzz">Buzz in</button>
                 </div>
             </aside>
         </section>

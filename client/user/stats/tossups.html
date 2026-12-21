@@ -2,10 +2,10 @@
 <html lang="en">
 
 <head>
-    <title>Certamen Reader</title>
+    <title>Tossup Stats — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="">
+    <meta name="description" content="View your Certamen tossup performance statistics by category and subcategory.">
 
     <link href="/apple-touch-icon.png" rel="apple-touch-icon">
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
@@ -22,6 +22,7 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
@@ -71,7 +72,22 @@
         </div>
     </nav>
 
-    <div class="container-xl mt-3 mb-5 pb-5">
+    <main id="main-content" class="container-xl mt-4 mb-5 pb-5">
+        <header class="c-page-head user-page-head">
+            <span class="c-page-head__eyebrow">Statistics</span>
+            <div class="user-page-head__row">
+                <div>
+                    <h1>Tossup <em>stats</em></h1>
+                    <p>Accuracy, celerity, and points per tossup broken down by category and subcategory.</p>
+                </div>
+                <nav class="user-subnav" aria-label="Statistics sections">
+                    <a class="user-subnav__link is-active" href="/user/stats/tossups" aria-current="page">Tossups</a>
+                    <a class="user-subnav__link" href="/user/stats/bonuses">Bonuses</a>
+                    <a class="user-subnav__link" href="/user/stats/tossup-graph">Tossup Graph</a>
+                    <a class="user-subnav__link" href="/user/stats/bonus-graph">Bonus Graph</a>
+                </nav>
+            </div>
+        </header>
         <form class="mb-3 mb-md-0" id="form">
             <div class="row">
                 <div class="col-12 col-md-6 mb-2">
@@ -145,6 +161,7 @@
                 </button>
             </li>
         </ul>
+        <div id="stats-status" class="mb-3"></div>
         <div class="tab-content" id="myTabContent">
             <div class="tab-pane table-responsive show active" id="category-tab-pane" role="tabpanel" aria-labelledby="category-tab"
                 tabindex="0">
@@ -201,7 +218,7 @@
                 <div id="best-buzz"></div>
             </div>
         </div>
-    </div>
+    </main>
 
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
     <script type="module" src="/script.js"></script>

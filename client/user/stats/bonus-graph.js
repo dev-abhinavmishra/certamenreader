@@ -1,19 +1,44 @@
 import { attachDropdownChecklist, getDropdownValues } from '../../utilities/dropdown-checklist.js';
+import { clearLoadingTimer, renderLoadError, renderLoading } from '../../utilities/motion.js';
 
-function showBonusGraphStats ({ cumulative = false, difficulties = '', filterLowData = true, setName = '', includeMultiplayer = true, includeSingleplayer = true, startDate = '', endDate = '' } = {}) {
+const statusEl = document.getElementById('graph-status');
+const chartsEl = document.getElementById('graph-charts');
+
+function showBonusGraphStats (params = {}) {
+  const { cumulative = false, difficulties = '', filterLowData = true, setName = '', includeMultiplayer = true, includeSingleplayer = true, startDate = '', endDate = '' } = params;
+  if (chartsEl) chartsEl.classList.add('d-none');
+  if (statusEl) {
+    statusEl.classList.remove('d-none');
+    renderLoading(statusEl, 'cards', 3, { slowText: 'Still loading graph data…' });
+  }
+
   fetch('/auth/user-stats/bonus-graph?' + new URLSearchParams({ difficulties, setName, includeMultiplayer, includeSingleplayer, startDate, endDate }))
     .then(response => {
-      if (response.status === 401) {
-        throw new Error('Unauthenticated');
-      }
-      return response;
+      if (response.status === 401) throw new Error('Unauthenticated');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
     })
-    .then(response => response.json())
     .then(data => {
-      let { stats } = data;
+      if (statusEl) {
+        clearLoadingTimer(statusEl);
+        statusEl.replaceChildren();
+        statusEl.classList.add('d-none');
+      }
+
+      let { stats = [] } = data;
       if (filterLowData) {
         stats = stats.filter(stat => stat.count >= 5);
       }
+
+      if (stats.length === 0) {
+        if (statusEl) {
+          statusEl.classList.remove('d-none');
+          statusEl.innerHTML = '<div class="c-empty">Not enough bonus data points match these filters yet. Try unchecking the 5-question minimum or widening the date range.</div>';
+        }
+        return;
+      }
+
+      if (chartsEl) chartsEl.classList.remove('d-none');
 
       if (cumulative) {
         questionCountChart.data = {
@@ -52,6 +77,19 @@ function showBonusGraphStats ({ cumulative = false, difficulties = '', filterLow
       questionCountChart.update();
       ppbChart.update();
       resultPerBonus.update();
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      if (statusEl) {
+        statusEl.classList.remove('d-none');
+        renderLoadError(statusEl, {
+          title: 'Could not load bonus graph',
+          message: error.message === 'Unauthenticated'
+            ? 'Please sign in to view your progress graphs.'
+            : 'Check your connection and try again.',
+          onRetry: () => showBonusGraphStats(params)
+        });
+      }
     });
 }
 

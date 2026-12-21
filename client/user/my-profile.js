@@ -1,4 +1,5 @@
 import account from '../accounts.js';
+import { renderLoadError, showToast } from '../utilities/motion.js';
 
 let allSchools = [];
 
@@ -22,10 +23,13 @@ function renderCurrent (school) {
   }
 }
 
-function showSaved () {
+function showSaved (msg = 'School updated.') {
   const flag = document.getElementById('school-saved');
-  flag.classList.remove('d-none');
-  setTimeout(() => flag.classList.add('d-none'), 1500);
+  if (flag) {
+    flag.classList.remove('d-none');
+    setTimeout(() => flag.classList.add('d-none'), 1600);
+  }
+  showToast(msg, { type: 'success' });
 }
 
 function suggestions (query) {
@@ -60,40 +64,46 @@ async function pickSchool (id, name, state) {
   input.value = `${name} (${state})`;
   document.getElementById('school-suggestions').classList.add('d-none');
 
-  const response = await fetch('/auth/set-school', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ school_id: id })
-  });
-  if (!response.ok) {
-    alert('Failed to save school.');
-    return;
+  try {
+    const response = await fetch('/auth/set-school', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ school_id: id })
+    });
+    if (!response.ok) throw new Error(`set-school ${response.status}`);
+    renderCurrent({ _id: id, name, state });
+    showSaved(`Saved school: ${name}`);
+  } catch (_err) {
+    showToast('Failed to save school. Please try again.', { type: 'error' });
   }
-  renderCurrent({ _id: id, name, state });
-  showSaved();
 }
 
 async function clearSchool () {
-  const response = await fetch('/auth/set-school', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ school_id: '' })
-  });
-  if (!response.ok) {
-    alert('Failed to clear school.');
-    return;
+  try {
+    const response = await fetch('/auth/set-school', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ school_id: '' })
+    });
+    if (!response.ok) throw new Error(`set-school ${response.status}`);
+    document.getElementById('school-input').value = '';
+    renderCurrent(null);
+    showSaved('School cleared.');
+  } catch (_err) {
+    showToast('Failed to clear school. Please try again.', { type: 'error' });
   }
-  document.getElementById('school-input').value = '';
-  renderCurrent(null);
-  showSaved();
 }
 
-fetch('/auth/get-profile')
-  .then(response => response.json())
-  .then(data => {
+async function loadMyProfile () {
+  const errSlot = document.getElementById('profile-error-slot');
+  if (errSlot) errSlot.replaceChildren();
+  try {
+    const response = await fetch('/auth/get-profile');
+    if (!response.ok) throw new Error(`get-profile ${response.status}`);
+    const data = await response.json();
     document.getElementById('display-name').textContent = data.user.username;
     document.getElementById('username').textContent = data.user.username;
-    document.getElementById('email').textContent = data.user.email;
+    document.getElementById('email').textContent = data.user.email || '—';
 
     if (data.user.admin) {
       document.getElementById('admin-link').classList.remove('d-none');
@@ -102,7 +112,21 @@ fetch('/auth/get-profile')
     if (data.user.school) {
       renderCurrent(data.user.school);
     }
-  });
+  } catch (_err) {
+    document.getElementById('display-name').textContent = 'My Profile';
+    document.getElementById('username').textContent = '—';
+    document.getElementById('email').textContent = '—';
+    if (errSlot) {
+      renderLoadError(errSlot, {
+        title: 'Could not load your profile',
+        message: 'Check your connection and try again.',
+        onRetry: loadMyProfile
+      });
+    }
+  }
+}
+
+loadMyProfile();
 
 fetch('/api/schools')
   .then(response => response.json())

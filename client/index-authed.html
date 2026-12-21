@@ -85,14 +85,14 @@
         </header>
 
         <!-- Stat tiles. Populated from /auth/user-stats/tossup and
-             /auth/user-stats/tossup-graph; they render as em-dashes until
-             those resolve, and stay that way for a user with no buzzes. -->
+             /auth/user-stats/tossup-graph; inline shimmers resolve cleanly to
+             stats or em-dashes for a user with no buzzes yet. -->
         <section class="dash-tiles" id="dash-tiles" aria-label="Your statistics">
             <div class="dash-tile" data-tile="heard">
                 <div class="dash-tile-row">
                     <div>
                         <div class="dash-tile-lbl">Questions read</div>
-                        <div class="dash-tile-val" id="tile-heard">—</div>
+                        <div class="dash-tile-val" id="tile-heard"><span class="m-skeleton m-skeleton--inline-stat" aria-hidden="true"></span></div>
                     </div>
                     <svg class="dash-spark" id="spark-heard" viewBox="0 0 120 36" aria-hidden="true"></svg>
                 </div>
@@ -102,7 +102,7 @@
                 <div class="dash-tile-row">
                     <div>
                         <div class="dash-tile-lbl">Accuracy</div>
-                        <div class="dash-tile-val" id="tile-accuracy">—</div>
+                        <div class="dash-tile-val" id="tile-accuracy"><span class="m-skeleton m-skeleton--inline-stat" aria-hidden="true"></span></div>
                     </div>
                     <svg class="dash-spark" id="spark-accuracy" viewBox="0 0 120 36" aria-hidden="true"></svg>
                 </div>
@@ -112,7 +112,7 @@
                 <div class="dash-tile-row">
                     <div>
                         <div class="dash-tile-lbl">Avg celerity</div>
-                        <div class="dash-tile-val" id="tile-celerity">—</div>
+                        <div class="dash-tile-val" id="tile-celerity"><span class="m-skeleton m-skeleton--inline-stat" aria-hidden="true"></span></div>
                     </div>
                     <svg class="dash-spark" id="spark-celerity" viewBox="0 0 120 36" aria-hidden="true"></svg>
                 </div>
@@ -122,7 +122,7 @@
                 <div class="dash-tile-row">
                     <div>
                         <div class="dash-tile-lbl">Performance points</div>
-                        <div class="dash-tile-val" id="tile-pp">—</div>
+                        <div class="dash-tile-val" id="tile-pp"><span class="m-skeleton m-skeleton--inline-stat" aria-hidden="true"></span></div>
                     </div>
                     <svg class="dash-spark" id="spark-pp" viewBox="0 0 120 36" aria-hidden="true"></svg>
                 </div>
@@ -135,20 +135,14 @@
             <div class="dash-col">
                 <section class="dash-card">
                     <div class="dash-card-hdr"><span>Recent activity</span><a href="/user/stats/tossups">Full history →</a></div>
-                    <div id="home-recent">
-                        <div class="empty-state">
-                            <span>No recent activity yet — start reading to see your last tossups here.</span>
-                        </div>
-                    </div>
+                    <div id="home-recent"></div>
                 </section>
 
                 <section class="dash-card dash-card-pad">
                     <div class="dash-card-hdr dash-card-hdr-flush">
                         <span>Category breakdown</span><a href="/user/stats/tossups">Detail →</a>
                     </div>
-                    <div id="dash-cats">
-                        <div class="empty-state"><span>Loading your category stats…</span></div>
-                    </div>
+                    <div id="dash-cats"></div>
                 </section>
 
                 <section class="dash-card dash-card-pad">
@@ -166,9 +160,7 @@
             <div class="dash-col">
                 <section class="dash-card">
                     <div class="dash-card-hdr"><span>Starred questions</span><a href="/user/stars/tossups">All tossups →</a></div>
-                    <div id="home-stars">
-                        <div class="empty-state"><span>Loading…</span></div>
-                    </div>
+                    <div id="home-stars"></div>
                     <div class="home-stars-foot">
                         <a href="/user/stars/tossups">Starred tossups <b id="stars-tossups-count"></b></a>
                         <a href="/user/stars/bonuses">Starred bonuses <b id="stars-bonuses-count"></b></a>

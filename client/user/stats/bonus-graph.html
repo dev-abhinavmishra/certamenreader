@@ -2,7 +2,7 @@
 <html lang="en">
 
 <head>
-    <title>Certamen Reader</title>
+    <title>Bonus Graph — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="View personalized stats in a graphical format.">
@@ -26,6 +26,7 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
@@ -75,7 +76,22 @@
         </div>
     </nav>
 
-    <div class="container-xl mt-3 mb-5 pb-5">
+    <main id="main-content" class="container-xl mt-4 mb-5 pb-5">
+        <header class="c-page-head user-page-head">
+            <span class="c-page-head__eyebrow">Statistics</span>
+            <div class="user-page-head__row">
+                <div>
+                    <h1>Bonus <em>progress</em></h1>
+                    <p>Track bonus volume, points per bonus, and part accuracy over time.</p>
+                </div>
+                <nav class="user-subnav" aria-label="Statistics sections">
+                    <a class="user-subnav__link" href="/user/stats/tossups">Tossups</a>
+                    <a class="user-subnav__link" href="/user/stats/bonuses">Bonuses</a>
+                    <a class="user-subnav__link" href="/user/stats/tossup-graph">Tossup Graph</a>
+                    <a class="user-subnav__link is-active" href="/user/stats/bonus-graph" aria-current="page">Bonus Graph</a>
+                </nav>
+            </div>
+        </header>
         <form class="mb-3 mb-md-0" id="form">
             <div class="row">
                 <div class="col-12 col-md-6 mb-2">
@@ -130,6 +146,8 @@
                 </div>
             </div>
         </form>
+        <div id="graph-status" class="my-3"></div>
+        <div id="graph-charts">
         <div class="row mb-5">
             <div class="col-12">
                 <canvas id="question-count"></canvas>
@@ -145,7 +163,8 @@
                 <canvas id="result-per-bonus"></canvas>
             </div>
         </div>
-    </div>
+        </div>
+    </main>
 
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
     <script type="module" src="/script.js"></script>

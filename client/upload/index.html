@@ -2,10 +2,10 @@
 <html lang="en">
 
 <head>
-    <title>Upload Questions - Certamen Reader</title>
+    <title>Upload Packet — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Upload certamen question sets.">
+    <meta name="description" content="Upload private Certamen question sets in DOCX, PDF, or TXT format.">
 
     <link href="/apple-touch-icon.png" rel="apple-touch-icon">
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
@@ -22,6 +22,7 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
@@ -72,55 +73,74 @@
         </div>
     </nav>
 
-    <form id="upload-form" class="up">
-        <div class="up-hdr">
-            <div>
-                <h1>Upload a packet</h1>
-                <p>Upload a <b>.docx</b>, <b>.pdf</b>, or <b>.txt</b> file. You can review the questions on the right before publishing.</p>
-            </div>
-        </div>
+    <main id="main-content">
+        <form id="upload-form" class="up" novalidate>
+            <header class="c-page-head up-hdr">
+                <div>
+                    <span class="c-page-head__eyebrow">Custom packets</span>
+                    <h1>Upload a <em>packet</em></h1>
+                    <p>Import a <b>.docx</b>, <b>.pdf</b>, or <b>.txt</b> file and preview parsed tossups &amp; boni before saving.</p>
+                </div>
+            </header>
 
-        <div class="up-col">
-            <div class="up-card">
-                <div class="up-step" data-active="true"><span class="n">1</span> Source file</div>
-                <label class="up-drop" for="file-input" id="file-drop">
-                    <div class="up-drop-ico">⇪</div>
-                    <div class="up-drop-title">Drop a packet here</div>
-                    <div class="up-drop-sub">or <b>click to browse</b> · .pdf, .docx, .txt up to 10 MB</div>
-                </label>
-                <input type="file" id="file-input" style="display:none"
-                    accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" required>
-                <div id="file-selected" class="mt-2 text-muted" style="font-family: var(--font-mono); font-size: 0.78rem;"></div>
-            </div>
-
-            <div class="up-card">
-                <div class="up-step"><span class="n">2</span> Metadata</div>
-                <div class="up-form">
-                    <div class="up-row">
-                        <label for="set-name">Set name</label>
-                        <input type="text" id="set-name" placeholder="e.g. Yale Intermediate 2023" required>
-                    </div>
-                    <div class="up-row-2col">
-                        <div class="up-row">
-                            <label for="year">Year</label>
-                            <input type="text" id="year" required>
-                        </div>
-                        <div class="up-row">
-                            <label for="difficulty">Difficulty</label>
-                            <select id="difficulty" required>
-                                <option value="novice">Novice (1)</option>
-                                <option value="intermediate" selected>Intermediate (5)</option>
-                                <option value="advanced">Advanced (10)</option>
-                            </select>
-                        </div>
-                    </div>
+            <div class="m-reveal up-banner-wrap" id="upload-validation-wrap" data-open="false" aria-hidden="true">
+                <div class="m-reveal__inner">
+                    <div class="up-validation-banner" id="upload-validation-banner" role="alert"></div>
                 </div>
             </div>
 
-            <div class="up-card">
-                <div class="up-step"><span class="n">3</span> Expected format</div>
-                <p class="mb-2" style="font-size: 0.82rem; color: var(--ink-muted);">The parser expects questions formatted like this:</p>
-                <pre class="p-3 rounded" style="background: var(--bg-sunken); color: var(--ink-dim); font-family: var(--font-mono); font-size: 0.78rem; border: 1px solid var(--border-soft);"><code>Round One
+            <div class="up-col">
+                <div class="up-card">
+                    <div class="up-step" data-active="true"><span class="n">1</span> Source file</div>
+                    <label class="up-drop" for="file-input" id="file-drop">
+                        <div class="up-drop-ico">⇪</div>
+                        <div class="up-drop-title">Drop a packet here</div>
+                        <div class="up-drop-sub">or <b>click to browse</b> · .pdf, .docx, .txt up to 10 MB</div>
+                    </label>
+                    <input type="file" id="file-input" style="display:none"
+                        accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" required>
+                    <div id="file-selected" class="mt-2 text-muted" style="font-family: var(--font-mono); font-size: 0.78rem;"></div>
+                </div>
+
+                <div class="up-card">
+                    <div class="up-step"><span class="n">2</span> Metadata &amp; visibility</div>
+                    <div class="up-form">
+                        <div class="up-row">
+                            <label for="set-name">Set name</label>
+                            <input type="text" id="set-name" placeholder="e.g. Yale Intermediate 2023" required>
+                        </div>
+                        <div class="up-row-2col">
+                            <div class="up-row">
+                                <label for="year">Year</label>
+                                <input type="text" id="year" required>
+                            </div>
+                            <div class="up-row">
+                                <label for="difficulty">Difficulty</label>
+                                <select id="difficulty" required>
+                                    <option value="novice">Novice (1)</option>
+                                    <option value="intermediate" selected>Intermediate (5)</option>
+                                    <option value="advanced">Advanced (10)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="up-visibility" role="note" aria-label="Upload visibility">
+                        <div class="up-visibility__badges">
+                            <span class="up-visibility__pill up-visibility__pill--private">Private to your account</span>
+                            <span class="up-visibility__pill up-visibility__pill--muted">Public sets are admin-curated</span>
+                        </div>
+                        <p class="up-visibility__text">
+                            Only you can search, browse, or select this set in Singleplayer, Multiplayer, and Tournaments.
+                            Questions from private uploads stay redacted on public profiles and do not award public PP.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="up-card">
+                    <div class="up-step"><span class="n">3</span> Expected format</div>
+                    <p class="mb-2" style="font-size: 0.82rem; color: var(--ink-muted);">The parser expects questions formatted like this:</p>
+                    <pre class="p-3 rounded" style="background: var(--bg-sunken); color: var(--ink-dim); font-family: var(--font-mono); font-size: 0.78rem; border: 1px solid var(--border-soft);"><code>Round One
 
 1. What verb means "to give" in Latin?
 DO - GIVE
@@ -128,25 +148,48 @@ B1: What derivative of do means "to unintentionally reveal"?
 BETRAY
 B2: What derivative of do refers to property brought by a bride?
 DOWRY</code></pre>
-                <p class="mt-2" style="font-size: 0.78rem; color: var(--ink-faint);">Questions numbered (1., 2., TU:). Answers on their own line in ALL CAPS. Bonuses marked B1:, B2:.</p>
+                    <p class="mt-2" style="font-size: 0.78rem; color: var(--ink-faint);">Questions numbered (1., 2., TU:). Answers on their own line in ALL CAPS. Bonuses marked B1:, B2:.</p>
+                </div>
             </div>
-        </div>
 
-        <div class="up-card" style="align-self: start;">
-            <div class="up-step" id="preview-step"><span class="n">4</span> Preview <small id="preview-count" style="margin-left: auto; color: var(--ink-faint); font-family: var(--font-mono); letter-spacing: 0; text-transform: none; font-size: 0.7rem;">waiting for file</small></div>
-            <div id="preview-section">
-                <div id="preview-content" class="up-preview-empty">A sample of your parsed questions will show here once you upload a file.</div>
+            <div class="up-card" style="align-self: start;">
+                <div class="up-step" id="preview-step"><span class="n">4</span> Preview <small id="preview-count" style="margin-left: auto; color: var(--ink-faint); font-family: var(--font-mono); letter-spacing: 0; text-transform: none; font-size: 0.7rem;">waiting for file</small></div>
+                <div id="preview-section">
+                    <div id="preview-content" class="up-preview-empty">A sample of your parsed questions will show here once you click Preview.</div>
+                </div>
+                <div id="result-section" class="d-none mt-3">
+                    <div class="alert" id="result-alert" role="alert"></div>
+                </div>
             </div>
-            <div id="result-section" class="d-none mt-3">
-                <div class="alert" id="result-alert" role="alert"></div>
-            </div>
-        </div>
 
-        <div class="up-actions">
-            <button type="button" class="btn btn-outline-primary" id="preview-btn">Preview</button>
-            <button type="submit" class="btn btn-primary" id="upload-btn">Upload</button>
-        </div>
-    </form>
+            <div class="m-reveal up-confirm-wrap" id="upload-confirm-wrap" data-open="false" aria-hidden="true">
+                <div class="m-reveal__inner">
+                    <div class="up-confirm-bar">
+                        <span class="up-confirm-bar__text" id="upload-confirm-text"></span>
+                        <div class="up-confirm-bar__actions">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="upload-confirm-cancel">Cancel</button>
+                            <button type="button" class="btn btn-sm btn-primary" id="upload-confirm-go">Confirm upload</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="up-actions">
+                <button type="button" class="btn btn-outline-primary m-pressable" id="preview-btn">Preview</button>
+                <button type="submit" class="btn btn-primary m-pressable" id="upload-btn">Upload private set</button>
+            </div>
+        </form>
+
+        <section class="up-mysets-section" aria-labelledby="my-sets-heading">
+            <div class="up-card">
+                <div class="c-head">
+                    <span id="my-sets-heading">Your uploaded sets</span>
+                    <a class="c-head__action" href="/db/sets">Browse all sets →</a>
+                </div>
+                <div id="my-uploaded-sets"></div>
+            </div>
+        </section>
+    </main>
 
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
     <script type="module" src="/script.js"></script>

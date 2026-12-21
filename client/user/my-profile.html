@@ -2,10 +2,10 @@
 <html lang="en">
 
 <head>
-    <title>Certamen Reader</title>
+    <title>My Profile — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="">
+    <meta name="description" content="Manage your CertamenReader profile, school, stats, and saved questions.">
 
     <link href="/apple-touch-icon.png" rel="apple-touch-icon">
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
@@ -22,6 +22,7 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
@@ -71,12 +72,14 @@
         </div>
     </nav>
 
-    <main class="settings-page profile-home">
-        <header class="settings-hdr">
-            <span class="ed-eyebrow">Profile</span>
-            <h1 id="display-name"></h1>
-            <p>Your public identity, stats, and saved questions.</p>
+    <main id="main-content" class="settings-page profile-home">
+        <header class="c-page-head">
+            <span class="c-page-head__eyebrow">Profile</span>
+            <h1 id="display-name"><span class="m-skeleton m-skeleton--inline-stat" style="width:160px;height:1.8rem" aria-hidden="true"></span></h1>
+            <p>Your public identity, school affiliation, stats, and saved questions.</p>
         </header>
+
+        <div id="profile-error-slot"></div>
 
         <div class="settings-grid">
             <section class="settings-card">
@@ -86,14 +89,14 @@
                         <div class="settings-label">Username</div>
                         <div class="settings-hint">This is your public name on leaderboards.</div>
                     </div>
-                    <strong id="username"></strong>
+                    <strong id="username"><span class="m-skeleton m-skeleton--inline-stat" style="width:96px;height:1rem" aria-hidden="true"></span></strong>
                 </div>
                 <div class="settings-row">
                     <div>
                         <div class="settings-label">Google account</div>
                         <div class="settings-hint">Visible only to you and admins.</div>
                     </div>
-                    <strong id="email"></strong>
+                    <strong id="email"><span class="m-skeleton m-skeleton--inline-stat" style="width:150px;height:1rem" aria-hidden="true"></span></strong>
                 </div>
                 <div class="d-flex gap-2 flex-wrap mt-3">
                     <button class="btn btn-primary" id="logout" type="button">Logout</button>

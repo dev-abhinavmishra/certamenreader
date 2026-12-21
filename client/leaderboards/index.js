@@ -1,3 +1,5 @@
+import { clearLoadingTimer, initSegmented, renderLoadError, renderLoading } from '../utilities/motion.js';
+
 const listEl = document.getElementById('lb-list');
 const tabsEl = document.getElementById('lb-tabs');
 
@@ -6,17 +8,26 @@ function escapeHtml (s) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 }
+
 function initials (name) {
   if (!name) return '?';
   const parts = name.trim().split(/\s+/);
   return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
 }
 
+let reqSeq = 0;
+
 async function load (category) {
-  listEl.innerHTML = '<div class="lb-empty">Loading…</div>';
+  const mySeq = ++reqSeq;
+  renderLoading(listEl, 'table', 8, { slowText: 'Still loading leaderboard…' });
+
   try {
     const url = `/auth/leaderboard?limit=100${category ? `&category=${encodeURIComponent(category)}` : ''}`;
-    const { leaderboard } = await fetch(url).then(r => r.json());
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`leaderboard ${res.status}`);
+    const { leaderboard } = await res.json();
+    if (mySeq !== reqSeq) return;
+    clearLoadingTimer(listEl);
 
     if (!leaderboard || leaderboard.length === 0) {
       listEl.innerHTML = `<div class="lb-empty">No buzzes recorded in <em>${escapeHtml(category || 'this category')}</em> yet — be the first to land on the board.</div>`;
@@ -44,24 +55,19 @@ async function load (category) {
         </a>
       `;
     }).join('');
-  } catch (err) {
-    listEl.innerHTML = '<div class="lb-empty">Could not load leaderboard.</div>';
+  } catch (_err) {
+    if (mySeq !== reqSeq) return;
+    renderLoadError(listEl, {
+      title: 'Could not load leaderboard',
+      message: 'Check your connection and try again.',
+      onRetry: () => load(category)
+    });
   }
 }
 
-if (tabsEl) {
-  tabsEl.addEventListener('click', (e) => {
-    const tab = e.target.closest('.lb-tab');
-    if (!tab) return;
-    tabsEl.querySelectorAll('.lb-tab').forEach(t => {
-      t.removeAttribute('data-active');
-      t.setAttribute('aria-selected', 'false');
-    });
-    tab.setAttribute('data-active', 'true');
-    tab.setAttribute('aria-selected', 'true');
-    load(tab.dataset.cat);
-  });
-}
+initSegmented(tabsEl, (category) => {
+  load(category);
+});
 
-const initial = tabsEl?.querySelector('.lb-tab[data-active="true"]')?.dataset.cat || 'Mythology';
+const initial = tabsEl?.querySelector('.m-segmented__btn[aria-selected="true"]')?.dataset.value || 'Mythology';
 load(initial);

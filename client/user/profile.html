@@ -22,6 +22,7 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
@@ -66,9 +67,9 @@
         </div>
     </nav>
 
-    <div class="profile-page" id="profile-root">
-        <div class="lb-empty">Loading profile…</div>
-    </div>
+    <main id="main-content" class="profile-page">
+        <div id="profile-root"></div>
+    </main>
 
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
     <script type="module" src="/script.js"></script>

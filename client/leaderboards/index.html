@@ -72,12 +72,12 @@
             <h1>Top <em>players</em></h1>
         </header>
 
-        <div class="lb-tabs" id="lb-tabs" role="tablist" aria-label="Leaderboard category">
-            <button type="button" role="tab" class="lb-tab" data-cat="Mythology" data-active="true" aria-selected="true">Mythology</button>
-            <button type="button" role="tab" class="lb-tab" data-cat="Roman History" aria-selected="false">History</button>
-            <button type="button" role="tab" class="lb-tab" data-cat="Latin Literature" aria-selected="false">Literature</button>
-            <button type="button" role="tab" class="lb-tab" data-cat="Language" aria-selected="false">Language</button>
-            <button type="button" role="tab" class="lb-tab" data-cat="Culture" aria-selected="false">Culture</button>
+        <div class="m-segmented lb-segmented" id="lb-tabs" role="tablist" aria-label="Leaderboard category">
+            <button type="button" role="tab" class="m-segmented__btn is-active" data-value="Mythology" data-cat="Mythology" aria-selected="true">Mythology</button>
+            <button type="button" role="tab" class="m-segmented__btn" data-value="Roman History" data-cat="Roman History" aria-selected="false">History</button>
+            <button type="button" role="tab" class="m-segmented__btn" data-value="Latin Literature" data-cat="Latin Literature" aria-selected="false">Literature</button>
+            <button type="button" role="tab" class="m-segmented__btn" data-value="Language" data-cat="Language" aria-selected="false">Language</button>
+            <button type="button" role="tab" class="m-segmented__btn" data-value="Culture" data-cat="Culture" aria-selected="false">Culture</button>
         </div>
 
         <div class="lb-list-hdr">
@@ -87,9 +87,7 @@
             <div class="num">best buzz</div>
             <div class="num">total PP</div>
         </div>
-        <div id="lb-list">
-            <div class="lb-empty">Loading…</div>
-        </div>
+        <div id="lb-list"></div>
     </main>
 
     <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
