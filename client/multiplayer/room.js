@@ -22,9 +22,16 @@ import {
 } from '../utilities/motion.js';
 
 const DIFFICULTY_LABELS = {
-  1: 'Novice', 2: 'Novice', 3: 'Novice',
-  4: 'Intermediate', 5: 'Intermediate', 6: 'Intermediate',
-  7: 'Advanced', 8: 'Advanced', 9: 'Advanced', 10: 'Advanced'
+  1: 'Novice',
+  2: 'Novice',
+  3: 'Novice',
+  4: 'Intermediate',
+  5: 'Intermediate',
+  6: 'Intermediate',
+  7: 'Advanced',
+  8: 'Advanced',
+  9: 'Advanced',
+  10: 'Advanced'
 };
 
 const defaults = {
@@ -1214,7 +1221,7 @@ function socketOnNext (message) {
     createTossupCard(tossup);
     historyCount++;
     historyCountEl.textContent = String(historyCount);
-    requestAnimationFrame(() => railTabsSeg.sync(true));
+    window.requestAnimationFrame(() => railTabsSeg.sync(true));
   }
 
   tossup = message.tossup || {};

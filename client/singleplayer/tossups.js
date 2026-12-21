@@ -116,7 +116,6 @@ const actionRoundLink = document.getElementById('action-round-link');
 
 const bonusRevealWrapEl = document.getElementById('bonus-reveal-wrap');
 const bonusPartsEl = document.getElementById('bonus-parts');
-const bonusBodyEl = document.getElementById('bonus-body');
 const bonusQuestionEl = document.getElementById('bonus-question');
 const bonusAnswerRevealEl = document.getElementById('bonus-answer-reveal');
 const bonusAnswerEl = document.getElementById('bonus-answer');
@@ -168,7 +167,6 @@ let bonusCorrect = 0;
 let bonusTotal = 0;
 let bonusPointsPerPart = [];
 let bonusPartStates = []; // 'upcoming' | 'active' | 'correct' | 'missed'
-let inBonusPhase = false;
 
 const previous = {
   isCorrect: true,
@@ -1301,7 +1299,6 @@ function hideBonusSection () {
   bonusScoreEl.textContent = '';
   bonusProgressEl.textContent = '';
   bonusPartsEl.innerHTML = '';
-  inBonusPhase = false;
   currentBonus = null;
   currentBonusPart = 0;
   bonusPointsPerPart = [];
@@ -1351,7 +1348,6 @@ async function startBonusPhase (wasCorrect) {
   bonusTotal = bonus.parts.length;
   bonusPointsPerPart = new Array(bonus.parts.length).fill(0);
   bonusPartStates = new Array(bonus.parts.length).fill('upcoming');
-  inBonusPhase = true;
 
   setReveal(bonusRevealWrapEl, true);
   showBonusPart();
@@ -1504,7 +1500,6 @@ function advanceBonusPart () {
 }
 
 async function finishBonusPhase () {
-  inBonusPhase = false;
   bonusScoreEl.textContent = `Bonus complete: ${bonusCorrect}/${bonusTotal} correct (${bonusCorrect * 5} pts)`;
   setBarPhase('resolved');
 

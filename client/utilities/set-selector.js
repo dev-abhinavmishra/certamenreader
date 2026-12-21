@@ -307,7 +307,7 @@ export function initSetSelector ({
       activeScope = 'all';
       segmented.setValue('all', { silent: true });
     }
-    requestAnimationFrame(() => segmented.sync(true));
+    window.requestAnimationFrame(() => segmented.sync(true));
   }
 
   function rebuildBoundsAndTournaments () {

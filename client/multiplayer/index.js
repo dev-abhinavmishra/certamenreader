@@ -64,7 +64,7 @@ function updateCounts () {
   document.getElementById('count-all').textContent = String(all);
   document.getElementById('count-active').textContent = String(active);
   document.getElementById('count-permanent').textContent = String(perm);
-  requestAnimationFrame(() => filterSeg.sync(true));
+  window.requestAnimationFrame(() => filterSeg.sync(true));
 }
 
 function renderRooms () {

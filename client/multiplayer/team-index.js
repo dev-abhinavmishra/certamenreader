@@ -49,7 +49,7 @@ function updateCounts () {
   const active = cachedRooms.filter(r => r.onlineCount > 0).length;
   document.getElementById('count-all').textContent = String(all);
   document.getElementById('count-active').textContent = String(active);
-  requestAnimationFrame(() => filterSeg.sync(true));
+  window.requestAnimationFrame(() => filterSeg.sync(true));
 }
 
 function renderRooms () {
