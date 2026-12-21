@@ -1625,14 +1625,6 @@ function QueryForm () {
     });
   }
 
-  function runQuickCategory (cat) {
-    setCategories([cat]);
-    setTossupPage(1);
-    setBonusPage(1);
-    const cfg = buildCurrentConfig({ categories: [cat], tossupPagination: 1, bonusPagination: 1, activeTab: 'tossups' });
-    executeQuery(cfg, { target: 'both', pushHistory: true, recordRecent: true });
-  }
-
   function runRecentSearch (item) {
     const parsed = parseStateFromUrl(item.search);
     setQueryString(parsed.queryString);
@@ -2265,9 +2257,9 @@ function QueryForm () {
         </div>
       )}
 
-      {/* ── Pre-Search Alive Landing State ── */}
+      {/* ── Pre-Search State ── */}
       {!hasSearched && !currentlySearching && !errorMessage && (
-        <section className='db-presearch' aria-label='Quick ways to explore the database'>
+        <section className='db-presearch' aria-label='Recent searches and keyboard shortcuts'>
           {recentSearches.length > 0 && (
             <div className='db-pre-block'>
               <div className='db-pre-hdr'>
@@ -2289,39 +2281,6 @@ function QueryForm () {
               </div>
             </div>
           )}
-
-          <div className='db-pre-block'>
-            <div className='db-pre-hdr'>
-              <span>Jump into a category</span>
-            </div>
-            <div className='db-starter-cats'>
-              {CATEGORIES.map(cat => (
-                <button
-                  key={cat}
-                  type='button'
-                  className='cat-chip db-starter-chip m-pressable'
-                  data-cat={cat}
-                  data-on='false'
-                  onClick={() => runQuickCategory(cat)}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className='db-pre-cards'>
-            <a className='db-pre-card' href='/db/sets'>
-              <span className='ed-eyebrow'>Browse</span>
-              <strong>Explore all tournament sets</strong>
-              <span>Read complete rounds or jump straight into Singleplayer practice.</span>
-            </a>
-            <a className='db-pre-card' href='/source-check'>
-              <span className='ed-eyebrow'>Verify</span>
-              <strong>Source Check</strong>
-              <span>Verify a certamen fact or tossup clue with page citations from NJCL source books.</span>
-            </a>
-          </div>
 
           <div className='db-kbd-strip'>
             <span><kbd>/</kbd> Search</span>

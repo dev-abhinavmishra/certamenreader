@@ -1821,22 +1821,6 @@ function QueryForm() {
       randomize: false
     });
   }
-  function runQuickCategory(cat) {
-    setCategories([cat]);
-    setTossupPage(1);
-    setBonusPage(1);
-    const cfg = buildCurrentConfig({
-      categories: [cat],
-      tossupPagination: 1,
-      bonusPagination: 1,
-      activeTab: 'tossups'
-    });
-    executeQuery(cfg, {
-      target: 'both',
-      pushHistory: true,
-      recordRecent: true
-    });
-  }
   function runRecentSearch(item) {
     const parsed = parseStateFromUrl(item.search);
     setQueryString(parsed.queryString);
@@ -2478,7 +2462,7 @@ function QueryForm() {
     onClick: () => setErrorMessage(null)
   }, "Dismiss"))), !hasSearched && !currentlySearching && !errorMessage && /*#__PURE__*/React.createElement("section", {
     className: "db-presearch",
-    "aria-label": "Quick ways to explore the database"
+    "aria-label": "Recent searches and keyboard shortcuts"
   }, recentSearches.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "db-pre-block"
   }, /*#__PURE__*/React.createElement("div", {
@@ -2498,31 +2482,6 @@ function QueryForm() {
     className: "db-recent-pill__go",
     "aria-hidden": "true"
   }, "\u2192"))))), /*#__PURE__*/React.createElement("div", {
-    className: "db-pre-block"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "db-pre-hdr"
-  }, /*#__PURE__*/React.createElement("span", null, "Jump into a category")), /*#__PURE__*/React.createElement("div", {
-    className: "db-starter-cats"
-  }, CATEGORIES.map(cat => /*#__PURE__*/React.createElement("button", {
-    key: cat,
-    type: "button",
-    className: "cat-chip db-starter-chip m-pressable",
-    "data-cat": cat,
-    "data-on": "false",
-    onClick: () => runQuickCategory(cat)
-  }, cat)))), /*#__PURE__*/React.createElement("div", {
-    className: "db-pre-cards"
-  }, /*#__PURE__*/React.createElement("a", {
-    className: "db-pre-card",
-    href: "/db/sets"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "ed-eyebrow"
-  }, "Browse"), /*#__PURE__*/React.createElement("strong", null, "Explore all tournament sets"), /*#__PURE__*/React.createElement("span", null, "Read complete rounds or jump straight into Singleplayer practice.")), /*#__PURE__*/React.createElement("a", {
-    className: "db-pre-card",
-    href: "/source-check"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "ed-eyebrow"
-  }, "Verify"), /*#__PURE__*/React.createElement("strong", null, "Source Check"), /*#__PURE__*/React.createElement("span", null, "Verify a certamen fact or tossup clue with page citations from NJCL source books."))), /*#__PURE__*/React.createElement("div", {
     className: "db-kbd-strip"
   }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "/"), " Search"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "J"), " / ", /*#__PURE__*/React.createElement("kbd", null, "K"), " Navigate"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "A"), " Reveal answer"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "B"), " Linked boni"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "S"), " Star"), /*#__PURE__*/React.createElement("button", {
     type: "button",
