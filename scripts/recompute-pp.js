@@ -81,7 +81,7 @@ async function main () {
     .map(u => [String(u._id), u.username]));
 
   // Oldest first, so "seen before" matches the order the plays happened.
-  const cursor = tossupData
+  const plays = await tossupData
     .find({}, {
       projection: {
         _id: 1, isCorrect: 1, celerity: 1, difficulty: 1, packetName: 1,
@@ -90,7 +90,10 @@ async function main () {
         pp: 1, replay: 1, ppReason: 1, selfGraded: 1, gradedIncorrect: 1, pointValue: 1
       }
     })
-    .sort({ recordedAt: 1, _id: 1 });
+    .toArray();
+  // Oldest first, sorted here: this much history is over the server's sort limit.
+  const playedAt = row => row.recordedAt ? new Date(row.recordedAt).getTime() : 0;
+  plays.sort((a, b) => playedAt(a) - playedAt(b) || (String(a._id) < String(b._id) ? -1 : 1));
 
   const seen = new Set();
   const reasons = {};
@@ -106,7 +109,7 @@ async function main () {
     if (correct) m.correct++;
   };
 
-  for await (const row of cursor) {
+  for await (const row of plays) {
     processed++;
     const user = String(row.user_id);
     const key = `${user}|${row.tossup_id}`;
