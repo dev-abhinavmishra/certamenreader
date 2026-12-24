@@ -5,7 +5,7 @@
     <title>Singleplayer — Certamen Reader</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="A text-based certamen packet reader to read tossups to yourself.">
+    <meta name="description" content="A certamen packet reader to read tossups to yourself, or hear them aloud with voice mode.">
 
     <link href="/apple-touch-icon.png" rel="apple-touch-icon">
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
@@ -202,6 +202,27 @@
                     </div>
                 </div>
 
+                <div class="sb-sec" data-section="voice">
+                    <div class="sb-sec-hdr"><button type="button" class="sb-sec-toggle" aria-expanded="true" aria-controls="sb-body-voice">Voice reader</button></div>
+                    <div class="m-reveal sb-sec-body" id="sb-body-voice" data-open="true">
+                        <div class="m-reveal__inner">
+                            <div class="toggles">
+                                <label class="toggle-row"><span>Read questions aloud</span>
+                                    <input type="checkbox" id="toggle-voice-mode"><span class="toggle-switch"></span>
+                                </label>
+                                <label class="toggle-row" data-on="true"><span>Read answers aloud</span>
+                                    <input type="checkbox" id="toggle-read-answer-aloud" checked><span class="toggle-switch"></span>
+                                </label>
+                                <label class="toggle-row"><span>Answer by voice</span>
+                                    <input type="checkbox" id="toggle-voice-input"><span class="toggle-switch"></span>
+                                </label>
+                            </div>
+                            <div id="voice-controls" class="mt-2"></div>
+                            <div class="small text-muted mt-1">Stops on Buzz or Skip. P pauses, V repeats.</div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="sb-sec" data-section="shortcuts">
                     <div class="sb-sec-hdr"><button type="button" class="sb-sec-toggle" aria-expanded="true" aria-controls="sb-body-shortcuts">Shortcuts</button></div>
                     <div class="m-reveal sb-sec-body" id="sb-body-shortcuts" data-open="true">
@@ -210,6 +231,7 @@
                                 <div class="row-s"><span>Buzz / Reveal</span><kbd>Space</kbd></div>
                                 <div class="row-s"><span>Next / Skip</span><kbd>N</kbd></div>
                                 <div class="row-s"><span>Pause / resume</span><kbd>P</kbd></div>
+                                <div class="row-s"><span>Repeat reading</span><kbd>V</kbd></div>
                                 <div class="row-s"><span>Self-grade</span><span><kbd>1</kbd> / <kbd>2</kbd></span></div>
                                 <div class="row-s"><span>Star tossup</span><kbd>T</kbd></div>
                                 <div class="row-s"><span>Show / hide last</span><kbd>K</kbd></div>
