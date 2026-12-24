@@ -340,6 +340,13 @@ const settings = (() => {
   }
 })();
 
+// Storage can be blocked or full; keep the reader working without saving.
+function saveReaderSettings () {
+  try {
+    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  } catch { /* keep the reader usable without storage */ }
+}
+
 // Hydrate sidebar controls cleanly (fixed stale localStorage.speed bug)
 const initialSpeed = Number.isFinite(Number(settings.readingSpeed)) ? Number(settings.readingSpeed) : 50;
 settings.readingSpeed = initialSpeed;
@@ -377,7 +384,11 @@ voiceInputToggle.disabled = !recognitionAvailable;
 const speech = new SpeechController({
   settings: () => settings,
   onStateChange: ({ speaking }) => {
-    if (speaking) return;
+    if (speaking) {
+      // Never listen while the reader is talking, including a Repeat.
+      recognizer.stop();
+      return;
+    }
     // When the reader finishes a bonus part, start listening for the answer
     // then, so the microphone does not pick up the reader's own voice. The
     // short delay lets a new speak() call start before the mic opens.
@@ -403,6 +414,7 @@ function voiceModeOn () {
 function startVoiceAnswer () {
   if (!settings.voiceInput || !recognizer.supported) return;
   if (barPhase !== 'answering' && barPhase !== 'bonus-input') return;
+  if (barPhase === 'answering' && tossupRevealed) return;
   if (speech.speaking) return;
   recognizer.start();
 }
@@ -421,6 +433,7 @@ function repeatReading () {
     readQuestion();
     speech.speakTossup(tossupText);
   } else if (currentBonus && ['bonus-input', 'bonus-reveal-wait', 'self-grade-bonus'].includes(barPhase)) {
+    recognizer.stop();
     const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
     if (spoken) speech.speak(spoken);
   }
@@ -463,7 +476,7 @@ function applyOptionsVisibility (hidden, { persist = false } = {}) {
   toggleOptionsBtn.title = `${label} (O)`;
   if (persist) {
     settings.hideOptions = optionsHidden;
-    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+    saveReaderSettings();
   }
 }
 
@@ -501,7 +514,7 @@ document.querySelectorAll('#options-panel [data-section]').forEach(section => {
     applySectionOpen(section, open);
     const others = (settings.collapsedSections || []).filter(k => k !== key);
     settings.collapsedSections = open ? others : [...others, key];
-    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+    saveReaderSettings();
   });
 });
 
@@ -1503,6 +1516,7 @@ async function toggleCurrentStar () {
 
 async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade = false } = {}) {
   speech.stop();
+  recognizer.stop();
   stopTossupTimer();
   clearTimeout(timeoutID);
   readGeneration++;
@@ -2174,7 +2188,7 @@ document.getElementById('reading-speed').addEventListener('input', function () {
   settings.readingSpeed = Number(this.value);
   document.getElementById('reading-speed-display').textContent = this.value;
   showDoubleTimeNote();
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
 });
 
 function showDoubleTimeNote () {
@@ -2224,7 +2238,7 @@ document.getElementById('toggle-show-history').addEventListener('click', functio
   this.blur();
   settings.showHistory = this.checked;
   document.getElementById('room-history').classList.toggle('d-none', !this.checked);
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
 });
 
 document.getElementById('toggle-standard-only').addEventListener('click', function () {
@@ -2238,32 +2252,32 @@ document.getElementById('type-to-answer').addEventListener('click', function () 
   this.blur();
   settings.typeToAnswer = this.checked;
   document.getElementById('toggle-rebuzz').disabled = !this.checked;
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
 });
 
 document.getElementById('toggle-rebuzz').addEventListener('click', function () {
   this.blur();
   settings.rebuzz = this.checked;
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
 });
 
 document.getElementById('toggle-tossup-timer').addEventListener('click', function () {
   this.blur();
   settings.tossupTimer = this.checked;
   if (!this.checked && !activeMods.quickAnswer) stopTossupTimer();
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
 });
 
 document.getElementById('toggle-read-boni').addEventListener('click', function () {
   this.blur();
   settings.readBoni = this.checked;
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
 });
 
 document.getElementById('toggle-boni-on-drop').addEventListener('click', function () {
   this.blur();
   settings.boniOnDrop = this.checked;
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
 });
 
 document.getElementById('toggle-voice-mode').addEventListener('click', function () {
@@ -2274,11 +2288,11 @@ document.getElementById('toggle-voice-mode').addEventListener('click', function 
     settings.voiceMode = false;
     this.checked = false;
     if (row) row.setAttribute('data-on', 'false');
-    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+    saveReaderSettings();
     showToast(SPEECH_UNSUPPORTED_MESSAGE, { type: 'info' });
     return;
   }
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
   if (!this.checked) {
     speech.stop();
     return;
@@ -2292,7 +2306,7 @@ document.getElementById('toggle-voice-mode').addEventListener('click', function 
 document.getElementById('toggle-read-answer-aloud').addEventListener('click', function () {
   this.blur();
   settings.readAnswerAloud = this.checked;
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
 });
 
 document.getElementById('toggle-voice-input').addEventListener('click', function () {
@@ -2303,11 +2317,11 @@ document.getElementById('toggle-voice-input').addEventListener('click', function
     settings.voiceInput = false;
     this.checked = false;
     if (row) row.setAttribute('data-on', 'false');
-    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+    saveReaderSettings();
     showToast(RECOGNITION_UNSUPPORTED_MESSAGE, { type: 'info' });
     return;
   }
-  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  saveReaderSettings();
   if (!this.checked) {
     recognizer.stop();
     return;
