@@ -30,6 +30,8 @@ import {
 } from './motion.js';
 
 const LEVEL_ORDER = { 1: 0, 5: 1, 10: 2 };
+/** New sets shown above the tournaments before "See all". */
+const NEW_PREVIEW = 6;
 const LEVEL_SHORT = { 1: 'Nov', 5: 'Int', 10: 'Adv' };
 const LEVEL_ITEMS = [
   { value: 1, label: 'Novice' },
@@ -68,6 +70,7 @@ export function initSetSelector (opts = {}) {
     on = {},
     fetchPackets,
     isNew,
+    addedAt,
     isPrivate,
     isLocked,
     canUsePrivate: initialCanUsePrivate = true,
@@ -494,7 +497,7 @@ export function initSetSelector (opts = {}) {
   }
 
   function syncScopeButtons () {
-    const newCount = isNew ? allSets.filter(s => isNew(s)).length : 0;
+    const newCount = filterSets({ scope: 'new', ignoreSearch: true, ignoreTournament: true }).length;
     const privCount = isPrivate ? allSets.filter(s => isPrivate(s)).length : 0;
 
     newScopeBtn.hidden = newCount === 0;
@@ -651,7 +654,7 @@ export function initSetSelector (opts = {}) {
   }
 
   // ── Filtering Logic ───────────────────────────────────────────────────────
-  function filterSets ({ ignoreDifficulty = false, ignoreTournament = false, ignoreSearch = false } = {}) {
+  function filterSets ({ scope = activeScope, ignoreDifficulty = false, ignoreTournament = false, ignoreSearch = false } = {}) {
     const diffs = ignoreDifficulty ? [] : (state.difficulties || []);
     const tourney = ignoreTournament ? '' : activeTournament;
     const search = ignoreSearch ? '' : (searchEl?.value || '').trim().toLowerCase();
@@ -659,8 +662,8 @@ export function initSetSelector (opts = {}) {
     const yMax = state.maxYear; // null means unbounded upper year (2026+ always included)
 
     return allSets.filter(s => {
-      if (activeScope === 'new' && !isNew?.(s)) return false;
-      if (activeScope === 'private' && !isPrivate?.(s)) return false;
+      if (scope === 'new' && !isNew?.(s)) return false;
+      if (scope === 'private' && !isPrivate?.(s)) return false;
 
       if (tourney && parseTournament(s) !== tourney) return false;
       if (diffs.length > 0 && diffs.length < 3) {
@@ -673,6 +676,39 @@ export function initSetSelector (opts = {}) {
       if (search && !s.toLowerCase().includes(search)) return false;
       return true;
     });
+  }
+
+  // Latest added first, then latest year, with a tournament's levels together.
+  function sortNewSets (names) {
+    const day = name => String(addedAt?.(name) ?? '').slice(0, 10);
+    return names.slice().sort((a, b) =>
+      day(b).localeCompare(day(a)) ||
+      (parseYear(b) ?? 0) - (parseYear(a) ?? 0) ||
+      parseTournament(a).localeCompare(parseTournament(b)) ||
+      (LEVEL_ORDER[parseDifficultyValue(a)] ?? 9) - (LEVEL_ORDER[parseDifficultyValue(b)] ?? 9));
+  }
+
+  function makeNewSection (newSets) {
+    const sec = document.createElement('div');
+    sec.className = 'sb-section sb-section--new';
+    sec.innerHTML = '<div class="sb-section__hdr"><span class="sb-section__title">New sets</span></div>';
+    if (newSets.length > NEW_PREVIEW) {
+      const all = document.createElement('button');
+      all.type = 'button';
+      all.className = 'sb-inline-action';
+      all.textContent = `See all ${newSets.length}`;
+      all.addEventListener('click', () => {
+        activeScope = 'new';
+        renderAllViews();
+        nameBodyEl.scrollTop = 0;
+      });
+      sec.firstElementChild.appendChild(all);
+    }
+    const grid = document.createElement('div');
+    grid.className = 'sb-sets-grid';
+    for (const name of sortNewSets(newSets).slice(0, NEW_PREVIEW)) grid.appendChild(makeSetPill(name));
+    sec.appendChild(grid);
+    return sec;
   }
 
   // ── Set Pill Builder ──────────────────────────────────────────────────────
@@ -803,7 +839,7 @@ export function initSetSelector (opts = {}) {
         ? 'Your Private Uploads'
         : activeScope === 'new'
           ? 'New Sets'
-          : 'Tournaments';
+          : 'All sets';
       nameHdrLeftEl.appendChild(title);
 
       const meta = document.createElement('span');
@@ -877,15 +913,18 @@ export function initSetSelector (opts = {}) {
         }
       }
 
-      const sortedSets = [...standardSets, ...nonStandardPublic].sort((a, b) => {
-        const yb = parseYear(b) ?? -Infinity;
-        const ya = parseYear(a) ?? -Infinity;
-        if (yb !== ya) return yb - ya;
-        const da = LEVEL_ORDER[parseDifficultyValue(a)] ?? 9;
-        const db = LEVEL_ORDER[parseDifficultyValue(b)] ?? 9;
-        if (da !== db) return da - db;
-        return a.localeCompare(b);
-      });
+      const found = [...standardSets, ...nonStandardPublic];
+      const sortedSets = activeScope === 'new'
+        ? sortNewSets(found)
+        : found.sort((a, b) => {
+          const yb = parseYear(b) ?? -Infinity;
+          const ya = parseYear(a) ?? -Infinity;
+          if (yb !== ya) return yb - ya;
+          const da = LEVEL_ORDER[parseDifficultyValue(a)] ?? 9;
+          const db = LEVEL_ORDER[parseDifficultyValue(b)] ?? 9;
+          if (da !== db) return da - db;
+          return a.localeCompare(b);
+        });
 
       if (sortedSets.length > 0) {
         const sec = document.createElement('div');
@@ -904,7 +943,10 @@ export function initSetSelector (opts = {}) {
       return;
     }
 
-    // 3. Default browsing mode: 3-column Tournament Directory
+    // 3. Default browsing mode: new sets first, then the tournament directory
+    const newSets = isNew ? filtered.filter(name => isNew(name)) : [];
+    if (newSets.length > 0) nameBodyEl.prepend(makeNewSection(newSets));
+
     if (standardSets.length > 0) {
       const byTourney = new Map();
       for (const name of standardSets) {
@@ -913,12 +955,16 @@ export function initSetSelector (opts = {}) {
         byTourney.get(t).push(name);
       }
 
+      const tSec = document.createElement('div');
+      tSec.className = 'sb-section';
+      tSec.innerHTML = `<div class="sb-section__hdr"><span class="sb-section__title">Tournaments</span><span class="sb-panel-meta">${byTourney.size}</span></div>`;
       const tGrid = document.createElement('div');
       tGrid.className = 'sb-tourney-grid';
       for (const t of [...byTourney.keys()].sort((a, b) => a.localeCompare(b))) {
         tGrid.appendChild(makeTournamentCard(t, byTourney.get(t), selected));
       }
-      nameBodyEl.appendChild(tGrid);
+      tSec.appendChild(tGrid);
+      nameBodyEl.appendChild(tSec);
     }
 
     if (nonStandardPublic.length > 0) {

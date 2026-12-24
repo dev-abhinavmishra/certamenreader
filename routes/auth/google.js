@@ -43,6 +43,7 @@ router.get('/callback', (req, res, next) => {
   const isNative = req.query.state === NATIVE_STATE;
   passport.authenticate('google', { session: false }, async (err, user) => {
     if (err || !user) {
+      if (err) console.error('/auth/google: sign-in failed:', err.message);
       if (isNative) {
         return res.redirect(`${NATIVE_SCHEME}?error=cancelled`);
       }

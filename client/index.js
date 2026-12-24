@@ -2,6 +2,7 @@ import account from './accounts.js';
 import { clearLoadingTimer, renderLoadError, renderLoading, revealWhenReady } from './utilities/motion.js';
 import { roundPageUrl } from './utilities/rounds.js';
 import { escapeHTML as escapeHtml } from './utilities/strings.js';
+import { dayLabel, weekOf } from './utilities/play-days.js';
 
 // ── Dashboard header ──────────────────────────────────────────────────────
 let username = null;
@@ -17,17 +18,10 @@ if (welcomeEl && username) {
 
 const CATEGORY_VAR = {
   Mythology: '--c-mythology',
-  History: '--c-roman-history',
   'Roman History': '--c-roman-history',
-  Literature: '--c-latin-literature',
   'Latin Literature': '--c-latin-literature',
   Language: '--c-language',
   Culture: '--c-culture'
-};
-
-const CATEGORY_LABEL = {
-  History: 'Roman History',
-  Literature: 'Latin Literature'
 };
 
 const pct = n => `${Math.round(n * 100)}%`;
@@ -50,20 +44,6 @@ function sparkline (svg, values) {
     `<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" ` +
     'stroke-linecap="round" stroke-linejoin="round"/>' +
     `<circle cx="${w}" cy="${y(last)}" r="3" fill="var(--accent)"/>`;
-}
-
-const tail = (rows, n, pick) => rows.slice(-n).reduce((a, r) => a + pick(r), 0);
-
-function relativeDay (value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Recently';
-  const day = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-  const now = new Date();
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (day(date) === day(now)) return 'Today';
-  if (day(date) === day(yesterday)) return 'Yesterday';
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 function trend (el, current, previous, format) {
@@ -114,7 +94,7 @@ async function loadTossupSummary () {
             <div class="dash-cat">
               <div class="dash-cat-top">
                 <div class="dash-cat-name">
-                  <span class="dash-cat-dot" style="background:${colour}"></span>${CATEGORY_LABEL[c._id] ?? c._id}
+                  <span class="dash-cat-dot" style="background:${colour}"></span>${c._id}
                 </div>
                 <div class="dash-cat-nums">
                   <span>${c.count}q</span><span>${cel}% cel</span>
@@ -150,6 +130,15 @@ async function loadRecentAndSparklines () {
       return r.json();
     });
 
+    const thisWeek = weekOf(stats);
+    const lastWeek = weekOf(stats, 1);
+    const played = thisWeek.reduce((a, d) => a + (d.count ?? 0), 0);
+    const heardSub = document.getElementById('tile-heard-sub');
+    if (heardSub && played > 0) {
+      heardSub.dataset.trend = 'up';
+      heardSub.textContent = `+${played.toLocaleString()} this week`;
+    }
+
     if (stats.length >= 2) {
       const days = stats.slice(-30);
       sparkline(document.getElementById('spark-heard'), days.map(d => d.count ?? 0));
@@ -158,19 +147,12 @@ async function loadRecentAndSparklines () {
       sparkline(document.getElementById('spark-celerity'),
         days.map(d => (d.averageCorrectCelerity ?? 0) * 100));
 
-      const thisWeek = tail(stats, 7, d => d.count ?? 0);
-      const heardSub = document.getElementById('tile-heard-sub');
-      if (heardSub && thisWeek > 0) {
-        heardSub.dataset.trend = 'up';
-        heardSub.textContent = `+${thisWeek} this week`;
-      }
-
       const rate = rows => {
         const c = rows.reduce((a, d) => a + (d.count ?? 0), 0);
         return c ? (rows.reduce((a, d) => a + (d.correct ?? 0), 0) / c) * 100 : null;
       };
       trend(document.getElementById('tile-accuracy-sub'),
-        rate(stats.slice(-7)), rate(stats.slice(-14, -7)), n => `${Math.round(n)}%`);
+        rate(thisWeek), rate(lastWeek), n => `${Math.round(n)}%`);
 
       const cel = rows => {
         const c = rows.reduce((a, d) => a + (d.correct ?? 0), 0);
@@ -179,7 +161,7 @@ async function loadRecentAndSparklines () {
           : null;
       };
       trend(document.getElementById('tile-celerity-sub'),
-        cel(stats.slice(-7)), cel(stats.slice(-14, -7)), n => `${Math.round(n)}%`);
+        cel(thisWeek), cel(lastWeek), n => `${Math.round(n)}%`);
     }
 
     if (recentEl) {
@@ -193,7 +175,7 @@ async function loadRecentAndSparklines () {
           return `
             <a class="dash-session" href="/user/stats/tossups">
               <span class="dash-session-main">
-                <span class="dash-session-name">${relativeDay(d._id)}</span>
+                <span class="dash-session-name">${dayLabel(d._id)}</span>
                 <span class="dash-session-meta">${q} · ${d.tens ?? 0} correct</span>
               </span>
               <span class="dash-session-metric"><span class="v">${acc}%</span><span class="l">Acc</span></span>

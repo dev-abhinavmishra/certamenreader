@@ -93,7 +93,6 @@ const buzzKbdEl = document.getElementById('buzz-kbd');
 const pauseBtn = document.getElementById('pause');
 const pauseLabelEl = document.getElementById('pause-label');
 const skipBtn = document.getElementById('skip');
-const buzzHintEl = document.getElementById('buzz-bar-hint');
 
 const answerForm = document.getElementById('answer-form');
 const answerInput = document.getElementById('answer-input');
@@ -379,7 +378,6 @@ function setBarPhase (nextPhase, opts = {}) {
     let primaryLabel = 'Start';
     let primaryKbd = 'S';
     let primaryDisabled = false;
-    let hintHtml = '';
     let focusInput = false;
 
     switch (nextPhase) {
@@ -388,7 +386,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryLabel = 'Connecting…';
         primaryKbd = '';
         primaryDisabled = true;
-        hintHtml = 'Connecting to team room…';
         break;
 
       case 'idle':
@@ -397,7 +394,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryKbd = 'S';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = 'Press <kbd>S</kbd> to start · Pick a team above · <kbd>G</kbd> settings';
         break;
 
       case 'reading': {
@@ -410,9 +406,6 @@ function setBarPhase (nextPhase, opts = {}) {
         showSkip = state.allowSkip;
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = locked
-          ? 'Your team already attempted this tossup — waiting for other teams'
-          : 'Tap <kbd>Space</kbd> to buzz · <kbd>P</kbd> pause · <kbd>Enter</kbd> chat';
         break;
       }
 
@@ -421,7 +414,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryLabel = 'Buzzing…';
         primaryKbd = '';
         primaryDisabled = true;
-        hintHtml = 'Locking in your team’s buzz…';
         break;
 
       case 'answering':
@@ -433,7 +425,6 @@ function setBarPhase (nextPhase, opts = {}) {
         if (opts.clearInput !== false) answerInput.value = '';
         if (opts.promptText !== undefined) setPromptBanner(opts.promptText);
         focusInput = true;
-        hintHtml = 'Press <kbd>Enter</kbd> to submit answer';
         break;
 
       case 'checking':
@@ -441,7 +432,6 @@ function setBarPhase (nextPhase, opts = {}) {
         answerInput.disabled = true;
         answerSubmitBtn.disabled = true;
         answerSubmitLabel.textContent = 'Checking…';
-        hintHtml = 'Checking answer…';
         break;
 
       case 'answering-other': {
@@ -452,7 +442,6 @@ function setBarPhase (nextPhase, opts = {}) {
         const live = state.activeBuzzer?.liveAnswer ? `: “${state.activeBuzzer.liveAnswer}”` : ' is answering…';
         buzzOtherTextEl.textContent = `${who}${tName ? ` (${tName})` : ''}${live}`;
         setPromptBanner('');
-        hintHtml = `${who} won the buzz`;
         break;
       }
 
@@ -462,7 +451,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryKbd = 'N';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = 'Press <kbd>N</kbd> for next tossup · <kbd>Enter</kbd> chat';
         break;
     }
 
@@ -480,8 +468,6 @@ function setBarPhase (nextPhase, opts = {}) {
     skipBtn.classList.toggle('is-collapsed', !showSkip);
     skipBtn.inert = !showSkip;
     skipBtn.disabled = !showSkip;
-
-    buzzHintEl.innerHTML = hintHtml;
 
     if (focusInput) answerInput.focus({ preventScroll: true });
   });
@@ -1237,6 +1223,7 @@ async function fetchPacketsForSet (setName) {
 setSelector = initSetSelector({
   sets: api.getSetList(),
   isNew: api.isSetNew,
+  addedAt: api.setAddedAt,
   isPrivate: api.isSetPrivate,
   canUsePrivate: () => Object.keys(state.players).length <= 1,
   showRoundsFilter: true,
@@ -1246,9 +1233,8 @@ setSelector = initSetSelector({
     onSetNamesChange: async (setNames) => {
       const selected = normalizeSetNames(setNames);
       const single = selected.length === 1 ? selected[0] : '';
-      const maxPkt = single ? await api.getNumPackets(single).catch(() => 0) : 0;
-      const allPkts = Array.from({ length: maxPkt }, (_, i) => i + 1);
-      send({ type: 'set-name', value: single, setNames: selected, packetNumbers: allPkts });
+      // The server fills in the packets, so a quick Start can't get ahead of this.
+      send({ type: 'set-name', value: single, setNames: selected });
     },
     onPacketsChange: (numbers) => send({ type: 'packet-number', value: numbers }),
     onRoundsChange: (rounds) => {

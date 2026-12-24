@@ -90,7 +90,6 @@ const pauseLabelEl = document.getElementById('pause-label');
 const secondaryBtn = document.getElementById('bar-secondary');
 const secondaryLabelEl = document.getElementById('bar-secondary-label');
 const secondaryKbdEl = document.getElementById('bar-secondary-kbd');
-const buzzHintEl = document.getElementById('buzz-bar-hint');
 
 const answerForm = document.getElementById('answer-form');
 const answerInput = document.getElementById('answer-input');
@@ -224,10 +223,14 @@ if (!window.localStorage.getItem('singleplayer-tossup-query')) {
     query = { ...defaults };
   }
 }
-// Migrate old hardcoded 2025 upper year to unbounded null
-if (query.maxYear === 2025) {
-  query.maxYear = null;
-  window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
+// Saved settings used to carry the newest year as a limit (2025, then 2026),
+// which hides every newer set. Lift it once; a limit chosen since then is kept.
+if (!window.localStorage.getItem('year-limit-lifted')) {
+  if (query.maxYear >= 2025) {
+    query.maxYear = null;
+    window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
+  }
+  window.localStorage.setItem('year-limit-lifted', '1');
 }
 
 if (!Array.isArray(query.setNames)) {
@@ -447,7 +450,6 @@ function setBarPhase (nextPhase, opts = {}) {
     let primaryDisabled = false;
     let secondaryLabel = 'Skip';
     let secondaryKbd = 'N';
-    let hintHtml = 'Press <kbd>S</kbd> or click Start to begin';
     let focusInput = false;
 
     switch (nextPhase) {
@@ -457,7 +459,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryKbd = 'S';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = 'Press <kbd>S</kbd> to start · Choose a set in the sidebar';
         break;
 
       case 'reading':
@@ -471,7 +472,6 @@ function setBarPhase (nextPhase, opts = {}) {
         secondaryKbd = 'N';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = 'Tap <kbd>Space</kbd> to buzz · <kbd>P</kbd> pause · <kbd>N</kbd> skip';
         break;
 
       case 'answering':
@@ -483,7 +483,6 @@ function setBarPhase (nextPhase, opts = {}) {
         if (opts.clearInput !== false) answerInput.value = '';
         if (opts.promptText !== undefined) setPromptBanner(opts.promptText);
         focusInput = true;
-        hintHtml = 'Press <kbd>Enter</kbd> to submit your answer';
         break;
 
       case 'checking':
@@ -491,7 +490,6 @@ function setBarPhase (nextPhase, opts = {}) {
         answerInput.disabled = true;
         answerSubmitBtn.disabled = true;
         answerSubmitLabel.textContent = 'Checking…';
-        hintHtml = 'Checking answer…';
         break;
 
       case 'self-grade-await':
@@ -499,14 +497,12 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryLabel = 'Reveal Answer';
         primaryKbd = 'Space';
         setPromptBanner('');
-        hintHtml = 'Press <kbd>Space</kbd> to reveal the answer, then grade yourself';
         break;
 
       case 'self-grade-tossup':
         dataBarState = 'self-grade';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = 'Did you get it? Press <kbd>1</kbd> (Got it) or <kbd>2</kbd> (Missed it)';
         break;
 
       case 'bonus-input':
@@ -521,7 +517,6 @@ function setBarPhase (nextPhase, opts = {}) {
         secondaryLabel = 'Reveal';
         secondaryKbd = 'R';
         focusInput = true;
-        hintHtml = 'Press <kbd>Enter</kbd> to submit bonus · <kbd>Esc</kbd> or Reveal to self-grade';
         break;
 
       case 'bonus-reveal-wait':
@@ -529,13 +524,11 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryLabel = `Reveal B${currentBonusPart + 1}`;
         primaryKbd = 'Space';
         setPromptBanner('');
-        hintHtml = 'Press <kbd>Space</kbd> or <kbd>R</kbd> to reveal the bonus answer';
         break;
 
       case 'self-grade-bonus':
         dataBarState = 'self-grade';
         setPromptBanner('');
-        hintHtml = 'Grade bonus part: <kbd>1</kbd> (Got it) or <kbd>2</kbd> (Missed it)';
         break;
 
       case 'bonus-next':
@@ -543,7 +536,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryLabel = `Next Part (B${currentBonusPart + 2})`;
         primaryKbd = 'N';
         setPromptBanner('');
-        hintHtml = 'Press <kbd>N</kbd> or <kbd>Enter</kbd> for the next bonus part';
         break;
 
       case 'resolved':
@@ -552,10 +544,10 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryKbd = 'N';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = 'Press <kbd>N</kbd> or <kbd>Enter</kbd> for next · <kbd>T</kbd> star · <kbd>Y</kbd> copy ID';
         break;
     }
 
+    buzzBarEl.classList.remove('is-loading');
     buzzBarEl.dataset.barState = dataBarState;
     buzzLabelEl.textContent = primaryLabel;
     buzzKbdEl.textContent = primaryKbd;
@@ -571,8 +563,6 @@ function setBarPhase (nextPhase, opts = {}) {
     secondaryBtn.disabled = !showSecondary;
     secondaryLabelEl.textContent = secondaryLabel;
     secondaryKbdEl.textContent = secondaryKbd;
-
-    buzzHintEl.innerHTML = hintHtml;
 
     // Keyboard-first contract: focus synchronously on buzz (0ms typing latency),
     // or defer by 1 tick when triggered by a printable shortcut like 'n' -> next bonus
@@ -784,6 +774,7 @@ function logBuzzResult (givenAnswer, directive) {
 }
 
 function ensureQuestionElement () {
+  clearTimeout(stageLoadingTimer);
   clearLoadingTimer(questionStageEl);
   let q = document.getElementById('question');
   if (!q || !questionStageEl.contains(q)) {
@@ -802,14 +793,24 @@ function ensureQuestionElement () {
   return q;
 }
 
+// A question usually arrives within a few frames, so the placeholder and the
+// dimmed buttons only appear if it takes longer. Otherwise they just flash.
+const LOADING_GRACE_MS = 250;
+let stageLoadingTimer = null;
+
 function showStageLoading (slowText = 'Fetching questions…') {
-  renderLoading(questionStageEl, 'stage', 1, { slowText });
+  clearTimeout(stageLoadingTimer);
+  stageLoadingTimer = window.setTimeout(() => {
+    renderLoading(questionStageEl, 'stage', 1, { slowText });
+  }, LOADING_GRACE_MS);
+  buzzBarEl.classList.add('is-loading');
   buzzBtn.disabled = true;
   pauseBtn.disabled = true;
   secondaryBtn.disabled = true;
 }
 
 function showStageError (title, message) {
+  clearTimeout(stageLoadingTimer);
   renderLoadError(questionStageEl, {
     title,
     message,
@@ -1251,18 +1252,23 @@ function readQuestion () {
 // ── Smooth Single-Pass Answer Reveal ────────────────────────────────────────
 async function recordAndRenderPP (t) {
   if (!t || previous.recorded) return;
-  if (!(await account.getUsername())) return;
-
-  const pointValue = previous.isCorrect ? 10 : 0;
-  const result = await questionStats.recordTossup(
-    t,
-    previous.isCorrect,
-    pointValue,
-    previous.celerity,
-    false,
-    previous.isCorrect ? buzzpointIndex : undefined,
-    previous.givenAnswer
-  );
+  let result = null;
+  try {
+    if (!(await account.getUsername())) return;
+    result = await questionStats.recordTossup(
+      t,
+      previous.isCorrect,
+      previous.isCorrect ? 10 : 0,
+      previous.celerity,
+      false,
+      previous.isCorrect ? buzzpointIndex : undefined,
+      previous.givenAnswer
+    );
+  } catch {
+    // The connection dropped. The question is already graded, so carry on. It
+    // isn't sent again: the server may have saved it before the drop.
+    showToast('Connection lost. This question may not count in your stats.', { type: 'error' });
+  }
   previous.recorded = true;
 
   if (previous.isCorrect && result) {
@@ -2230,6 +2236,7 @@ categoryManager.loadCategoryModal();
 initSetSelector({
   sets: api.getSetList(),
   isNew: api.isSetNew,
+  addedAt: api.setAddedAt,
   isPrivate: api.isSetPrivate,
   isLocked: () => isGuest,
   showRoundsFilter: true,

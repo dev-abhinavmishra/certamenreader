@@ -81,6 +81,7 @@ mocha.describe('account auth cache', () => {
         <ul><li><a id="login-link" href="/user/login">Log in</a></li></ul>
       </body>
     `, { url: 'http://localhost/' });
+    dom.window.requestAnimationFrame = () => 0;
     dom.window.sessionStorage.setItem('account-username', JSON.stringify({
       username: 'alice',
       expires: Date.now() + 60_000

@@ -1,3 +1,4 @@
+import { groupKey } from '../../../lib/category-names.js';
 import { bonusData, tossupData } from '../collections.js';
 import generateMatchDocument from './generate-match-document.js';
 
@@ -32,7 +33,7 @@ async function getStatsHelper ({ userId, questionType, groupByField, difficultie
         {
           $group: {
             numCorrect: { $sum: { $cond: ['$isCorrect', 1, 0] } },
-            _id: '$' + groupByField,
+            _id: groupKey(groupByField),
             count: { $sum: 1 },
             '10s': { $sum: { $cond: ['$is10', 1, 0] } },
             '-5s': { $sum: { $cond: ['$isNeg5', 1, 0] } },
@@ -65,7 +66,7 @@ async function getStatsHelper ({ userId, questionType, groupByField, difficultie
         },
         {
           $group: {
-            _id: '$' + groupByField,
+            _id: groupKey(groupByField),
             count: { $sum: 1 },
             parts: { $sum: '$parts' },
             partsCorrect: { $sum: '$partsCorrect' },

@@ -25,7 +25,7 @@ const MESSAGES_PER_SECOND = 20;
  * @param {Function} [deps.log]
  * @param {Function} [deps.roomHandler] - (ws, req, url, username) for a `matchId` connection (team rooms)
  */
-export function createTournamentConnectionHandler ({ store, registry, getUsername, parseId = id => id, clock, grade, log = console.error, roomHandler = null }) {
+export function createTournamentConnectionHandler ({ store, registry, getUsername, mayUse = async () => true, parseId = id => id, clock, grade, log = console.error, roomHandler = null }) {
   const now = () => clock ? clock.now() : Date.now();
 
   return async function handleTournamentConnection (ws, req, url) {
@@ -46,6 +46,8 @@ export function createTournamentConnectionHandler ({ store, registry, getUsernam
         try { host = new URL(origin).host; } catch {}
         if (host !== req.headers.host) return fail('This connection is not allowed.');
       }
+
+      if (!(await mayUse(username))) return fail('This round does not exist.');
 
       // A team room (?matchId=…) has its own protocol.
       if (url.searchParams.has('matchId') && roomHandler) {

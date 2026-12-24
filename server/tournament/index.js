@@ -7,8 +7,9 @@ import { getPacketQuestions } from '../../database/tournaments/questions.js';
 import getUser from '../../database/account-info/get-user.js';
 import { users } from '../../database/account-info/collections.js';
 import { emailKey } from '../email-address.js';
-import { getVerifiedUsernameFromCookie } from '../authentication.js';
+import { getVerifiedUsername, getVerifiedUsernameFromCookie } from '../authentication.js';
 import { parseObjectId } from '../validate.js';
+import { createBetaGate } from './beta-gate.js';
 import { createTournamentConnectionHandler } from './connection.js';
 import { buildRoundQuestions } from './questions.js';
 import { registry } from './registry.js';
@@ -63,6 +64,8 @@ export async function findAccount (identifier) {
   return key ? await users.findOne({ emailKey: key }, { projection }) : null;
 }
 
+export const betaGate = createBetaGate({ getAccess: tournamentAccess, getUsername: getVerifiedUsername });
+
 /** What a team room reads and writes (server/tournament/room-session.js). */
 export const roomStore = {
   getTournament: data.getTournament,
@@ -84,6 +87,7 @@ export const handleTournamentConnection = createTournamentConnectionHandler({
   store,
   registry,
   getUsername: req => getVerifiedUsernameFromCookie(req.headers.cookie),
+  mayUse: betaGate.mayUse,
   parseId: parseObjectId,
   roomHandler: handleRoomConnection
 });

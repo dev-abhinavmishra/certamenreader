@@ -86,6 +86,7 @@ function notifyReact (detail) {
 const selector = initSetSelector({
   sets: ALL_SETS,
   isNew: api.isSetNew,
+  addedAt: api.setAddedAt,
   isPrivate: api.isSetPrivate,
   state: {
     setName: initial.setNames.length === 1 ? initial.setNames[0] : '',
@@ -107,7 +108,7 @@ const selector = initSetSelector({
         difficulties: normalizeDiffsToNums(difficulties)
       });
     },
-    onYearRangeChange: ({ minYear, maxYear }) => {
+    onYearRangeChange: (minYear, maxYear) => {
       const isFullRange = (minYear == null || Number(minYear) <= MIN_DATA_YEAR) && maxYear == null;
       notifyReact({
         minYear: isFullRange ? '' : (minYear != null ? String(minYear) : ''),

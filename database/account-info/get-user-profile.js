@@ -30,7 +30,7 @@ async function getUserProfile (username, { topN = 15, viewerUsername = null } = 
   // Pull every PP-bearing buzz, sorted desc. The math is small enough to do in
   // JS, and giving the client per-buzz weighted contributions makes the
   // weighting transparent on the profile.
-  const allBuzzes = await tossupData.find(
+  const buzzesQuery = tossupData.find(
     { user_id: user._id, pp: { $gt: 0 } },
     {
       projection: {
@@ -49,7 +49,11 @@ async function getUserProfile (username, { topN = 15, viewerUsername = null } = 
     }
   ).sort({ pp: -1, recordedAt: -1 }).toArray();
 
-  const seen = await tossupData.countDocuments({ user_id: user._id });
+  const [allBuzzes, seen, { setList }] = await Promise.all([
+    buzzesQuery,
+    tossupData.countDocuments({ user_id: user._id }),
+    getSetList(viewerUsername)
+  ]);
   const correctBuzzes = allBuzzes.length;
   const ppList = allBuzzes.map(b => b.pp);
   const weightedPP = weightedTopSum(ppList);
@@ -61,7 +65,7 @@ async function getUserProfile (username, { topN = 15, viewerUsername = null } = 
 
   // Best-buzz details can reference a private uploaded set. Only reveal set
   // name and verbatim question/answer text for sets the viewer may see.
-  const visibleSetNames = new Set((await getSetList(viewerUsername)).setList);
+  const visibleSetNames = new Set(setList);
 
   // Mark the top N for display, with their weighted contribution shown
   // alongside the raw PP so the decay is transparent.

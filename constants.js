@@ -3,6 +3,11 @@
 // bring it back (and restore the navbar links).
 const RANKED_ENABLED = process.env.RANKED_ENABLED === 'true';
 
+// Tournaments are in beta: only admins can see or open them (see
+// server/tournament/beta-gate.js). Set TOURNAMENTS_PUBLIC=true to open them to
+// everyone, and drop the admin checks marked "tournaments beta" in client/.
+const TOURNAMENTS_PUBLIC = process.env.TOURNAMENTS_PUBLIC === 'true';
+
 const DEFAULT_QUERY_RETURN_LENGTH = 25;
 const MAX_QUERY_RETURN_LENGTH = 10000;
 
@@ -96,5 +101,6 @@ export {
   ADJECTIVES,
   ANIMALS,
   CERTAMENREADER_EMAIL_ADDRESS,
-  RANKED_ENABLED
+  RANKED_ENABLED,
+  TOURNAMENTS_PUBLIC
 };

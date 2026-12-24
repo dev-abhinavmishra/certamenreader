@@ -52,12 +52,21 @@ function levelWord (setName) {
   return parts.length >= 3 && isStandardSetName(setName) ? parts[parts.length - 2] : String(setName ?? '').trim();
 }
 
+/** How long after it's added a set is promoted as new. */
+const NEW_SET_DAYS = 90;
+
+/** @param {string} addedAt - ISO date a set was added, from /api/set-list */
+function isRecentlyAdded (addedAt, now = Date.now()) {
+  return now - Date.parse(addedAt ?? '') < NEW_SET_DAYS * 24 * 60 * 60 * 1000;
+}
+
 /** Every set name belonging to a tournament series. */
 function setsInSeries (setList, series) {
   return (setList || []).filter(name => parseTournament(name) === series);
 }
 
 export {
+  isRecentlyAdded,
   DIFF_LABEL,
   parseTournament,
   parseYear,

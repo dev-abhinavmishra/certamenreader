@@ -1,5 +1,4 @@
-// Sets created within this many days are flagged "new" in pickers.
-const NEW_SET_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+import { isRecentlyAdded } from '../utilities/set-series.js';
 
 export default class api {
   static SET_LIST = [];
@@ -20,14 +19,15 @@ export default class api {
 
   /**
    * @param {string} setName
-   * @returns {boolean} true if the named set was created within the last week.
+   * @returns {boolean} true if the named public set was added recently.
    */
   static isSetNew (setName) {
-    const meta = api.SET_META?.[setName];
-    if (!meta?.createdAt) return false;
-    const t = Date.parse(meta.createdAt);
-    if (!Number.isFinite(t)) return false;
-    return Date.now() - t < NEW_SET_WINDOW_MS;
+    return !api.isSetPrivate(setName) && isRecentlyAdded(api.setAddedAt(setName));
+  }
+
+  /** @returns {string | undefined} the ISO date the named set was added. */
+  static setAddedAt (setName) {
+    return api.SET_META?.[setName]?.createdAt;
   }
 
   /**

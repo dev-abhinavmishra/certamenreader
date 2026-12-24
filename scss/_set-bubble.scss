@@ -824,6 +824,16 @@ body.sb-modal-open .modal-backdrop.show {
   }
 }
 
+/* New sets sit above the tournaments, so they stay two across on a phone. */
+.sb-section--new .sb-section__title { color: var(--accent, #8b7cf8); }
+
+.sb-section--new .sb-new-dot { display: none; }
+
+@media (max-width: 460px) {
+  .sb-section--new .sb-set-pill:not([data-active="true"]) .sb-pill-check { display: none; }
+  .sb-section--new .sb-sets-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* Tournament Card */
 .sb-tourney-card {
   position: relative;

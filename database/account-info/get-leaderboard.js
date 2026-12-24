@@ -1,3 +1,4 @@
+import { namesOf } from '../../lib/category-names.js';
 import { tossupData } from './collections.js';
 import { isHidden } from '../../lib/player-bans.js';
 import { weightedTopSum, activityBonus, PP_TOP_N } from '../../lib/performance-points.js';
@@ -18,7 +19,7 @@ import { weightedTopSum, activityBonus, PP_TOP_N } from '../../lib/performance-p
  */
 async function getLeaderboard ({ limit = 100, category } = {}) {
   const match = { pp: { $gt: 0 } };
-  if (category) match.category = category;
+  if (category) match.category = { $in: namesOf(category) };
 
   const grouped = await tossupData.aggregate([
     { $match: match },

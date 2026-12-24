@@ -18,10 +18,15 @@ import loginRouter from './login.js';
 import uploadRouter from './upload.js';
 import userRouter from './user.js';
 import { checkToken } from '../server/authentication.js';
+import { betaGate } from '../server/tournament/index.js';
 import { RANKED_ENABLED } from '../constants.js';
 
 import { Router } from 'express';
 const router = Router();
+
+// Before the static files below, so the section's scripts are covered as well.
+router.use('/tournaments', betaGate.pages);
+router.use('/api/tournaments', betaGate.api);
 
 // The home page splits by session. Guests get index.html — a landing page
 // explaining what certamen is and what the site does. Signed-in users get
@@ -149,8 +154,10 @@ router.use('/tournaments', tournamentsRouter);
 router.use('/upload', uploadRouter);
 router.use('/user', userRouter);
 
+// Loose files only. Pages are served by the routes above: letting this find a
+// folder's index.html would skip their access checks (//admin/, say).
 router.use((req, res) => {
-  res.sendFile(req.url, { root: './client' });
+  res.sendFile(req.url, { root: './client', index: false });
 });
 
 export default router;

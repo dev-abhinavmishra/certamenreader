@@ -136,8 +136,8 @@ router.post('/', appleLimiter, async (req, res) => {
         appleId,
         username: fallbackEmail,
         usernameSet: false,
-        email: rawEmail || undefined,
-        emailKey: rawEmail ? emailKey(rawEmail) : undefined,
+        // Left out, not null, without an email: emailKey is a unique index.
+        ...(rawEmail && { email: rawEmail, emailKey: emailKey(rawEmail) }),
         name: displayName,
         verifiedEmail: true,
         admin: false,

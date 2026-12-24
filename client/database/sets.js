@@ -2,7 +2,7 @@
 // clipping hover popovers), quick Level & Year filter pills, skeleton loading
 // with Retry fallback, and direct "Read set" + "Play in Singleplayer" actions.
 
-import { parseTournament, parseYear, parseDifficultyValue } from '../utilities/set-series.js';
+import { isRecentlyAdded, parseTournament, parseYear, parseDifficultyValue } from '../utilities/set-series.js';
 import { escapeHTML } from '../utilities/strings.js';
 import { setReveal, renderLoading, clearLoadingTimer, renderLoadError, revealWhenReady } from '../utilities/motion.js';
 
@@ -13,7 +13,6 @@ const levelPillsEl = document.getElementById('sets-level-pills');
 const yearPillsEl = document.getElementById('sets-year-pills');
 
 const LEVEL_ORDER = { 1: 0, 5: 1, 10: 2 };
-const NEW_SET_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const SINGLEPLAYER_QUERY_KEY = 'singleplayer-tossup-query';
 const SINGLEPLAYER_QUERY_VERSION = '04-26-2026';
 
@@ -31,10 +30,7 @@ const levelWord = name => {
 const setUrl = name => '/db/set?' + new URLSearchParams({ set: name });
 
 function isSetNew (name) {
-  const meta = setMeta?.[name];
-  if (!meta?.createdAt) return false;
-  const t = Date.parse(meta.createdAt);
-  return Number.isFinite(t) && (Date.now() - t < NEW_SET_WINDOW_MS);
+  return !isSetPrivate(name) && isRecentlyAdded(setMeta?.[name]?.createdAt);
 }
 
 function isSetPrivate (name) {

@@ -354,7 +354,7 @@ function account () {
   body.innerHTML = `
     <h3 class="c-head c-head--compact">Roles</h3>
     ${role('admin', 'Admin', player.ban ? 'Lift the ban first.' : 'Can use this console, ban players and edit questions.', !!player.admin, !!player.ban)}
-    ${role('organizer', 'Tournament organizer', player.admin ? 'Admins can already manage every tournament.' : 'Can create tournaments and manage their own.', !!(player.admin || player.tournamentOrganizer), !!player.admin)}
+    ${role('organizer', 'Tournament organizer', player.admin ? 'Admins can already manage every tournament.' : 'No effect during the beta: only admins can open tournaments.', !!(player.admin || player.tournamentOrganizer), !!player.admin)}
     <h3 class="c-head c-head--compact admin-section">Details</h3>
     ${hasUsername(player) && !player.ban ? fact('Public profile', `<a href="/user/profile/${encodeURIComponent(player.username)}" target="_blank" rel="noopener">Open</a>`) : ''}
     ${fact('Name', esc(player.name))}

@@ -35,7 +35,7 @@ function initials (name) {
 // Sections that need an account (everything else in the navbar is public).
 // Signed-out visitors see them grayed out with a hover note; the link itself
 // still works and lands on the log-in page, which returns them here.
-const MEMBERS_ONLY = ['/multiplayer', '/tournaments', '/db', '/source-check'];
+const MEMBERS_ONLY = ['/multiplayer', '/db', '/source-check'];
 
 function routeMatches (pathname, href) {
   if (!href || href === '/') return pathname === '/';
@@ -74,22 +74,7 @@ function enhanceNavbar () {
   const primaryNav = navbar.querySelector('#navbarSupportedContent > .navbar-nav') ||
     navbar.querySelector('.navbar-nav');
   if (primaryNav) {
-    // 1. Ensure Tournaments nav item exists right after Multiplayer
-    if (!primaryNav.querySelector('a.nav-link[href="/tournaments"]')) {
-      const li = document.createElement('li');
-      li.className = 'nav-item nav-tournaments';
-      li.innerHTML = '<a class="nav-link" href="/tournaments">Tournaments</a>';
-
-      const mpItem = primaryNav.querySelector('.nav-multiplayer') ||
-        primaryNav.querySelector('a.nav-link[href="/multiplayer"]')?.closest('li');
-      if (mpItem && mpItem.parentElement === primaryNav) {
-        mpItem.insertAdjacentElement('afterend', li);
-      } else {
-        primaryNav.appendChild(li);
-      }
-    }
-
-    // 2. Sub-pages, shown beside their section in the collapsed menu
+    // 1. Sub-pages, shown beside their section in the collapsed menu
     const mpItem = primaryNav.querySelector('.nav-multiplayer') ||
       primaryNav.querySelector('a.nav-link[href="/multiplayer"]')?.closest('li');
     ensureMobileSubLinks(mpItem, 'Multiplayer sections', [
@@ -109,7 +94,7 @@ function enhanceNavbar () {
     }
     ensureMobileSubLinks(dbItem, 'Database sections', dbSubLinks);
 
-    // 3. Mark the active route cleanly across all pages
+    // 2. Mark the active route cleanly across all pages
     const path = window.location.pathname;
     const links = Array.from(primaryNav.querySelectorAll(':scope > .nav-item > .nav-link'));
     for (const link of links) {
@@ -155,7 +140,26 @@ function lockMembersOnlyNav () {
   });
 }
 
+// Tournaments beta: the tab, and anything marked data-admin-only, is for admins.
+// The server turns everyone else away; this keeps it out of sight.
+function showAdminOnly (admin) {
+  document.documentElement.toggleAttribute('data-admin', admin);
+  const shown = document.querySelector('#navbar .nav-tournaments');
+  if (!admin) {
+    shown?.remove();
+    return;
+  }
+  const multiplayer = document.querySelector('#navbar .nav-link[href="/multiplayer"]')?.closest('li');
+  if (shown || !multiplayer) return;
+  const active = routeMatches(window.location.pathname, '/tournaments');
+  multiplayer.insertAdjacentHTML('afterend', `
+    <li class="nav-item nav-tournaments">
+      <a class="nav-link${active ? ' active' : ''}" href="/tournaments"${active ? ' aria-current="page"' : ''}>Tournaments</a>
+    </li>`);
+}
+
 function buildAccountDropdown ({ authed, name, username, admin }) {
+  showAdminOnly(authed && admin === true);
   const parentLi = document.getElementById('account-nav') ?? document.getElementById('login-link')?.closest('li');
   if (!parentLi) return;
 

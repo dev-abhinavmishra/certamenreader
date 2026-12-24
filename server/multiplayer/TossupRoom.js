@@ -232,6 +232,15 @@ export default class TossupRoom {
       if (message === null || typeof message !== 'object' || Array.isArray(message) || typeof message.type !== 'string') {
         return;
       }
+      if (message.type === 'set-name' || message.type === 'packet-number') {
+        // Checking a set takes database calls, so these run one at a time, in the
+        // order they were sent: the last choice wins. See also advanceQuestion.
+        this.choosingSet = Promise.resolve(this.choosingSet)
+          .then(() => this.message(userId, message))
+          .catch(err => console.error(`room ${this.name}: message handler failed`, err));
+        return;
+      }
+
       this.safely(() => this.message(userId, message));
     });
 
@@ -532,8 +541,13 @@ export default class TossupRoom {
         }
 
         message.value = message.setNames.length === 1 ? message.setNames[0] : '';
-        message.packetNumbers = message.value ? (message.packetNumbers || []) : [];
         allowedPacketNumbers = message.value ? await getNumPackets(message.value) : 0;
+        if (!message.value) {
+          message.packetNumbers = [];
+        } else if (!message.packetNumbers?.length) {
+          // No packets named means the whole set.
+          message.packetNumbers = Array.from({ length: allowedPacketNumbers }, (_, i) => i + 1);
+        }
         if (
           message.packetNumbers.some(
             (num) => num > allowedPacketNumbers || num < 1
@@ -732,19 +746,28 @@ export default class TossupRoom {
 
     if (this.query.setName && this.query.setName.length > 0) {
       this.questionNumber = 0;
-      getSet(this.query).then((set) => {
-        this.setCache = set;
-      });
+      this.loadQuestions(getSet(this.query), 'setCache');
     } else {
       console.log('Query: ', this.query);
-      getRandomTossups({ ...this.query, number: 20 }).then((tossups) => {
-        this.randomQuestionCache = tossups;
-      });
+      this.loadQuestions(getRandomTossups({ ...this.query, number: 20 }), 'randomQuestionCache');
     }
+  }
+
+  // Fills a question cache. An answer that arrives after a newer request was
+  // made is dropped, so quick changes can't leave the older choice in place.
+  loadQuestions (request, cache) {
+    const loading = request
+      .then(questions => { if (this.loadingQuestions === loading) this[cache] = questions; })
+      .catch(err => console.error('room questions failed to load:', err));
+    this.loadingQuestions = loading;
   }
 
   async advanceQuestion () {
     this.queryingQuestion = true;
+    // Start or Next pressed right after changing the set or filters waits for
+    // that change, rather than reading a question from the previous choice.
+    await this.choosingSet;
+    await this.loadingQuestions;
     await this.closePrivateSetIfShared();
 
     if (this.query.setName && this.query.setName.length > 0) {
@@ -947,8 +970,12 @@ export default class TossupRoom {
       this.revealQuestion();
     }
 
-    const hasNextQuestion = await this.advanceQuestion();
-    this.queryingQuestion = false;
+    let hasNextQuestion;
+    try {
+      hasNextQuestion = await this.advanceQuestion();
+    } finally {
+      this.queryingQuestion = false; // or a failed load would jam the room
+    }
     if (!hasNextQuestion) return;
 
     this.sendSocketMessage({

@@ -728,7 +728,17 @@
     max-width var(--dur-morph) var(--ease-spring),
     margin var(--dur-morph) var(--ease-spring);
   max-width: 160px;
+  // One line at a fixed height, so opening from zero width can't wrap the label
+  // and push the whole bar up.
+  height: 40px;
+  white-space: nowrap;
   overflow: hidden;
+}
+
+// While the next question loads the buttons are off, but only look it if the
+// wait is long enough to notice.
+.buzz-bar-morph.is-loading :is(.buzz-morph__trigger, .buzz-bar-morph__side) {
+  transition-delay: 250ms;
 }
 
 .buzz-bar-morph__side.is-collapsed,
@@ -744,15 +754,6 @@
   border: 0 !important;
   pointer-events: none;
   transform: scale(0.92);
-}
-
-.buzz-bar-morph__hint {
-  font-family: var(--font-sans);
-  font-size: 0.74rem;
-  color: var(--ed-ink-muted);
-  min-height: 1.15em;
-  text-align: center;
-  transition: opacity var(--dur-1) var(--ease-standard);
 }
 
 /* --- Skeleton Loading System (.m-skeleton) ---------------------- */

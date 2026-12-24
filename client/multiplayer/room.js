@@ -88,7 +88,6 @@ const buzzKbdEl = document.getElementById('buzz-kbd');
 const pauseBtn = document.getElementById('pause');
 const pauseLabelEl = document.getElementById('pause-label');
 const skipBtn = document.getElementById('skip');
-const buzzHintEl = document.getElementById('buzz-bar-hint');
 
 const answerForm = document.getElementById('answer-form');
 const answerInput = document.getElementById('answer-input');
@@ -349,7 +348,6 @@ function setBarPhase (nextPhase, opts = {}) {
     let primaryLabel = 'Start';
     let primaryKbd = 'S';
     let primaryDisabled = false;
-    let hintHtml = '';
     let focusInput = false;
 
     switch (nextPhase) {
@@ -358,7 +356,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryLabel = 'Connecting…';
         primaryKbd = '';
         primaryDisabled = true;
-        hintHtml = 'Connecting to multiplayer room…';
         break;
 
       case 'idle':
@@ -367,7 +364,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryKbd = 'S';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = 'Press <kbd>S</kbd> to start · <kbd>Enter</kbd> to chat · <kbd>G</kbd> settings';
         break;
 
       case 'reading':
@@ -379,9 +375,6 @@ function setBarPhase (nextPhase, opts = {}) {
         showSkip = allowSkip;
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = canBuzz
-          ? 'Tap <kbd>Space</kbd> to buzz · <kbd>P</kbd> pause · <kbd>Enter</kbd> chat'
-          : 'Waiting for other players or end of question…';
         break;
 
       case 'buzz-pending':
@@ -389,7 +382,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryLabel = 'Buzzing…';
         primaryKbd = '';
         primaryDisabled = true;
-        hintHtml = 'Locking in your buzz…';
         break;
 
       case 'answering':
@@ -401,7 +393,6 @@ function setBarPhase (nextPhase, opts = {}) {
         if (opts.clearInput !== false) answerInput.value = '';
         if (opts.promptText !== undefined) setPromptBanner(opts.promptText);
         focusInput = true;
-        hintHtml = 'Press <kbd>Enter</kbd> to submit your answer';
         break;
 
       case 'checking':
@@ -409,7 +400,6 @@ function setBarPhase (nextPhase, opts = {}) {
         answerInput.disabled = true;
         answerSubmitBtn.disabled = true;
         answerSubmitLabel.textContent = 'Checking…';
-        hintHtml = 'Checking answer…';
         break;
 
       case 'answering-other': {
@@ -418,7 +408,6 @@ function setBarPhase (nextPhase, opts = {}) {
         const live = activeBuzzer?.liveAnswer ? `: “${activeBuzzer.liveAnswer}”` : ' is answering…';
         buzzOtherTextEl.textContent = `${who}${live}`;
         setPromptBanner('');
-        hintHtml = `${who} won the buzz`;
         break;
       }
 
@@ -429,9 +418,6 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryDisabled = Boolean(opts.matchOver);
         setPromptBanner('');
         setTimerHairline(0, { active: false });
-        hintHtml = opts.matchOver
-          ? 'Match complete'
-          : 'Press <kbd>N</kbd> for next tossup · <kbd>Enter</kbd> chat · <kbd>G</kbd> settings';
         break;
     }
 
@@ -449,8 +435,6 @@ function setBarPhase (nextPhase, opts = {}) {
     skipBtn.classList.toggle('is-collapsed', !showSkip);
     skipBtn.inert = !showSkip;
     skipBtn.disabled = !showSkip;
-
-    buzzHintEl.innerHTML = hintHtml;
 
     if (focusInput) {
       answerInput.focus({ preventScroll: true });
@@ -1719,23 +1703,23 @@ async function fetchPacketsForSet (setName) {
   return packets;
 }
 
-async function applySetNames (setNames) {
+// Sent straight away, without looking up the packets first (the server fills
+// them in), so a quick Start can't reach the room before the chosen set does.
+function applySetNames (setNames) {
   const selectedNames = normalizeSetNames(setNames);
   const singleSetName = selectedNames.length === 1 ? selectedNames[0] : '';
-  const maxPkt = singleSetName ? await api.getNumPackets(singleSetName).catch(() => 0) : 0;
-  const allPackets = Array.from({ length: maxPkt }, (_, i) => i + 1);
 
   send({
     type: 'set-name',
     value: singleSetName,
-    setNames: selectedNames,
-    packetNumbers: allPackets
+    setNames: selectedNames
   });
 }
 
 setSelector = initSetSelector({
   sets: api.getSetList(),
   isNew: api.isSetNew,
+  addedAt: api.setAddedAt,
   isPrivate: api.isSetPrivate,
   canUsePrivate: () => getOnlineCount() <= 1,
   showRoundsFilter: true,
@@ -1750,9 +1734,7 @@ setSelector = initSetSelector({
     maxYear: null
   },
   on: {
-    onSetNamesChange: async (setNames) => {
-      await applySetNames(setNames);
-    },
+    onSetNamesChange: applySetNames,
     onPacketsChange: (numbers) => {
       send({ type: 'packet-number', value: numbers });
     },
