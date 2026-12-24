@@ -10,6 +10,17 @@ import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { formatAnswerline, formatAnswerList } from '../utilities/strings.js';
 import {
+  SpeechController,
+  SpeechRecognizer,
+  speechSupported,
+  recognitionSupported,
+  cleanSpeechText,
+  buildBonusSpeech,
+  SPEECH_UNSUPPORTED_MESSAGE,
+  RECOGNITION_UNSUPPORTED_MESSAGE
+} from '../utilities/speech.js';
+import { mountVoiceControls } from '../utilities/voice-controls.js';
+import {
   flipLayout,
   nudgeElement,
   setReveal,
@@ -295,7 +306,13 @@ const settings = (() => {
     typeToAnswer: true,
     readBoni: true,
     boniOnDrop: false,
-    hideOptions: false
+    hideOptions: false,
+    voiceMode: false,
+    readAnswerAloud: true,
+    voiceURI: '',
+    voiceRate: 1,
+    voicePitch: 1,
+    voiceInput: false
   };
   try {
     const saved = window.localStorage.getItem('singleplayer-tossup-settings');
@@ -323,6 +340,63 @@ document.getElementById('toggle-rebuzz').disabled = !settings.typeToAnswer;
 document.getElementById('toggle-read-boni').checked = Boolean(settings.readBoni);
 document.getElementById('toggle-boni-on-drop').checked = Boolean(settings.boniOnDrop);
 document.getElementById('toggle-standard-only').checked = Boolean(query.standardOnly);
+document.getElementById('toggle-voice-mode').checked = Boolean(settings.voiceMode);
+document.getElementById('toggle-read-answer-aloud').checked = settings.readAnswerAloud !== false;
+document.getElementById('toggle-voice-input').checked = Boolean(settings.voiceInput);
+
+// ── Voice Reader ────────────────────────────────────────────────────────────
+// Speaks questions and answers through the browser's Web Speech API. Text
+// streaming keeps running alongside it, so the page stays readable and
+// usable when speech is unavailable.
+const speech = new SpeechController({ settings: () => settings });
+const recognizer = new SpeechRecognizer({
+  onResult: (transcript, isFinal) => {
+    if (barPhase !== 'answering' && barPhase !== 'bonus-input') return;
+    answerInput.value = transcript;
+    if (!isFinal) return;
+    if (barPhase === 'answering') giveAnswer(transcript);
+    else if (barPhase === 'bonus-input') giveBonusAnswer(transcript);
+  }
+});
+
+function voiceModeOn () {
+  return Boolean(settings.voiceMode) && speech.supported;
+}
+
+function startVoiceAnswer () {
+  if (!settings.voiceInput || !recognizer.supported) return;
+  if (barPhase !== 'answering' && barPhase !== 'bonus-input') return;
+  recognizer.start();
+}
+
+function repeatReading () {
+  if (!voiceModeOn()) return;
+  if (barPhase === 'reading') {
+    if (paused) {
+      paused = false;
+      setBarPhase('reading');
+      readQuestion();
+    }
+    const spoken = cleanSpeechText(tossupText);
+    if (spoken) speech.speak(spoken);
+  } else if (currentBonus && ['bonus-input', 'bonus-reveal-wait', 'self-grade-bonus'].includes(barPhase)) {
+    const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
+    if (spoken) speech.speak(spoken);
+  }
+}
+
+function speakCorrectBonusAnswer (answer) {
+  if (!voiceModeOn() || !settings.readAnswerAloud) return;
+  const spoken = cleanSpeechText(answer);
+  if (spoken) speech.speak(`Answer: ${spoken}`);
+}
+
+mountVoiceControls(document.getElementById('voice-controls'), {
+  showActions: true,
+  onRepeat: () => repeatReading(),
+  onStop: () => speech.stop(),
+  onSet: (key, value) => { settings[key] = value; }
+});
 
 // Sync editorial toggle-row visual states after programmatic hydration
 document.querySelectorAll('.toggle-row input[type="checkbox"]').forEach(cb => {
@@ -439,6 +513,7 @@ function setTimerHairline (fraction, { active = false } = {}) {
 
 function setBarPhase (nextPhase, opts = {}) {
   barPhase = nextPhase;
+  if (nextPhase !== 'answering' && nextPhase !== 'bonus-input') recognizer.stop();
   const targets = [buzzMorphEl, pauseBtn, secondaryBtn];
 
   flipLayout(targets, () => {
@@ -924,6 +999,7 @@ async function advanceQuestion () {
 // ── Buzz, Answer Checking & Self-Grading ────────────────────────────────────
 function buzz () {
   clearTimeout(timeoutID);
+  speech.stop();
   currentlyBuzzing = true;
   if (audio.soundEffects) audio.buzz.play();
 
@@ -939,6 +1015,7 @@ function buzz () {
 
   if (settings.typeToAnswer) {
     setBarPhase('answering', { clearInput: true, promptText: '' });
+    startVoiceAnswer();
     startAnswerTimer();
   } else {
     setBarPhase('self-grade-await');
@@ -980,6 +1057,7 @@ function stringSimilarity (a, b) {
 }
 
 async function giveAnswer (givenAnswer) {
+  recognizer.stop();
   stopTossupTimer();
   currentlyBuzzing = false;
   previous.givenAnswer = typeof givenAnswer === 'string' ? givenAnswer : '';
@@ -1029,6 +1107,10 @@ async function giveAnswer (givenAnswer) {
       if (settings.rebuzz && tossupTextSplit.length > 0) {
         setBarPhase('reading');
         readQuestion();
+        if (voiceModeOn()) {
+          const spoken = cleanSpeechText(tossupTextSplit.join(' '));
+          if (spoken) speech.speak(spoken);
+        }
       } else {
         revealQuestion({ verdict: 'incorrect', recordNow: true });
       }
@@ -1041,6 +1123,7 @@ async function giveAnswer (givenAnswer) {
         promptText: directedPrompt || 'Be more specific',
         placeholder: 'Refine your answer…'
       });
+      startVoiceAnswer();
       nudgeElement(buzzMorphEl);
       startAnswerTimer();
       break;
@@ -1130,6 +1213,7 @@ async function next () {
 }
 
 async function loadNextQuestion () {
+  speech.stop();
   stopTossupTimer();
   clearTimeout(timeoutID);
   readGeneration++;
@@ -1175,6 +1259,10 @@ async function loadNextQuestion () {
   paused = false;
   setBarPhase('reading');
   readQuestion();
+  if (voiceModeOn()) {
+    const spoken = cleanSpeechText(tossupText);
+    if (spoken) speech.speak(spoken);
+  }
 }
 
 function pause () {
@@ -1183,11 +1271,13 @@ function pause () {
     paused = false;
     setBarPhase('reading');
     readQuestion();
+    speech.resume();
   } else {
     paused = true;
     clearTimeout(timeoutID);
     pauseTossupTimer();
     setBarPhase('reading');
+    speech.pause();
   }
 }
 
@@ -1322,6 +1412,7 @@ async function toggleCurrentStar () {
 }
 
 async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade = false } = {}) {
+  speech.stop();
   stopTossupTimer();
   clearTimeout(timeoutID);
   readGeneration++;
@@ -1348,6 +1439,11 @@ async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade 
   }
 
   setReveal(answerRevealEl, true);
+
+  if (voiceModeOn() && settings.readAnswerAloud) {
+    const answerText = t.answer_sanitized || cleanSpeechText(t.answer);
+    if (answerText) speech.enqueue(`Answer: ${answerText}`);
+  }
 
   if (awaitSelfGrade) {
     setBarPhase('self-grade-tossup');
@@ -1489,8 +1585,15 @@ function showBonusPart () {
       promptText: '',
       placeholder: `Bonus B${partNum} answer…`
     });
+    startVoiceAnswer();
   } else {
     setBarPhase('bonus-reveal-wait');
+  }
+
+  // Queued so a bonus part follows the tossup answer when that is read aloud.
+  if (voiceModeOn()) {
+    const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
+    if (spoken) speech.enqueue(spoken);
   }
 
   scrollBonusIntoView();
@@ -1498,6 +1601,7 @@ function showBonusPart () {
 
 async function giveBonusAnswer (givenAnswer) {
   if (!currentBonus) return;
+  recognizer.stop();
 
   setBarPhase('checking');
 
@@ -1533,6 +1637,7 @@ async function giveBonusAnswer (givenAnswer) {
       promptText: directedPrompt || 'Be more specific',
       placeholder: 'Refine bonus answer…'
     });
+    startVoiceAnswer();
     nudgeElement(buzzMorphEl);
     return;
   }
@@ -1558,6 +1663,7 @@ function revealBonusAnswer (wasCorrect) {
   if (!currentBonus) return;
 
   const answer = currentBonus.answers[currentBonusPart];
+  speakCorrectBonusAnswer(answer);
   let html = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>`;
   if (wasCorrect !== undefined) {
     bonusPartStates[currentBonusPart] = wasCorrect ? 'correct' : 'missed';
@@ -1595,6 +1701,7 @@ function markBonusPart (wasCorrect) {
   renderBonusPartChips();
 
   const answer = currentBonus.answers[currentBonusPart];
+  speakCorrectBonusAnswer(answer);
   bonusAnswerEl.innerHTML = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>` + (wasCorrect
     ? ' <span class="badge bg-success ms-1">Correct</span>'
     : ' <span class="badge bg-danger ms-1">Incorrect</span>');
@@ -2041,6 +2148,46 @@ document.getElementById('toggle-boni-on-drop').addEventListener('click', functio
   window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
 });
 
+document.getElementById('toggle-voice-mode').addEventListener('click', function () {
+  this.blur();
+  settings.voiceMode = this.checked;
+  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  if (!this.checked) {
+    speech.stop();
+    return;
+  }
+  if (!speechSupported()) {
+    showToast(SPEECH_UNSUPPORTED_MESSAGE, { type: 'info' });
+    return;
+  }
+  // Turning voice on while a tossup is being read starts it from the top.
+  if (barPhase === 'reading' && !paused && !tossupRevealed) {
+    const spoken = cleanSpeechText(tossupText);
+    if (spoken) speech.speak(spoken);
+  }
+});
+
+document.getElementById('toggle-read-answer-aloud').addEventListener('click', function () {
+  this.blur();
+  settings.readAnswerAloud = this.checked;
+  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+});
+
+document.getElementById('toggle-voice-input').addEventListener('click', function () {
+  this.blur();
+  settings.voiceInput = this.checked;
+  window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  if (!this.checked) {
+    recognizer.stop();
+    return;
+  }
+  if (!recognitionSupported()) {
+    showToast(RECOGNITION_UNSUPPORTED_MESSAGE, { type: 'info' });
+    return;
+  }
+  if (barPhase === 'answering' || barPhase === 'bonus-input') startVoiceAnswer();
+});
+
 let shortcutCharGuard = null;
 
 function suppressShortcutCharLeak (char) {
@@ -2064,11 +2211,14 @@ answerInput.addEventListener('beforeinput', (event) => {
   }
 });
 
-answerInput.addEventListener('input', () => {
+answerInput.addEventListener('input', (event) => {
   if (shortcutCharGuard && answerInput.value.toLowerCase() === shortcutCharGuard) {
     answerInput.value = '';
     shortcutCharGuard = null;
   }
+  // Typing takes over from the microphone. Recognized text is set without an
+  // input event, so only user typing stops listening.
+  if (event.isTrusted) recognizer.stop();
 });
 
 // ── Keyboard Shortcuts ──────────────────────────────────────────────────────
@@ -2142,6 +2292,12 @@ document.addEventListener('keydown', (event) => {
       if (barPhase === 'reading') {
         event.preventDefault();
         pause();
+      }
+      break;
+    case 'v':
+      if (voiceModeOn()) {
+        event.preventDefault();
+        repeatReading();
       }
       break;
     case 'r':
@@ -2277,6 +2433,16 @@ initSetSelector({
       window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
     }
   }
+});
+
+// Never leave speech or the microphone running after the page is left.
+window.addEventListener('pagehide', () => {
+  speech.stop();
+  recognizer.stop();
+});
+window.addEventListener('beforeunload', () => {
+  speech.stop();
+  recognizer.stop();
 });
 
 setBarPhase('idle');

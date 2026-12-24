@@ -1,6 +1,7 @@
 import { applyColorTheme, preferredColorTheme } from '../apply-theme.js';
 import { profile } from './profile.js';
 import { READER_TOGGLES, getToggle, setToggle, onSettingsChange } from '../utilities/reader-settings.js';
+import { mountVoiceControls } from '../utilities/voice-controls.js';
 
 if (window.localStorage.getItem('font-size')) {
   document.getElementById('font-size').value = window.localStorage.getItem('font-size');
@@ -111,6 +112,9 @@ if (readerSettingsEl) {
   onSettingsChange(render);
   render();
 }
+
+const voiceSettingsEl = document.getElementById('voice-settings');
+if (voiceSettingsEl) mountVoiceControls(voiceSettingsEl);
 
 profile.then(() => {
   document.getElementById('settings-loading').remove();
