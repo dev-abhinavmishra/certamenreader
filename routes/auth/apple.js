@@ -1,6 +1,7 @@
 import { COOKIE_MAX_AGE } from '../../constants.js';
 import { reactivateAccount } from '../../database/account-info/account-deletion.js';
 import { users } from '../../database/account-info/collections.js';
+import { BANNED_MESSAGE, isLockedOut } from '../../lib/player-bans.js';
 import { generateToken } from '../../server/authentication.js';
 import { emailKey, normalizeEmail } from '../../server/email-address.js';
 
@@ -145,6 +146,10 @@ router.post('/', appleLimiter, async (req, res) => {
       };
       const result = await users.insertOne(doc);
       user = { _id: result.insertedId, ...doc };
+    }
+
+    if (isLockedOut(user)) {
+      return res.status(403).json({ error: BANNED_MESSAGE });
     }
 
     const username = user.username || user.email;

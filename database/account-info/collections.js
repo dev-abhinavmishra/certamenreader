@@ -17,6 +17,11 @@ const schools = accountInfo.collection('schools');
 // aggregations that group by user_id.
 tossupData.createIndex({ user_id: 1, tossup_id: 1 }).catch(() => {});
 tossupData.createIndex({ user_id: 1, pp: -1 }).catch(() => {});
+// Everything the leaderboard reads, so it never has to open the records.
+tossupData.createIndex({ user_id: 1, pp: -1, category: 1 }).catch(() => {});
+bonusData.createIndex({ user_id: 1 }).catch(() => {});
+tossupStars.createIndex({ user_id: 1, tossup_id: 1 }).catch(() => {});
+bonusStars.createIndex({ user_id: 1, bonus_id: 1 }).catch(() => {});
 users.createIndex({ username: 1 }, { unique: true }).catch(() => {});
 users.createIndex({ googleId: 1 }, { unique: true, sparse: true }).catch(() => {});
 rankedRatings.createIndex({ username: 1, mode: 1 }, { unique: true }).catch(() => {});

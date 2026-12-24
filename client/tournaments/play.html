@@ -11,12 +11,15 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap">
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
          parser-inserted and blocks first paint; a link added with
          createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="'+(document.documentElement.dataset.assets||'')+'/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
     <link rel="stylesheet" href="/tournaments/play.css">
@@ -49,13 +52,13 @@
                     <span class="m-skeleton m-skeleton--line" style="width: 54%"></span>
                 </div>
                 <ul class="tp-rules">
-                    <li>The server reads each question one word at a time. Press <kbd>Space</kbd> or <b>Buzz</b> to interrupt, then type your answer and press <kbd>Enter</kbd>. Bonus questions go straight to the answer box once they have been read.</li>
-                    <li>Stay in fullscreen and on this tab for the whole round. Switching tabs, windows or apps, or leaving fullscreen, <b>forfeits the question in progress</b> and counts as a violation. <span id="gate-max-text">Too many violations disqualify you.</span></li>
-                    <li>Copying, printing and screenshot shortcuts are blocked or reported.</li>
-                    <li>The round clock never pauses. If your connection drops the questions keep running, so reconnect quickly.</li>
+                    <li>Press <kbd>Space</kbd> or <b>Buzz</b> to interrupt, then type your answer and press <kbd>Enter</kbd>.</li>
+                    <li>Stay in fullscreen and on this tab. Leaving <b>forfeits the question in progress</b> and counts as a violation. <span id="gate-max-text">Too many violations disqualify you.</span></li>
+                    <li>Copying, printing and screenshots are blocked or reported.</li>
+                    <li>The round keeps going if your connection drops.</li>
                     <li>You get one attempt at this round.</li>
                 </ul>
-                <p class="tp-note" id="gate-nofs" hidden>This browser cannot go fullscreen (for example, Safari on iPhone). You can still play, but every other rule applies: leaving this tab or app is still recorded as a violation.</p>
+                <p class="tp-note" id="gate-nofs" hidden>This browser can't go fullscreen. You can still play, but leaving this tab or app still counts as a violation.</p>
                 <p class="tp-error" id="gate-error" role="alert" hidden></p>
                 <div class="tp-gate-actions">
                     <button class="btn btn-primary btn-lg" id="begin" type="button" disabled>Enter fullscreen and begin</button>

@@ -90,7 +90,7 @@ mocha.describe('account auth cache', () => {
     global.document = dom.window.document;
     global.fetch = async url => {
       assert.equal(url, '/auth/get-profile');
-      return { ok: false };
+      return { ok: false, status: 401 };
     };
 
     const scriptUrl = new URL('../client/script.js', import.meta.url);

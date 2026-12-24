@@ -1,12 +1,14 @@
 import { users } from './collections.js';
 import { accountInfo } from '../databases.js';
+import { connectedUsernames, disconnectPlayer } from '../../server/live-sockets.js';
 
 import crypto from 'crypto';
 
 // Session tokens are signed JWTs holding a username, and they are never looked
 // up, so a username's sessions are revoked by rejecting tokens issued before a
-// cutoff. Cutoffs come from two places:
-//   - accounts waiting to be deleted (users.deactivatedAt), and
+// cutoff. Cutoffs come from three places:
+//   - accounts waiting to be deleted (users.deactivatedAt),
+//   - banned accounts (users.ban), whose tokens are all rejected, and
 //   - usernames that were given up, by a rename or a permanent deletion. Each
 //     is one row in revoked-usernames: a hash of the name and when it was
 //     given up, nothing readable. Without it, an old cookie for the name would
@@ -35,7 +37,16 @@ export async function refreshRevocations () {
   for (const user of pending) {
     raise(next, usernameKey(user.username), user.deactivatedAt.getTime());
   }
+  const banned = await users.find({ 'ban.scope': 'account' }, { projection: { username: 1 } }).toArray();
+  for (const user of banned) {
+    raise(next, usernameKey(user.username), Infinity);
+  }
   revokedBefore = next;
+
+  // A ban made on another server instance still ends games being played here.
+  for (const username of connectedUsernames()) {
+    if (next.get(usernameKey(username)) === Infinity) disconnectPlayer(username);
+  }
 }
 
 try {

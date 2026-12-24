@@ -2,6 +2,7 @@ import { tossupData, users } from './collections.js';
 import {
   weightedTopSum, activityBonus, PP_TOP_N, PP_WEIGHT_DECAY
 } from '../../lib/performance-points.js';
+import { isHidden } from '../../lib/player-bans.js';
 import getSetList from '../certamenreader/get-set-list.js';
 
 /**
@@ -19,10 +20,12 @@ import getSetList from '../certamenreader/get-set-list.js';
 async function getUserProfile (username, { topN = 15, viewerUsername = null } = {}) {
   const user = await users.findOne(
     { username, usernameSet: true, deactivatedAt: { $exists: false } },
-    { projection: { _id: 1, username: 1, name: 1, createdAt: 1, admin: 1 } }
+    { projection: { _id: 1, username: 1, name: 1, createdAt: 1, admin: 1, ban: 1 } }
   );
   if (!user) return null;
   if (user.username.includes('@')) return null;
+  // A banned player's profile is hidden from everyone but themself.
+  if (isHidden(user) && viewerUsername !== user.username) return null;
 
   // Pull every PP-bearing buzz, sorted desc. The math is small enough to do in
   // JS, and giving the client per-buzz weighted contributions makes the

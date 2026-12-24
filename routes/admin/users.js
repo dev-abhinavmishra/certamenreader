@@ -1,10 +1,12 @@
 import getAllUsers from '../../database/account-info/get-all-users.js';
 import setAdmin from '../../database/account-info/set-admin.js';
 import setTournamentOrganizer from '../../database/account-info/set-tournament-organizer.js';
+import { banPlayer, unbanPlayer } from '../../database/account-info/player-bans.js';
 import { parseObjectId } from '../../server/validate.js';
 import getCategoryStats from '../../database/account-info/user-stats/get-category-stats.js';
+import getPlaySignals from '../../database/account-info/user-stats/get-play-signals.js';
 import getUserId from '../../database/account-info/get-user-id.js';
-import { bonusData, tossupData } from '../../database/account-info/collections.js';
+import { bonusData, tossupData, users } from '../../database/account-info/collections.js';
 import { tossups } from '../../database/certamenreader/collections.js';
 
 import { Router } from 'express';
@@ -48,7 +50,7 @@ router.get('/:username/stats', async (req, res) => {
     endDate: null
   });
 
-  res.json({ tossupStats, bonusStats });
+  res.json({ tossupStats, bonusStats, signals: await getPlaySignals(userId) });
 });
 
 // Get buzzpoint data for a specific user
@@ -128,11 +130,16 @@ router.post('/:userId/set-tournament-organizer', async (req, res) => {
 
 // Toggle admin status
 router.post('/:userId/set-admin', async (req, res) => {
-  const { userId } = req.params;
-  const { isAdmin } = req.body;
+  const userId = parseObjectId(req.params.userId);
+  const { isAdmin } = req.body ?? {};
 
-  if (typeof isAdmin !== 'boolean') {
+  if (!userId || typeof isAdmin !== 'boolean') {
     res.sendStatus(400);
+    return;
+  }
+
+  if (isAdmin && await users.findOne({ _id: userId, ban: { $exists: true } }, { projection: { _id: 1 } })) {
+    res.status(409).json({ error: 'This player is banned. Lift the ban before making them an admin.' });
     return;
   }
 
@@ -142,6 +149,33 @@ router.post('/:userId/set-admin', async (req, res) => {
   } else {
     res.sendStatus(404);
   }
+});
+
+// Ban a player (what each scope does is in lib/player-bans.js).
+router.post('/:userId/ban', async (req, res) => {
+  const userId = parseObjectId(req.params.userId);
+  if (!userId) {
+    res.status(400).json({ error: 'That player no longer exists.' });
+    return;
+  }
+  const { scope, reason } = req.body ?? {};
+  const result = await banPlayer(userId, { scope, reason, bannedBy: req.session.username });
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  console.log(`/admin: BAN (${result.ban.scope}): user ${userId} by ${req.session.username}`);
+  res.json({ ban: result.ban });
+});
+
+router.delete('/:userId/ban', async (req, res) => {
+  const userId = parseObjectId(req.params.userId);
+  if (!userId || !(await unbanPlayer(userId, { unbannedBy: req.session.username }))) {
+    res.status(404).json({ error: 'That player isn\'t banned.' });
+    return;
+  }
+  console.log(`/admin: UNBAN: user ${userId} by ${req.session.username}`);
+  res.sendStatus(200);
 });
 
 export default router;

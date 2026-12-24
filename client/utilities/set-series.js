@@ -31,6 +31,16 @@ function parseDifficultyValue (setName) {
   return null;
 }
 
+/**
+ * Reduce difficulties on the 1-10 scale to the three levels questions actually
+ * have (1, 5, 10), in order. Multiplayer rooms describe levels as ranges, such
+ * as [4, 5] for Intermediate.
+ */
+function toLevels (difficulties) {
+  const levels = (difficulties || []).map(d => d <= 3 ? 1 : d <= 6 ? 5 : 10);
+  return [1, 5, 10].filter(level => levels.includes(level));
+}
+
 /** Whether a set name follows "<Tournament> <Difficulty> <YYYY>". */
 function isStandardSetName (setName) {
   return parseYear(setName) !== null && parseDifficultyValue(setName) !== null;
@@ -54,5 +64,6 @@ export {
   parseDifficultyValue,
   isStandardSetName,
   levelWord,
-  setsInSeries
+  setsInSeries,
+  toLevels
 };

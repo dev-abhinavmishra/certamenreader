@@ -977,19 +977,18 @@ function renderLobby () {
   const mineName = tableOf(y.table)?.name;
 
   if (seated()) {
-    el.lobbyIntro.textContent = `You're in seat ${seatCode(y.table, y.seat)}${mineName ? ` for ${mineName}` : ''}${y.captain ? ', and you are the captain' : ''}. ` +
-      'When the match starts, every table gets the same question at the same moment, word by word.';
+    el.lobbyIntro.textContent = `You're in seat ${seatCode(y.table, y.seat)}${mineName ? ` for ${mineName}` : ''}${y.captain ? ', and you are the captain' : ''}.`;
     const max = Number(y.maxViolations) || 0;
     el.lobbyRules.replaceChildren(
-      li('Press Space or Buzz to interrupt. The first buzz in the room answers; type your answer and press Enter. A wrong answer puts your whole table out of that tossup.'),
-      li('A correct tossup earns your table the boni. Confer in the team chat; the captain answers or passes a bonus to a teammate.'),
-      li(`Stay in fullscreen and on this tab. Leaving during a question locks you out of the rest of that question; your team plays on.${max ? ` ${max} violation${max === 1 ? '' : 's'} disqualify you from the match.` : ''}`),
-      li('Copying, printing and screenshot shortcuts are blocked or reported.'),
-      count > 1 ? li(`After tossup ${count - 1} there is a challenge window, when you can challenge any ruling so far.`) : null
+      li('Press Space or Buzz to interrupt, then type your answer and press Enter. A wrong answer puts your table out of that tossup.'),
+      li('Confer on boni in the team chat; the captain answers or passes to a teammate.'),
+      li(`Stay in fullscreen and on this tab. Leaving locks you out of the current question.${max ? ` ${max} violation${max === 1 ? '' : 's'} disqualify you from the match.` : ''}`),
+      li('Copying, printing and screenshots are blocked or reported.'),
+      count > 1 ? li(`After tossup ${count - 1} you can challenge any ruling so far.`) : null
     );
   } else {
     const role = ROLE_NAMES[y.role] || 'spectator';
-    el.lobbyIntro.textContent = `You're watching this room as ${role === 'staff' ? 'staff' : `a ${role}`}. You see every question and every buzz, but you cannot buzz, answer or chat.` +
+    el.lobbyIntro.textContent = `You're watching this room as ${role === 'staff' ? 'staff' : `a ${role}`}. You can't buzz, answer or chat.` +
       (canFileChallenges() ? ' You can file challenges in the challenge window.' : '');
     el.lobbyRules.replaceChildren(
       li('Copying and printing are blocked on this page.'),
@@ -1003,8 +1002,8 @@ function renderLobby () {
     el.lineupNote.append('Lineups are locked for this match.');
   } else {
     el.lineupNote.append(
-      'The tables below show the lineups as they stand. They can change until the match starts, and substitutions close when it does. ',
-      Object.assign(make('a', 'tp-link', 'Change a lineup on the tournament page'), { href: LOBBY_URL }),
+      'Lineups can change until the match starts. ',
+      Object.assign(make('a', 'tp-link', 'Change a lineup'), { href: LOBBY_URL }),
       '.'
     );
   }

@@ -1,0 +1,118 @@
+// Page layout, shared by every page. Imported last so it settles what the
+// page-specific styles left inconsistent.
+//
+// Follows Material 3's layout guidance:
+//   window classes  compact < 600, medium 600–839, expanded 840–1199, large 1200+
+//   margins         16px compact, 24px from medium up; 24px between panes
+//   targets         48px tall on touch and compact windows. With a mouse,
+//                   controls are drawn at 40px and small ones get a larger
+//                   clickable area than they show.
+//   text            60 characters or so per line
+
+:root { --page-max: 1120px; --page-margin: 24px; --control: 40px; --tap: 48px; }
+
+@media (max-width: 599.98px) { :root { --page-margin: 16px; } }
+@media (max-width: 599.98px), (pointer: coarse) { :root { --control: 48px; } }
+
+// ── One container ───────────────────────────────────────────────────────
+
+main:is(.dash, .mp, .tn-page, .db-page, .lb-page, .about-page, .settings-page, .profile-page, .admin-page, .container-xl),
+main > form.up {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--page-max) + 2 * var(--page-margin));
+  margin: 0 auto !important;
+  padding: 28px var(--page-margin) 64px !important;
+}
+
+// Pages that are mostly reading stay narrower.
+main.db-page.round-doc { max-width: 880px; }
+main.settings-page.username-setup { max-width: 720px; }
+
+// ── One page heading ────────────────────────────────────────────────────
+
+main :is(.c-page-head, .mp-hdr, .db-hdr, .lb-hdr, .tn-hdr, .settings-hdr, .user-page-head) h1 {
+  margin: 0;
+  font-size: var(--t-3xl);
+  font-weight: 680;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+// These pages already space their sections with a gap.
+main:is(.settings-page, .about-page) > .c-page-head,
+main:is(.settings-page, .about-page) > header { margin-bottom: 0; }
+
+main .up-visibility { display: block; }
+main .up-drop { display: block; width: 100%; }
+
+main .up-mysets-section {
+  box-sizing: border-box;
+  max-width: calc(var(--page-max) + 2 * var(--page-margin));
+  margin-inline: auto;
+  padding-inline: var(--page-margin);
+}
+
+// The shared red is tuned for dark backgrounds and is too pale on light ones.
+[data-color-theme="light"] .btn-outline-danger {
+  --bs-btn-color: #b3332c;
+  --bs-btn-hover-color: #b3332c;
+  --bs-btn-active-color: #b3332c;
+  --bs-btn-hover-border-color: #b3332c;
+}
+
+main .form-range {
+  &::-webkit-slider-thumb { background: var(--accent); }
+  &::-moz-range-thumb { background: var(--accent); }
+}
+
+// ── Line length ─────────────────────────────────────────────────────────
+
+main :is(.tn-hint, .c-field__hint, .c-row__hint, .settings-hint, .up-visibility__text, .about-lede, .src-empty) { max-width: 50ch; }
+
+main .user-page-head__row { align-items: flex-start; }
+
+// ── Controls ────────────────────────────────────────────────────────────
+
+main :is(.btn:not(.btn-sm), .form-control:not(textarea):not(.form-control-sm), .form-select:not(.form-select-sm)),
+.modal :is(.btn:not(.btn-sm), .form-control:not(textarea):not(.form-control-sm), .form-select:not(.form-select-sm)) {
+  min-height: var(--control);
+}
+
+main .btn { display: inline-flex; align-items: center; justify-content: center; }
+main .btn:is(.d-none, [hidden]) { display: none !important; }
+
+#navbar .navbar-toggler { width: 48px; height: 48px; }
+
+// Small controls: drawn small, but the area that responds is 48px tall.
+main :is(.m-segmented__btn, .user-subnav__link, .db-tab, .sp-action-btn, .sets-pill, .sets-item-play, .btn-sm:not(.dropdown-toggle), .c-head__action, .db-act-btn) {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    height: max(100%, 48px);
+    transform: translateY(-50%);
+  }
+}
+
+// On touch they are drawn bigger too, since a finger covers what it presses.
+@media (max-width: 599.98px), (pointer: coarse) {
+  main :is(.m-segmented__btn, .user-subnav__link, .db-tab, .sets-pill, .sp-action-btn, .about-tabs .nav-link, .btn-sm) { min-height: 40px; }
+  main .stats-toggle > span { min-height: 48px; display: inline-flex; align-items: center; }
+  main button.toggle-row.reader-toggle { min-height: 48px; }
+  main form.up :is(input, select):not([type="checkbox"]):not([type="radio"]) { min-height: 48px; }
+  main.db-page :is(.db-search-box__submit, .db-search-box__input, .db-filter-btn, .db-set-picker) { min-height: 48px; }
+  main.db-page :is(.db-act-btn, .sets-item-play) { min-height: 40px; }
+}
+
+// ── Content that arrives after the page ─────────────────────────────────
+
+// Held back until its data is in, so it appears once, in place, instead of
+// pushing the page around. If that takes too long it shows anyway, with
+// its loading placeholders (revealWhenReady() in utilities/motion.js).
+.is-pending { visibility: hidden; animation: pendingShow 0s 800ms forwards; }
+@keyframes pendingShow { to { visibility: visible; } }
+
+.dash-tile-sub { min-height: 1.3em; }

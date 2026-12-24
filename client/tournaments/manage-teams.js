@@ -12,10 +12,10 @@ const SEATS = 4;
 const MAX_CSV_BYTES = 1024 * 1024;
 
 const FIELDS = [
-  { key: 'email', label: 'Email', required: true, hint: 'Required. People are on the roster once each, by email, and are linked when they sign in to the site with it.' },
+  { key: 'email', label: 'Email', required: true, hint: 'People are matched by email.' },
   { key: 'name', label: 'Name', hint: 'Shown on the roster and in the room.' },
   { key: 'team', label: 'Team', hint: 'School, chapter or team name.' },
-  { key: 'division', label: 'Division', hint: 'Novice, Intermediate, Advanced… Keeps same-named teams in different divisions apart.' },
+  { key: 'division', label: 'Division' },
   { key: 'role', label: 'Player or coach', hint: 'An answer containing "coach" makes a coach; anything else a player.' },
   { key: 'captain', label: 'Captain', hint: 'Yes, true, y, x, 1 or "captain" marks the team captain.' }
 ];
@@ -250,8 +250,7 @@ export function mountTeams (ctx) {
 
     if (!teams.length) {
       clear(rosterParts.list, h('div', { class: 'tn-card-body mt-empty' },
-        h('p', { text: 'No teams yet.' }),
-        h('p', { class: 'tn-hint', text: 'Import the responses from your Google Form sign-up sheet, or add teams and people by hand.' })));
+        h('p', { text: 'No teams yet.' })));
       return;
     }
 
@@ -375,7 +374,7 @@ export function mountTeams (ctx) {
       submitLabel: editing ? 'Save team' : 'Add team',
       body: h('div', { class: 'tn-form' },
         textField('mt-team-name', 'Team name', editing ? team.name : '', { maxlength: 80, required: true }),
-        textField('mt-team-division', 'Division (optional)', editing ? team.division : '', { maxlength: 60, hint: 'For example Novice, Intermediate or Advanced. Used to keep rooms within a division when auto-assigning.' })),
+        textField('mt-team-division', 'Division (optional)', editing ? team.division : '', { maxlength: 60, hint: 'For example Novice or Advanced' })),
       onSubmit: async () => {
         const name = readValue('mt-team-name');
         const division = readValue('mt-team-division');
@@ -412,14 +411,14 @@ export function mountTeams (ctx) {
     const editing = Boolean(member);
     const body = h('div', { class: 'tn-form' },
       textField('mt-m-name', 'Name', editing ? member.name : '', { maxlength: 80, required: true }),
-      textField('mt-m-email', 'Email', editing ? member.email : '', { type: 'email', maxlength: 200, required: true, hint: 'They are linked to this entry when they sign in to the site with this email address.' }),
+      textField('mt-m-email', 'Email', editing ? member.email : '', { type: 'email', maxlength: 200, required: true, hint: 'The email they sign in with' }),
       h('div', { class: 'tn-form-row-2' },
         selectField('mt-m-team', 'Team', teamOptions(), String(team._id)),
         selectField('mt-m-role', 'Role', [{ value: 'player', label: 'Player' }, { value: 'coach', label: 'Coach' }], editing ? member.role : 'player')),
       h('div', { class: 'form-check' },
         h('input', { class: 'form-check-input', type: 'checkbox', id: 'mt-m-captain', checked: editing && member.captain }),
         h('label', { class: 'form-check-label', for: 'mt-m-captain', text: 'Team captain' }),
-        h('div', { class: 'tn-hint', text: 'One captain per team; choosing a new one replaces the old. The captain answers the boni and can set the lineup.' })));
+        h('div', { class: 'tn-hint', text: 'Replaces the current captain.' })));
     const modal = formModal({
       title: editing ? `Edit ${member.name || member.email}` : `Add someone to ${team.name}`,
       submitLabel: editing ? 'Save' : 'Add',
@@ -547,7 +546,7 @@ export function mountTeams (ctx) {
       h('div', null,
         h('label', { class: 'form-label', for: 'mt-csv-paste', text: 'Or paste it' }),
         paste,
-        h('div', { class: 'tn-hint', text: 'The text of the .csv, or cells copied straight from the sheet (include the header row).' })),
+        h('div', { class: 'tn-hint', text: 'Include the header row.' })),
       errorBox,
       h('div', { class: 'tn-form-actions' }, nextBtn));
 
@@ -631,7 +630,7 @@ export function mountTeams (ctx) {
       return h('div', { class: 'mt-map-row' },
         h('label', { for: `mt-map-${f.key}` }, f.label, f.required && h('span', { class: 'mt-req', 'aria-hidden': 'true', text: ' *' })),
         sel,
-        h('div', { class: 'tn-hint', text: f.hint }));
+        f.hint && h('div', { class: 'tn-hint', text: f.hint }));
     });
 
     function updateRule () {
@@ -678,7 +677,7 @@ export function mountTeams (ctx) {
       h('div', { class: 'form-check' },
         saveBox,
         h('label', { class: 'form-check-label', for: 'mt-save-mapping', text: 'Remember these columns for live sync' }),
-        h('div', { class: 'tn-hint', text: 'Needed if you want new form responses to arrive by themselves (see Live sync).' })),
+        h('div', { class: 'tn-hint', text: 'Needed for live sync.' })),
       errorBox,
       h('div', { class: 'tn-form-actions' }, backBtn, goBtn));
 
@@ -757,9 +756,9 @@ export function mountTeams (ctx) {
               h('tbody', null, skipped.map(r => h('tr', null,
                 h('td', { class: 'num', text: String(r.row ?? '—') }),
                 h('td', { text: r.reason || '' })))))),
-          h('p', { class: 'tn-hint', text: 'Row numbers match the rows in your Google Sheet. Fix them in the sheet (or the form response) and import again.' }))
+          h('p', { class: 'tn-hint', text: 'Row numbers match your sheet. Fix them there and import again.' }))
         : null,
-      h('p', { class: 'mt-safe', text: 'Importing again later is safe: people are matched by email, so existing entries are updated, never duplicated, and nobody is deleted. New sign-ups are simply added.' }),
+      h('p', { class: 'mt-safe', text: 'You can import again any time: entries are updated by email, never duplicated or deleted.' }),
       h('div', { class: 'tn-form-actions' }, again, view));
   }
 
@@ -780,11 +779,11 @@ export function mountTeams (ctx) {
           h('dt', { text: f.label }),
           h('dd', null, h('q', { text: mapping[f.key] }))]),
         !mapping.team && [h('dt', { text: 'Teams' }), h('dd', { text: `dealt in sign-up order, ${Number(t.importTeamSize) || 4} to a team` })])
-      : h('div', { class: 'alert alert-warning tn-flash', role: 'note', text: 'No columns are saved yet. Import your responses once with "Remember these columns for live sync" ticked; until then the script\'s responses are refused.' });
+      : h('div', { class: 'alert alert-warning tn-flash', role: 'note', text: 'Import your responses once with "Remember these columns for live sync" ticked first.' });
 
     let body;
     if (!t.importKey) {
-      body = h('p', { class: 'tn-hint', text: 'This tournament has no sync key yet. Make one to get the script.' });
+      body = h('p', { class: 'tn-hint', text: 'Make a key to get the script.' });
     } else {
       const script = appsScript({ url: hookUrl, key: t.importKey, emailTitle: mapping?.email, tournamentName: t.name });
       const code = h('pre', { class: 'mt-script', tabindex: '0', 'aria-label': 'Apps Script code' }, h('code', { text: script }));
@@ -799,26 +798,26 @@ export function mountTeams (ctx) {
           h('li', null, 'Open your form for editing. Click ', h('b', { text: '⋮' }), ' (top right) → ', h('b', { text: 'Script editor' }), '.'),
           h('li', null, 'Delete what is in the editor, paste the script below, and click ', h('b', { text: 'Save' }), '.'),
           h('li', null, 'In the left sidebar open ', h('b', { text: 'Triggers' }), ' (the clock) → ', h('b', { text: 'Add trigger' }), '. Choose function ', h('code', { text: 'onFormSubmit' }), ', event source ', h('b', { text: 'From form' }), ', event type ', h('b', { text: 'On form submit' }), ', then Save.'),
-          h('li', null, 'Google asks you to allow the script to "connect to an external service". Allow it; that is how it reaches this site.'),
-          h('li', null, 'Submit a test response, then press Refresh on the roster. The person appears within a few seconds.')),
+          h('li', null, 'When Google asks, allow the script to "connect to an external service".'),
+          h('li', null, 'Submit a test response, then press Refresh on the roster.')),
         h('div', { class: 'mt-script-head' }, h('span', { class: 'tn-hint', style: 'margin: 0;', text: 'Apps Script' }), copyBtn),
         code,
         h('div', { class: 'mt-secret', role: 'note' },
           h('b', { text: 'Keep this script private. ' }),
-          'It contains this tournament\'s sync key: anyone who has it can add people to your roster. Paste it only into your own form, and don\'t show it on a projector or in screenshots.'));
+          'Anyone who has it can add people to your roster.'));
     }
 
     const rotateBtn = h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger', text: t.importKey ? 'Rotate key' : 'Make a key' });
     rotateBtn.addEventListener('click', rotateKey);
 
     clear(el.sync, ctx.sectionCard('sync-title', 'Live sync', {},
-      h('p', { class: 'mt-lead', text: 'Optional. A small script inside your Google Form sends each new response here the moment it is submitted, so late sign-ups land on the roster by themselves. You can also just re-import the CSV whenever you like.' }),
+      h('p', { class: 'mt-lead', text: 'Optional. Adds new Google Form responses to the roster automatically.' }),
       h('h3', { class: 'mt-h3', text: 'Columns used' }),
       mappingView,
       h('h3', { class: 'mt-h3', text: 'Set up' }),
       body,
       h('div', { class: 'mt-rotate' },
-        h('p', { class: 'tn-hint', style: 'margin: 0;', text: 'If the key may have leaked, rotate it. The script already in your form stops working at once; paste the new script to turn sync back on.' }),
+        h('p', { class: 'tn-hint', style: 'margin: 0;', text: 'Rotating the key stops the script already in your form.' }),
         rotateBtn)));
   }
 
@@ -828,8 +827,7 @@ export function mountTeams (ctx) {
       const ok = await confirmDialog({
         title: 'Make a new sync key?',
         body: [
-          h('p', { text: 'The old key stops working immediately. Responses sent by the script already in your form will be refused until you replace it with the new script (or just its CERTAMEN_KEY line).' }),
-          h('p', { text: 'People already on the roster are not affected. Anyone who signs up meanwhile can be picked up by re-importing the CSV.' })
+          h('p', { text: 'Responses from the script already in your form are refused until you paste in the new one.' })
         ],
         confirmLabel: 'Rotate key',
         danger: true

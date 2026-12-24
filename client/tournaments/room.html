@@ -11,12 +11,15 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap">
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
          parser-inserted and blocks first paint; a link added with
          createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="'+(document.documentElement.dataset.assets||'')+'/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
     <link rel="stylesheet" href="/tournaments/play.css">
@@ -66,7 +69,7 @@
                         </div>
                         <ul class="tp-rules rm-rules" id="lobby-rules"></ul>
                         <p class="rm-lineup-note" id="lineup-note"></p>
-                        <p class="tp-note" id="gate-nofs" hidden>This browser cannot go fullscreen (for example, Safari on iPhone). You can still play, but leaving this tab or app is still recorded as a violation.</p>
+                        <p class="tp-note" id="gate-nofs" hidden>This browser can't go fullscreen. You can still play, but leaving this tab or app still counts as a violation.</p>
                         <p><a class="tp-link" id="lobby-link" href="/tournaments">Back to the tournament</a></p>
                     </div>
                 </section>
@@ -91,7 +94,7 @@
                             </div>
                             <div class="rm-paused" id="paused" hidden>
                                 <p class="rm-paused-title">Paused</p>
-                                <p>The organizer paused the match. It carries on from the next question when they resume.</p>
+                                <p>The organizer paused the match.</p>
                             </div>
                             <div class="tp-concealed" id="concealed" hidden>
                                 <p class="tp-concealed-title">Question hidden</p>
@@ -127,7 +130,7 @@
                             <span class="rm-ch-clock-time" id="ch-clock" role="timer">–</span>
                         </div>
                     </div>
-                    <p class="rm-ch-free" id="ch-free">You may leave this tab to check a source: nothing is counted against you until the next question starts. Come back before it does.</p>
+                    <p class="rm-ch-free" id="ch-free">You can leave this tab until the next question starts.</p>
                     <div class="rm-ch-status" id="ch-status"></div>
                     <div class="rm-ch-grid">
                         <section class="rm-ch-log" aria-labelledby="ch-log-title">

@@ -1,4 +1,5 @@
 import { tossupData } from './collections.js';
+import { isHidden } from '../../lib/player-bans.js';
 import { weightedTopSum, activityBonus, PP_TOP_N } from '../../lib/performance-points.js';
 
 /**
@@ -46,6 +47,7 @@ async function getLeaderboard ({ limit = 100, category } = {}) {
         from: 'users',
         localField: '_id',
         foreignField: '_id',
+        pipeline: [{ $project: { username: 1, name: 1, usernameSet: 1, deactivatedAt: 1, ban: 1 } }],
         as: 'user'
       }
     },
@@ -53,8 +55,9 @@ async function getLeaderboard ({ limit = 100, category } = {}) {
   ]).toArray();
 
   const rows = grouped
-    // Accounts waiting to be deleted drop off the leaderboard straight away.
-    .filter(r => r.user?.username && r.user?.usernameSet === true && !r.user.username.includes('@') && !r.user.deactivatedAt)
+    // Banned players and accounts waiting to be deleted drop off the
+    // leaderboard straight away.
+    .filter(r => r.user?.username && r.user?.usernameSet === true && !r.user.username.includes('@') && !r.user.deactivatedAt && !isHidden(r.user))
     .map(r => {
       const weightedPP = weightedTopSum(r.topPPs);
       const bonusPP = activityBonus(r.buzzes);

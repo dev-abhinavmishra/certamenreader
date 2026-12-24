@@ -67,7 +67,7 @@ function renderRooms () {
   if (filtered.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'mp-empty-card';
-    empty.innerHTML = '<p>No public team rooms open yet. Create one above to start a practice match with teammates!</p>';
+    empty.innerHTML = '<p>No public team rooms are open.</p>';
     roomListEl.appendChild(empty);
   }
 

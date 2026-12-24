@@ -430,22 +430,19 @@ export class LineupBoard {
         : state === 'editable'
           ? h('span', { class: 'tn-pill', dataset: { status: 'open' }, text: 'Open for changes' })
           : h('span', { class: 'tn-pill', text: 'View only' }),
-      entry.saved.auto && !dirty && !locked && h('span', { class: 'tl-tag', title: 'Nobody has set this lineup yet', text: 'Default' }),
+      entry.saved.auto && !dirty && !locked && h('span', { class: 'tl-tag', title: 'Not set yet: the first four players in sign-up order', text: 'Default' }),
       dirty && h('span', { class: 'tl-tag', dataset: { kind: 'dirty' }, text: 'Unsaved' }));
 
     let note;
     if (locked) {
       note = match.status === 'live'
-        ? 'Locked: this match is live. Substitutions are only allowed before the round starts.'
-        : 'The lineup this match was played with.';
+        ? 'Locked while the match is live.'
+        : '';
     } else if (state === 'editable') {
-      note = 'Select a seat, then the player who should sit there: a bench player subs in, another seat swaps. Locks when the match starts.';
+      note = 'Select a seat, then the player to put there. Locks when the match starts.';
     } else {
-      note = 'Your captain or coach sets the lineup. It locks when the match starts.';
+      note = 'Set by your captain or coach. Locks when the match starts.';
     }
-    const autoNote = entry.saved.auto && !dirty && !locked
-      ? 'Default lineup: nobody has set this one, so the first four players in sign-up order sit and the team captain captains. It follows roster changes until someone saves a lineup.'
-      : null;
 
     const seatsEl = h('ol', { class: 'tl-seats', 'aria-label': `Seats at table ${table}` },
       SEATS.map(seat => this.renderSeat(entry, seat, { editable, myId })));
@@ -517,8 +514,7 @@ export class LineupBoard {
             round && h('span', { text: formatDateTime(round.startsAt) }),
             h('span', { text: `Room ${match.room ?? '?'}` }))),
         pills),
-      h('p', { class: 'tl-lu-note', text: note }),
-      autoNote && h('p', { class: 'tl-lu-note tl-lu-auto', text: autoNote }),
+      note && h('p', { class: 'tl-lu-note', text: note }),
       notice,
       h('div', { class: 'tl-table' },
         h('div', { class: 'tl-table-plate', 'aria-hidden': 'true' },

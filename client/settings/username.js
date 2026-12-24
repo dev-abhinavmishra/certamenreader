@@ -2,6 +2,9 @@
 // /auth/username/change, which allows one change every 3 months. The new name
 // takes effect at once, so the navbar and the cached username are updated in
 // place instead of reloading.
+
+import { profile } from './profile.js';
+
 const $ = id => document.getElementById(id);
 let current = null;
 
@@ -78,15 +81,11 @@ $('username-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') save();
 });
 
-fetch('/auth/get-profile')
-  .then(response => response.ok ? response.json() : null)
-  .then(data => {
-    const user = data?.user;
-    // Accounts still on their first-time setup pick a name there instead.
-    if (!user?.username || user.needsUsername) return;
-    current = user.username;
-    $('username-current').textContent = user.username;
-    $('username-card').classList.remove('d-none');
-    if (user.nextUsernameChangeAt) lockUntil(user.nextUsernameChangeAt);
-  })
-  .catch(() => {});
+profile.then(user => {
+  // Accounts still on their first-time setup pick a name there instead.
+  if (!user?.username || user.needsUsername) return;
+  current = user.username;
+  $('username-current').textContent = user.username;
+  $('username-card').classList.remove('d-none');
+  if (user.nextUsernameChangeAt) lockUntil(user.nextUsernameChangeAt);
+});

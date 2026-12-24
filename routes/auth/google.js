@@ -1,5 +1,6 @@
 import { COOKIE_MAX_AGE } from '../../constants.js';
 import { reactivateAccount } from '../../database/account-info/account-deletion.js';
+import { isLockedOut } from '../../lib/player-bans.js';
 import { generateToken } from '../../server/authentication.js';
 import { safeRedirect } from '../../server/validate.js';
 
@@ -46,6 +47,10 @@ router.get('/callback', (req, res, next) => {
         return res.redirect(`${NATIVE_SCHEME}?error=cancelled`);
       }
       return res.redirect('/user/login');
+    }
+
+    if (isLockedOut(user)) {
+      return res.redirect(isNative ? `${NATIVE_SCHEME}?error=banned` : '/user/login?error=banned');
     }
 
     const username = user.username || user.email;

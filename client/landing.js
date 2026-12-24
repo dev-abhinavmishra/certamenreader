@@ -127,10 +127,3 @@ try {
 } catch (_err) {
   document.getElementById('land-stat-sets')?.setAttribute('hidden', '');
 }
-
-// Render clean, accurate product facts rather than empty em-dashes for slots
-// whose live totals sit behind the auth gate.
-setText('land-questions', '5 areas');
-setText('land-questions-label', 'Myth · Hist · Lit · Lang · Cult');
-setText('land-players', 'Solo & 4v4');
-setText('land-players-label', 'Live buzzer rooms');

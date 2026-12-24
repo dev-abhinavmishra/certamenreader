@@ -11,19 +11,26 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap">
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
          parser-inserted and blocks first paint; a link added with
          createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="'+(document.documentElement.dataset.assets||'')+'/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
+    <!-- In the head and render-blocking, so the navbar is complete the first
+         time the page is painted. -->
+    <script type="module" src="/bootstrap/bootstrap.bundle.min.js" blocking="render"></script>
+    <script type="module" src="/script.js" blocking="render"></script>
 </head>
 
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
+    <nav class="navbar navbar-dark navbar-expand-xl bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
                 <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
@@ -98,18 +105,25 @@
     </div>
 
     <div class="reader-wrap" id="info">
-        <aside class="sidebar-col" id="options">
-            <div class="sidebar">
+        <aside class="sidebar-col" id="options" aria-label="Reader options">
+            <button class="sp-options-toggle" id="toggle-options" type="button" data-custom-toggle="true"
+                aria-controls="options-panel" aria-expanded="true" aria-label="Hide options" title="Hide options (O)">
+                <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="1.5" y="2.5" width="13" height="11" rx="2"></rect>
+                    <line x1="10.5" y1="2.5" x2="10.5" y2="13.5"></line>
+                </svg>
+            </button>
+            <div class="sidebar" id="options-panel">
                 <div class="sb-sec" id="set-settings">
-                    <div class="sb-sec-hdr"><span>Current set</span>
-                        <a id="open-set-modal" class="link" data-bs-toggle="modal" data-bs-target="#set-modal">Choose</a>
-                    </div>
+                    <div class="sb-sec-hdr"><span>Current set</span></div>
                     <div class="set-card">
-                        <div class="set-card-title" id="set-card-name">No set selected</div>
-                        <div class="set-card-meta">
-                            <span class="chip" id="set-card-difficulty">Random · all levels</span>
-                            <span class="chip" id="set-card-packets" hidden></span>
-                        </div>
+                        <button type="button" class="set-card__open" id="open-set-modal" data-bs-toggle="modal" data-bs-target="#set-modal" title="Choose a set">
+                            <span class="set-card-title" id="set-card-name">No set selected</span>
+                            <span class="set-card-meta">
+                                <span class="chip" id="set-card-difficulty">Random · all levels</span>
+                                <span class="chip" id="set-card-packets" hidden></span>
+                            </span>
+                        </button>
                         <div class="sp-set-changed-note" id="set-changed-note" hidden>
                             <span>Applies next question</span>
                             <button type="button" class="ed-link" id="set-apply-now">Start now</button>
@@ -118,74 +132,90 @@
                     <input class="form-control my-1 d-none" id="packet-number" type="text" placeholder="e.g. 1, 3-5" aria-label="Round numbers" inputmode="numeric">
                 </div>
 
-                <div class="sb-sec">
-                    <div class="sb-sec-hdr"><span>Reading speed</span></div>
-                    <div class="slider-row">
-                        <input id="reading-speed" type="range" min="0" max="100" step="5">
-                        <div class="slider-label">
-                            <span>slow</span>
-                            <span class="v" id="reading-speed-display">50</span>
-                            <span>fast</span>
+                <div class="sb-sec" data-section="speed">
+                    <div class="sb-sec-hdr"><button type="button" class="sb-sec-toggle" aria-expanded="true" aria-controls="sb-body-speed">Reading speed</button></div>
+                    <div class="m-reveal sb-sec-body" id="sb-body-speed" data-open="true">
+                        <div class="m-reveal__inner">
+                            <div class="slider-row">
+                                <input id="reading-speed" type="range" min="0" max="100" step="5">
+                                <div class="slider-label">
+                                    <span>slow</span>
+                                    <span class="v" id="reading-speed-display">50</span>
+                                    <span>fast</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="sb-sec">
-                    <div class="sb-sec-hdr"><span>Categories</span>
+                <div class="sb-sec" data-section="categories">
+                    <div class="sb-sec-hdr"><button type="button" class="sb-sec-toggle" aria-expanded="true" aria-controls="sb-body-categories">Categories</button>
                         <a class="link" id="category-toggle-all">Toggle All</a>
                     </div>
-                    <div class="cat-grid" id="category-chips">
-                        <button type="button" class="cat-chip" data-cat="Mythology" data-checkbox-id="Mythology">Mythology</button>
-                        <button type="button" class="cat-chip" data-cat="Roman History" data-checkbox-id="roman-history">Roman History</button>
-                        <button type="button" class="cat-chip" data-cat="Latin Literature" data-checkbox-id="latin-literature">Latin Literature</button>
-                        <button type="button" class="cat-chip" data-cat="Language" data-checkbox-id="language">Language</button>
-                        <button type="button" class="cat-chip" data-cat="Culture" data-checkbox-id="culture">Culture</button>
-                    </div>
-                    <div class="d-flex gap-2 mt-1 sb-actions">
-                        <span style="flex:1"></span>
-                        <a class="link sb-action" id="clear-stats">Clear Stats</a>
+                    <div class="m-reveal sb-sec-body" id="sb-body-categories" data-open="true">
+                        <div class="m-reveal__inner">
+                            <div class="cat-grid" id="category-chips">
+                                <button type="button" class="cat-chip" data-cat="Mythology" data-checkbox-id="Mythology">Mythology</button>
+                                <button type="button" class="cat-chip" data-cat="Roman History" data-checkbox-id="roman-history">Roman History</button>
+                                <button type="button" class="cat-chip" data-cat="Latin Literature" data-checkbox-id="latin-literature">Latin Literature</button>
+                                <button type="button" class="cat-chip" data-cat="Language" data-checkbox-id="language">Language</button>
+                                <button type="button" class="cat-chip" data-cat="Culture" data-checkbox-id="culture">Culture</button>
+                            </div>
+                            <div class="d-flex gap-2 mt-1 sb-actions">
+                                <span style="flex:1"></span>
+                                <a class="link sb-action" id="clear-stats">Clear Stats</a>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
-                <div class="sb-sec">
-                    <div class="sb-sec-hdr"><span>Settings</span>
+                <div class="sb-sec" data-section="settings">
+                    <div class="sb-sec-hdr"><button type="button" class="sb-sec-toggle" aria-expanded="true" aria-controls="sb-body-settings">Settings</button>
                         <a class="link" href="/settings">More</a>
                     </div>
-                    <div class="toggles">
-                        <label class="toggle-row"><span>Tossup timer</span>
-                            <input type="checkbox" id="toggle-tossup-timer"><span class="toggle-switch"></span>
-                        </label>
-                        <label class="toggle-row"><span>Standard formats only</span>
-                            <input type="checkbox" id="toggle-standard-only"><span class="toggle-switch"></span>
-                        </label>
-                        <label class="toggle-row" data-on="true"><span>Show question history</span>
-                            <input type="checkbox" id="toggle-show-history" checked><span class="toggle-switch"></span>
-                        </label>
-                        <label class="toggle-row" data-on="true"><span>Type to answer</span>
-                            <input type="checkbox" id="type-to-answer" checked><span class="toggle-switch"></span>
-                        </label>
-                        <label class="toggle-row"><span>Allow rebuzzes</span>
-                            <input type="checkbox" id="toggle-rebuzz"><span class="toggle-switch"></span>
-                        </label>
-                        <label class="toggle-row" data-on="true"><span>Read boni after tossups</span>
-                            <input type="checkbox" id="toggle-read-boni" checked><span class="toggle-switch"></span>
-                        </label>
-                        <label class="toggle-row"><span>Read boni on drops</span>
-                            <input type="checkbox" id="toggle-boni-on-drop"><span class="toggle-switch"></span>
-                        </label>
+                    <div class="m-reveal sb-sec-body" id="sb-body-settings" data-open="true">
+                        <div class="m-reveal__inner">
+                            <div class="toggles">
+                                <label class="toggle-row"><span>Tossup timer</span>
+                                    <input type="checkbox" id="toggle-tossup-timer"><span class="toggle-switch"></span>
+                                </label>
+                                <label class="toggle-row"><span>Standard formats only</span>
+                                    <input type="checkbox" id="toggle-standard-only"><span class="toggle-switch"></span>
+                                </label>
+                                <label class="toggle-row" data-on="true"><span>Show question history</span>
+                                    <input type="checkbox" id="toggle-show-history" checked><span class="toggle-switch"></span>
+                                </label>
+                                <label class="toggle-row" data-on="true"><span>Type to answer</span>
+                                    <input type="checkbox" id="type-to-answer" checked><span class="toggle-switch"></span>
+                                </label>
+                                <label class="toggle-row"><span>Allow rebuzzes</span>
+                                    <input type="checkbox" id="toggle-rebuzz"><span class="toggle-switch"></span>
+                                </label>
+                                <label class="toggle-row" data-on="true"><span>Read boni after tossups</span>
+                                    <input type="checkbox" id="toggle-read-boni" checked><span class="toggle-switch"></span>
+                                </label>
+                                <label class="toggle-row"><span>Read boni on drops</span>
+                                    <input type="checkbox" id="toggle-boni-on-drop"><span class="toggle-switch"></span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
-                <div class="sb-sec">
-                    <div class="sb-sec-hdr"><span>Shortcuts</span></div>
-                    <div class="shortcut-list">
-                        <div class="row-s"><span>Buzz / Reveal</span><kbd>Space</kbd></div>
-                        <div class="row-s"><span>Next / Skip</span><kbd>N</kbd></div>
-                        <div class="row-s"><span>Pause / resume</span><kbd>P</kbd></div>
-                        <div class="row-s"><span>Self-grade</span><span><kbd>1</kbd> / <kbd>2</kbd></span></div>
-                        <div class="row-s"><span>Star tossup</span><kbd>T</kbd></div>
-                        <div class="row-s"><span>Show / hide last</span><kbd>K</kbd></div>
-                        <div class="row-s"><span>Copy question id</span><kbd>Y</kbd></div>
+                <div class="sb-sec" data-section="shortcuts">
+                    <div class="sb-sec-hdr"><button type="button" class="sb-sec-toggle" aria-expanded="true" aria-controls="sb-body-shortcuts">Shortcuts</button></div>
+                    <div class="m-reveal sb-sec-body" id="sb-body-shortcuts" data-open="true">
+                        <div class="m-reveal__inner">
+                            <div class="shortcut-list">
+                                <div class="row-s"><span>Buzz / Reveal</span><kbd>Space</kbd></div>
+                                <div class="row-s"><span>Next / Skip</span><kbd>N</kbd></div>
+                                <div class="row-s"><span>Pause / resume</span><kbd>P</kbd></div>
+                                <div class="row-s"><span>Self-grade</span><span><kbd>1</kbd> / <kbd>2</kbd></span></div>
+                                <div class="row-s"><span>Star tossup</span><kbd>T</kbd></div>
+                                <div class="row-s"><span>Show / hide last</span><kbd>K</kbd></div>
+                                <div class="row-s"><span>Copy question id</span><kbd>Y</kbd></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -193,13 +223,15 @@
 
         <main class="reader-main" id="main-content">
             <div class="guest-note" id="guest-note" hidden>
-                <span><b id="guest-note-count"></b></span>
+                <span><b id="guest-note-count">10 free sample questions</b></span>
                 <a href="/user/login?redirect=%2Fsingleplayer%2Ftossups">Log in to play every set</a>
             </div>
+            <!-- Shown from the first paint unless the last page was signed in; tossups.js then confirms it. -->
+            <script>try{if(!JSON.parse(localStorage.getItem('nav-account')||'{}').authed)document.getElementById('guest-note').hidden=false}catch(e){}</script>
 
-            <div class="reader-hdr">
+            <div class="reader-hdr" id="reader-hdr" hidden>
                 <div class="reader-hdr-meta" id="question-metadata">
-                    <span id="set-name-info-hdr">No set selected</span>
+                    <span id="set-name-info-hdr"></span>
                     <span class="dot" id="hdr-dot-packet" hidden></span>
                     <span id="packet-info-hdr" hidden></span>
                     <span class="dot" id="hdr-dot-round" hidden></span>
@@ -213,21 +245,6 @@
                     </div>
                     <span class="cat-chip question-cat-badge d-none" id="question-category"></span>
                     <span class="level-badge d-none" id="question-level"></span>
-                    <button
-                        class="btn btn-sm btn-outline-secondary sp-options-toggle m-pressable"
-                        id="toggle-options"
-                        type="button"
-                        data-custom-toggle="true"
-                        aria-controls="options"
-                        aria-expanded="true"
-                        title="Toggle options sidebar (O)"
-                    >
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <rect x="1.5" y="2.5" width="13" height="11" rx="2"></rect>
-                            <line x1="10.5" y1="2.5" x2="10.5" y2="13.5"></line>
-                        </svg>
-                        <span id="toggle-options-label">Hide options</span>
-                    </button>
                 </div>
             </div>
 
@@ -348,7 +365,6 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <div>
-                        <span class="ed-eyebrow">Choose your set</span>
                         <h5 class="modal-title">Pick a <em>set</em></h5>
                     </div>
                     <button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
@@ -463,8 +479,6 @@
         </div>
     </div>
 
-    <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
-    <script type="module" src="/script.js"></script>
 
     <script type="module" src="/readers.js"></script>
     <script type="module" src="/singleplayer/tossups.js"></script>

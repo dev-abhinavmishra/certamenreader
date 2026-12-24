@@ -594,7 +594,7 @@ export function mountRooms (ctx) {
       byPlayer.get(key).list.push(v);
     }
     for (const rid of dq) if (!byPlayer.has(rid)) byPlayer.set(rid, { rosterId: rid, teamId: null, username: null, list: [] });
-    if (!byPlayer.size) return h('p', { class: 'tn-hint', style: 'margin: 0;', text: 'None recorded. Tab-outs and similar during a question lock that one player out of the rest of the question; their team plays on.' });
+    if (!byPlayer.size) return h('p', { class: 'tn-hint', style: 'margin: 0;', text: 'None recorded.' });
 
     return h('div', { class: 'mt-viol' }, [...byPlayer.values()].map(p => {
       const name = (p.rosterId && names.get(p.rosterId)) || p.username || 'Player';
@@ -645,7 +645,7 @@ export function mountRooms (ctx) {
     } else if (!shown.length) {
       clear(parts.chalEmpty, emptyState(ruled.length
         ? `No pending challenges in this round. ${plural(ruled.length, 'challenge')} already ruled.`
-        : 'No challenges in this round. Players and coaches can file them in the challenge window after the second-to-last tossup.'));
+        : 'No challenges in this round.'));
     } else {
       clear(parts.chalEmpty);
     }
@@ -930,7 +930,7 @@ export function mountRooms (ctx) {
     const ok = await confirmDialog({
       title: `Start Room ${m.room} now?`,
       body: [
-        h('p', { text: 'The room starts immediately instead of waiting for every team. Lineups lock and the first tossup is read right away; players who connect later join mid-question.' }),
+        h('p', { text: 'The first tossup is read right away and lineups lock. Anyone who connects later joins mid-question.' }),
         h('p', { text: connN ? `${plural(connN, 'person is', 'people are')} connected right now.` : 'Nobody is connected yet, so the server will refuse to start it.' })
       ],
       confirmLabel: 'Start now'
@@ -942,7 +942,7 @@ export function mountRooms (ctx) {
   async function pauseRoom (m) {
     const ok = await confirmDialog({
       title: `Pause Room ${m.room}?`,
-      body: 'The pause takes effect when the current question and its boni are over. The room stays paused until you resume it.',
+      body: 'It pauses once the current question and its boni are over.',
       confirmLabel: 'Pause'
     });
     if (!ok) return;
@@ -1008,7 +1008,7 @@ export function mountRooms (ctx) {
         h('div', null,
           h('label', { class: 'form-label', for: 'mt-adj-reason', text: 'Reason' }),
           h('input', { class: 'form-control', id: 'mt-adj-reason', type: 'text', maxlength: 200, required: true, placeholder: 'e.g. Reader error on tossup 7' }),
-          h('div', { class: 'tn-hint', text: 'Recorded with the adjustment and visible to staff. To rule on a filed challenge, use the Challenges list instead.' }))),
+          h('div', { class: 'tn-hint', text: 'Visible to staff.' }))),
       onSubmit: async () => {
         const n = Number(points.value);
         const reason = document.getElementById('mt-adj-reason').value.trim();
@@ -1032,7 +1032,7 @@ export function mountRooms (ctx) {
         h('p', { text: `Current limit: ${limit} (${counted} used).` })
       ],
       confirmLabel: isDq ? 'Reinstate' : 'Allow',
-      input: { label: 'Extra violations to allow', type: 'number', value: isDq ? Math.max(1, counted - limit + 1) : 1, min: 0, max: 20, hint: 'Added to the tournament limit for this player in this match only.' }
+      input: { label: 'Extra violations to allow', type: 'number', value: isDq ? Math.max(1, counted - limit + 1) : 1, min: 0, max: 20, hint: 'For this match only' }
     });
     if (value === null || value === false) return;
     const extraViolations = Number(value);
@@ -1087,7 +1087,7 @@ export function mountRooms (ctx) {
       title: `Lineup: ${t.name}, Room ${m.room}`,
       submitLabel: 'Save lineup',
       body: h('div', { class: 'tn-form' },
-        h('p', { class: 'tn-hint', style: 'margin: 0;', text: 'Up to four players sit at the table; the rest are substitutes and watch. The captain answers the boni. Lineups lock when the match starts.' }),
+        h('p', { class: 'tn-hint', style: 'margin: 0;', text: 'Up to four players. Locks when the match starts.' }),
         rows),
       onSubmit: async () => {
         const seats = current.map(v => v || null);
@@ -1135,17 +1135,16 @@ export function mountRooms (ctx) {
             h('label', { class: 'tn-choice' },
               h('input', { type: 'radio', name: 'mt-auto-method', value: 'random', checked: true }),
               h('span', { class: 'tn-choice-title', text: 'Random' }),
-              h('span', { class: 'tn-choice-desc', text: 'Teams are shuffled into rooms. Good for the first round.' })),
+              h('span', { class: 'tn-choice-desc', text: 'Teams are shuffled.' })),
             h('label', { class: 'tn-choice' },
               h('input', { type: 'radio', name: 'mt-auto-method', value: 'standings' }),
               h('span', { class: 'tn-choice-title', text: 'By standings' }),
-              h('span', { class: 'tn-choice-desc', text: 'Teams with similar totals so far meet each other.' })))),
+              h('span', { class: 'tn-choice-desc', text: 'Teams with similar totals meet.' })))),
         h('div', { class: 'form-check' },
           byDiv,
           h('label', { class: 'form-check-label', for: 'mt-auto-div', text: 'Keep each division in its own rooms' }),
-          h('div', { class: 'tn-hint', text: hasDivisions ? 'Teams only meet teams from the same division.' : 'No team has a division set.' })),
+          !hasDivisions && h('div', { class: 'tn-hint', text: 'No team has a division set.' })),
         preview,
-        h('p', { class: 'tn-hint', text: 'Rooms hold up to three teams. Leftovers are spread so nobody plays alone when it can be avoided (7 teams → 3, 2, 2). Lineups start as each team\'s first four players; captains and coaches can change them until the match starts.' }),
         existing ? h('div', { class: 'alert alert-warning tn-flash', role: 'note', text: `This replaces the ${plural(existing, 'room')} already set for this round, including any lineups changed by hand.` }) : null),
       onSubmit: async () => {
         if (!teams.length) throw new Error('There are no teams to assign.');
@@ -1240,7 +1239,7 @@ export function mountRooms (ctx) {
       title: `Rooms for ${ctx.roundById(st.roundId)?.name || 'this round'}`,
       submitLabel: 'Save rooms',
       body: h('div', { class: 'tn-form' },
-        h('p', { class: 'tn-hint', style: 'margin: 0;', text: 'Up to three teams per room; each team plays once per round. The order in a room sets the tables (A, B, C). Saving replaces this round\'s rooms, and lineups go back to each team\'s default.' }),
+        h('p', { class: 'tn-hint', style: 'margin: 0;', text: 'Up to three teams per room, in table order (A, B, C). Saving resets this round\'s lineups.' }),
         area,
         status),
       onSubmit: async () => {

@@ -1,4 +1,6 @@
 import { applyColorTheme, preferredColorTheme } from '../apply-theme.js';
+import { revealWhenReady } from '../utilities/motion.js';
+import { profile } from './profile.js';
 import { READER_TOGGLES, getToggle, setToggle, onSettingsChange } from '../utilities/reader-settings.js';
 
 if (window.localStorage.getItem('font-size')) {
@@ -18,11 +20,10 @@ if (window.localStorage.getItem('sound-effects') === 'true') {
   document.getElementById('toggle-sound-effects').checked = true;
 }
 
-const stylesheet = document.querySelector('#custom-css');
 const toggleColorTheme = document.getElementById('toggle-color-theme');
 
 function setColorThemeButtonText () {
-  const activeTheme = stylesheet.getAttribute('href') === '/bootstrap/light.css' ? 'light' : 'dark';
+  const activeTheme = document.documentElement.dataset.colorTheme === 'light' ? 'light' : 'dark';
   toggleColorTheme.textContent = activeTheme === 'light' ? 'Switch to dark' : 'Switch to light';
 }
 
@@ -93,7 +94,7 @@ if (readerSettingsEl) {
                 role="switch" aria-checked="${on}" ${disabled ? 'disabled aria-disabled="true"' : ''}>
           <div>
             <span class="settings-label">${t.label}</span>
-            <div class="settings-hint">${hint}</div>
+            ${hint ? `<div class="settings-hint">${hint}</div>` : ''}
           </div>
           <span class="toggle-switch" aria-hidden="true"></span>
         </button>`;
@@ -111,3 +112,5 @@ if (readerSettingsEl) {
   onSettingsChange(render);
   render();
 }
+
+revealWhenReady(document.querySelector('.settings-grid'), profile);

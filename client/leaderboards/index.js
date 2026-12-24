@@ -30,7 +30,7 @@ async function load (category) {
     clearLoadingTimer(listEl);
 
     if (!leaderboard || leaderboard.length === 0) {
-      listEl.innerHTML = `<div class="lb-empty">No buzzes recorded in <em>${escapeHtml(category || 'this category')}</em> yet — be the first to land on the board.</div>`;
+      listEl.innerHTML = `<div class="lb-empty">No buzzes recorded in <em>${escapeHtml(category || 'this category')}</em> yet.</div>`;
       return;
     }
 

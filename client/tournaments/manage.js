@@ -397,15 +397,15 @@ function renderNotice () {
 // ── Details ───────────────────────────────────────────────────────────────
 
 const STATUS_CHOICES = [
-  { value: 'draft', title: 'Draft', desc: 'Hidden from players and registration is closed. Use this while you set things up.' },
-  { value: 'open', title: 'Open', desc: 'Players with the invite link can register, see the schedule and play each round during its window.' },
-  { value: 'closed', title: 'Closed', desc: 'The tournament is over. No new registrations or round entries; players can still see the final standings.' }
+  { value: 'draft', title: 'Draft', desc: 'Hidden from players.' },
+  { value: 'open', title: 'Open', desc: 'Players with the invite link can register and play.' },
+  { value: 'closed', title: 'Closed', desc: 'Over. Players can still see the standings.' }
 ];
 
 const TEAM_STATUS_DESC = {
-  draft: 'Hidden from everyone on the roster. Use this while you import teams and set up rounds.',
-  open: 'People on the roster see their team, the schedule and their rooms once they sign in with the email they registered with.',
-  closed: 'The tournament is over. Rooms no longer open; the roster can still see the final standings.'
+  draft: 'Hidden from players.',
+  open: 'People on the roster can see it and play.',
+  closed: 'Over. The roster can still see the standings.'
 };
 
 function renderDetails () {
@@ -429,17 +429,9 @@ function renderDetails () {
           h('span', { class: 'tn-choice-title', text: c.title }),
           h('span', { class: 'tn-choice-desc', text: c.desc }))))),
     h('div', null,
-      h('span', { class: 'form-label', style: 'display: block;', text: 'Mode' }),
-      h('div', { style: 'display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.88rem;' },
-        h('span', { text: t.mode === 'voice' ? 'Voice' : 'Text' }),
-        t.mode !== 'voice' && h('span', { class: 'tn-hint', style: 'margin: 0;' }, '· Voice mode ', h('span', { class: 'tn-soon', text: 'Coming soon' })))),
-    h('div', null,
       h('span', { class: 'form-label', style: 'display: block;', text: 'Format' }),
       h('div', { style: 'font-size: 0.88rem;' },
-        isTeam()
-          ? 'Teams: up to three teams per room, four players at each table.'
-          : 'Individual: each player plays every round on their own.',
-        h('span', { class: 'tn-hint', style: 'display: block;', text: 'Set when the tournament was created; it can\'t be changed.' }))),
+        isTeam() ? 'Team' : 'Individual')),
     errorBox,
     h('div', { class: 'tn-form-actions' }, saveBtn));
 
@@ -508,9 +500,9 @@ function renderInvite () {
   });
 
   let hint;
-  if (t.status === 'draft') hint = "Players can't register while the tournament is a draft. Set it to Open when you're ready.";
-  else if (t.status === 'closed') hint = 'The tournament is closed, so this link no longer lets anyone register.';
-  else hint = 'Anyone with this link can register. Share it only with your players.';
+  if (t.status === 'draft') hint = 'Works once the tournament is open.';
+  else if (t.status === 'closed') hint = 'Registration is closed.';
+  else hint = 'Anyone with this link can register.';
 
   clear(el.invite, sectionCard('invite-title', 'Invite link', {},
     h('div', { class: 'tn-copy-row' }, input, copyBtn),
@@ -523,22 +515,22 @@ function renderInvite () {
 // Ranges match server/tournament/logic.js SETTING_LIMITS.
 const SETTINGS_FIELDS = [
   ['readingSpeed', 'Reading speed', { min: 1, max: 100 }],
-  ['buzzSeconds', 'Buzz window (seconds)', { min: 1, max: 60, hint: 'Time to buzz after the tossup finishes reading.' }],
-  ['answerSeconds', 'Tossup answer time (seconds)', { min: 3, max: 60, hint: 'Time to type an answer after buzzing.' }],
-  ['bonusAnswerSeconds', 'Bonus answer time (seconds)', { min: 3, max: 120, hint: 'Time to answer each bonus after it is read.' }],
-  ['maxViolations', 'Violations before disqualification', { min: 1, max: 20, hint: 'A round is disqualified when a player reaches this many violations.' }],
+  ['buzzSeconds', 'Buzz window (seconds)', { min: 1, max: 60, hint: 'After the tossup finishes.' }],
+  ['answerSeconds', 'Tossup answer time (seconds)', { min: 3, max: 60 }],
+  ['bonusAnswerSeconds', 'Bonus answer time (seconds)', { min: 3, max: 120 }],
+  ['maxViolations', 'Violations before disqualification', { min: 1, max: 20 }],
   ['tossupPoints', 'Points per tossup', { min: 0, max: 100 }],
   ['bonusPoints', 'Points per bonus', { min: 0, max: 100 }]
 ];
 
 // Team format only.
 const TEAM_SETTINGS_FIELDS = [
-  ['challengeSeconds', 'Challenge window (seconds)', { min: 15, max: 600, hint: 'After the second-to-last tossup and its boni, play stops this long so players and coaches can challenge any question so far. It ends early once every team says it is done.' }],
-  ['challengeReviewSeconds', 'Challenge review (seconds)', { min: 0, max: 1800, hint: 'If challenges are waiting, the room holds the last tossup up to this long while you rule. 0 = don\'t wait; rule afterwards. You can always end the wait early.' }]
+  ['challengeSeconds', 'Challenge window (seconds)', { min: 15, max: 600, hint: 'After the second-to-last tossup.' }],
+  ['challengeReviewSeconds', 'Challenge review (seconds)', { min: 0, max: 1800, hint: 'How long the last tossup waits for your rulings. 0 = don\'t wait.' }]
 ];
 
 const TEAM_HINTS = {
-  maxViolations: 'Counted per player, not per team. A player who reaches the limit is disqualified for the rest of that match; their team plays on without them.'
+  maxViolations: 'Per player, per match.'
 };
 
 function renderSettings () {
@@ -560,19 +552,19 @@ function renderSettings () {
     h('div', { class: 'form-check' },
       reveal,
       h('label', { class: 'form-check-label', for: 's-revealAnswers', text: 'Show the official answer after each question' }),
-      h('div', { class: 'tn-hint', text: 'Once a tossup and its boni are over, the room sees the answerline. Leave it off if the same packet will be read to other rooms later.' })));
+      h('div', { class: 'tn-hint', text: 'Leave off if other rooms will hear this packet later.' })));
   const form = h('form', { class: 'tn-form', novalidate: true },
     h('div', null,
       h('label', { class: 'form-label', for: 's-readingSpeed', text: 'Reading speed' }),
       h('div', { style: 'display: flex; gap: 0.75rem; align-items: center;' }, speed, speedNumber),
-      h('div', { class: 'tn-hint', id: 's-readingSpeed-hint', text: '1 (slowest) to 100 (fastest), the same scale as multiplayer rooms. Default 50.' })),
+      h('div', { class: 'tn-hint', id: 's-readingSpeed-hint', text: '1 (slowest) to 100 (fastest)' })),
     h('div', { class: 'tn-form-row-2' }, fields),
     teamFields,
     h('p', {
       class: 'tn-hint',
       text: team
-        ? 'Changes apply to rooms that start after you save. Rooms already playing may keep the settings they started with.'
-        : 'Changes apply to rounds players begin after you save. Attempts already in progress may keep the settings they started with.'
+        ? 'Applies to rooms that start after you save.'
+        : 'Applies to rounds begun after you save.'
     }),
     errorBox,
     h('div', { class: 'tn-form-actions' }, saveBtn));
@@ -733,7 +725,7 @@ async function openRoundModal (round) {
   if (!options.length) {
     clear(content,
       h('p', { text: 'Tournaments can only use private sets, and you have none yet.' }),
-      h('p', { class: 'tn-hint' }, 'Upload a packet and choose the private visibility, then come back here. ', h('a', { href: '/upload', text: 'Upload a set' })));
+      h('p', { class: 'tn-hint' }, h('a', { href: '/upload', text: 'Upload a set' })));
     return;
   }
 
@@ -776,8 +768,7 @@ async function openRoundModal (round) {
       h('input', { class: 'form-control', id: 'r-name', type: 'text', maxlength: 80, required: true, value: editing ? (round.name || '') : `Round ${rounds().length + 1}` })),
     h('div', null,
       h('label', { class: 'form-label', for: 'r-set', text: 'Set' }),
-      setSelect,
-      h('div', { class: 'tn-hint', text: 'Only private sets can be used, so the questions stay unseen until the round.' })),
+      setSelect),
     h('div', null,
       h('label', { class: 'form-label', for: 'r-packet', text: 'Packet' }),
       packetSelect,
@@ -786,21 +777,21 @@ async function openRoundModal (round) {
       h('div', null,
         h('label', { class: 'form-label', for: 'r-start', text: 'Starts at' }),
         h('input', { class: 'form-control', id: 'r-start', type: 'datetime-local', required: true, value: toLocalInputValue(start) }),
-        h('div', { class: 'tn-hint', text: `Your local time (${timeZoneName()}). Players see it in their own time zone.` })),
+        h('div', { class: 'tn-hint', text: `Your time (${timeZoneName()})` })),
       h('div', null,
         h('label', { class: 'form-label', for: 'r-window', text: 'Join window (minutes)' }),
         h('input', { class: 'form-control', id: 'r-window', type: 'number', min: 1, max: 1440, step: 1, required: true, value: String(editing ? (round.joinWindowMinutes ?? 10) : 10) }),
         h('div', {
           class: 'tn-hint',
           text: isTeam()
-            ? 'Rooms open 30 minutes before the start and begin when every team has a seated player connected. After the join window, a room starts as soon as any seated player is there.'
-            : 'How long after the start players may begin. Once begun, a round runs to the end.'
+            ? 'After this, a room starts without the missing teams.'
+            : 'How long after the start players may begin.'
         }))),
     editing && h('p', {
       class: 'tn-hint',
       text: isTeam()
-        ? 'Changing the set or packet after a room has started gives rooms different questions. Reset started rooms if every room must hear the same packet.'
-        : 'Changing the set or packet after players have started gives them different questions from later players. Reset their attempts if you need everyone on the same packet.'
+        ? 'If you change the set or packet, reset any room that has already started.'
+        : 'If you change the set or packet, reset any attempt that has already started.'
     }));
   fillPackets();
   ready = true;
@@ -1204,7 +1195,7 @@ async function resetAttempt (round, attempt, name) {
     title: `Reset ${name}'s attempt?`,
     body: [
       h('p', { text: `This permanently deletes ${name}'s attempt at ${round.name || 'this round'}: score, typed answers and violation log. If they are playing right now, their session is ended immediately.` }),
-      h('p', { text: 'They can then start the round again from the first question, hearing questions they may already have seen. Use this only for extenuating circumstances such as a technical failure.' }),
+      h('p', { text: 'They can start the round again from the first question.' }),
       windowOpen
         ? h('p', { text: `The join window is open until ${formatTime(end)}; they must begin again before then.` })
         : h('p', { class: 'text-danger', text: "This round's join window has closed, so they won't be able to begin again unless you move the round's start time." })
@@ -1309,13 +1300,13 @@ function renderOrganizer (message = null) {
   const form = h('form', { class: 'tn-form', novalidate: true },
     h('p', { class: 'tn-hint', style: 'margin: 0;' },
       'Organized by ', h('b', { text: t.organizer || '—' }),
-      '. Only the organizer and site admins can manage this tournament.'),
+      '.'),
     h('div', null,
       h('label', { class: 'form-label', for: 'o-to', text: 'Hand it to' }),
       input,
       h('div', {
         class: 'tn-hint',
-        text: 'They need to be a tournament organizer or a site admin. Rounds keep the sets they already use, and the schedule, teams, players and results stay as they are.'
+        text: 'Must be a tournament organizer or a site admin.'
       })),
     errorBox,
     h('div', { class: 'tn-form-actions' }, btn));
@@ -1399,7 +1390,6 @@ function renderDanger () {
   });
 
   clear(el.danger, sectionCard('danger-title', 'Danger zone', { extraClass: 'tn-danger' },
-    h('p', { class: 'tn-hint', style: 'margin: 0 0 0.8rem;', text: 'Deleting removes the tournament and all of its results for everyone.' }),
     btn));
 }
 

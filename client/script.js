@@ -1,6 +1,7 @@
 import account from './accounts.js';
 import { showAnnouncementOnce } from './utilities/announcement.js';
 import { watchMaintenance } from './utilities/maintenance-notice.js';
+import { escapeHTML } from './utilities/strings.js';
 
 // Javascript code common to *all* pages of the site.
 
@@ -35,19 +36,6 @@ function initials (name) {
 // Signed-out visitors see them grayed out with a hover note; the link itself
 // still works and lands on the log-in page, which returns them here.
 const MEMBERS_ONLY = ['/multiplayer', '/tournaments', '/db', '/source-check'];
-
-function getOrCreateUtilityGroup (navbar) {
-  let group = navbar.querySelector('.nav-utility-actions');
-  if (group) return group;
-
-  const container = navbar.querySelector('.container-fluid') || navbar;
-  group = document.createElement('div');
-  group.className = 'nav-utility-actions';
-  const toggler = container.querySelector('.navbar-toggler');
-  if (toggler) container.insertBefore(group, toggler);
-  else container.appendChild(group);
-  return group;
-}
 
 function routeMatches (pathname, href) {
   if (!href || href === '/') return pathname === '/';
@@ -101,7 +89,7 @@ function enhanceNavbar () {
       }
     }
 
-    // 2. Render accessible mobile/touch sub-links inside the collapsed drawer
+    // 2. Sub-pages, shown beside their section in the collapsed menu
     const mpItem = primaryNav.querySelector('.nav-multiplayer') ||
       primaryNav.querySelector('a.nav-link[href="/multiplayer"]')?.closest('li');
     ensureMobileSubLinks(mpItem, 'Multiplayer sections', [
@@ -133,259 +121,26 @@ function enhanceNavbar () {
     }
   }
 
-  // 4. Mount global Quick Search button into the top utility bar
-  mountQuickSearch(navbar);
+  closeMenuOnDismiss(navbar);
 }
 
-/* --- Global Quick Search (Cmd/Ctrl + K) -------------------------- */
+// The collapsed menu lies over the page, so Escape or a click elsewhere
+// closes it, like any other popup.
+function closeMenuOnDismiss (navbar) {
+  const menu = navbar.querySelector('.navbar-collapse');
+  const toggler = navbar.querySelector('.navbar-toggler');
+  if (!menu || !toggler) return;
 
-const QUICK_JUMP_ITEMS = [
-  { label: 'Singleplayer Tossups', meta: 'Practice solo', href: '/singleplayer/tossups' },
-  { label: 'Singleplayer Bonuses', meta: 'Practice boni', href: '/singleplayer/bonuses' },
-  { label: 'Multiplayer Solo Rooms', meta: 'Live buzzer rooms', href: '/multiplayer' },
-  { label: 'Team Mode', meta: '4v4 team rooms', href: '/multiplayer/team' },
-  { label: 'Tournaments', meta: 'Live & scheduled events', href: '/tournaments' },
-  { label: 'Browse Question Sets', meta: 'All packets & rounds', href: '/db/sets' },
-  { label: 'Source Check', meta: 'Verify question sources', href: '/source-check' },
-  { label: 'Leaderboards', meta: 'PP & celerity rankings', href: '/leaderboards' },
-  { label: 'Upload Packet', meta: 'Import custom sets', href: '/upload' }
-];
+  const close = () => window.bootstrap?.Collapse.getInstance(menu)?.hide();
 
-const SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>';
-
-function isLiveLockdownPage () {
-  const p = window.location.pathname || '';
-  return p.startsWith('/tournaments/play') || p.startsWith('/tournaments/room');
-}
-
-function isEditableTarget (target) {
-  if (!target || target.nodeType !== 1) return false;
-  const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  if (target.isContentEditable) return true;
-  return false;
-}
-
-function isGameplayActivelyBusy () {
-  if (isLiveLockdownPage()) return true;
-  const busyBar = document.querySelector(
-    '[data-bar-state="answering"], [data-bar-state="checking"], [data-bar-state="bonus-input"]'
-  );
-  if (busyBar) return true;
-  const answerInput = document.getElementById('answer-input');
-  if (answerInput && document.activeElement === answerInput) return true;
-  return false;
-}
-
-function mountQuickSearch (navbar) {
-  if (isLiveLockdownPage()) return;
-  if (document.getElementById('nav-quick-search-btn')) return;
-
-  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
-  const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
-
-  const btn = document.createElement('button');
-  btn.id = 'nav-quick-search-btn';
-  btn.type = 'button';
-  btn.className = 'nav-qsearch-btn m-pressable';
-  btn.setAttribute('aria-label', `Quick search questions (${shortcutLabel})`);
-  btn.setAttribute('title', `Quick search (${shortcutLabel})`);
-  btn.innerHTML =
-    `<span class="nav-qsearch-btn__icon">${SEARCH_ICON}</span>` +
-    '<span class="nav-qsearch-btn__text">Search</span>' +
-    `<kbd class="nav-qsearch-btn__kbd">${shortcutLabel}</kbd>`;
-
-  const group = getOrCreateUtilityGroup(navbar);
-  const themeBtn = group.querySelector('#color-theme-toggle');
-  if (themeBtn) group.insertBefore(btn, themeBtn);
-  else group.prepend(btn);
-
-  let modal = null;
-  let input = null;
-  let listEl = null;
-  let lastFocus = null;
-  let activeIdx = 0;
-  let renderedItems = [];
-
-  function buildModal () {
-    if (modal) return modal;
-    modal = document.createElement('div');
-    modal.id = 'quick-search-modal';
-    modal.className = 'qsearch-backdrop';
-    modal.dataset.open = 'false';
-    modal.setAttribute('aria-hidden', 'true');
-    modal.innerHTML = `
-      <div class="qsearch-dialog" role="dialog" aria-modal="true" aria-labelledby="qsearch-dialog-title">
-        <h2 class="visually-hidden" id="qsearch-dialog-title">Quick search</h2>
-        <form class="qsearch-form" id="qsearch-form" autocomplete="off">
-          <span class="qsearch-form__icon">${SEARCH_ICON}</span>
-          <input type="search" id="qsearch-input" class="qsearch-input" placeholder="Search questions, answers, or jump to a page…" aria-label="Search questions or jump to a page">
-          <button type="button" class="qsearch-close" id="qsearch-close" aria-label="Close quick search">Esc</button>
-        </form>
-        <div class="qsearch-results" id="qsearch-results" role="listbox" aria-label="Quick search suggestions"></div>
-        <div class="qsearch-foot">
-          <span><kbd>↑</kbd> <kbd>↓</kbd> navigate</span>
-          <span><kbd>↵</kbd> open</span>
-          <span><kbd>Esc</kbd> close</span>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(modal);
-
-    input = modal.querySelector('#qsearch-input');
-    listEl = modal.querySelector('#qsearch-results');
-
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) closeModal();
-    });
-    modal.querySelector('#qsearch-close').addEventListener('click', closeModal);
-
-    modal.querySelector('#qsearch-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const target = renderedItems[activeIdx];
-      if (target) {
-        window.location.href = target.href;
-        return;
-      }
-      const q = input.value.trim();
-      if (q) window.location.href = `/db?queryString=${encodeURIComponent(q)}`;
-    });
-
-    input.addEventListener('input', () => {
-      activeIdx = 0;
-      renderSuggestions();
-    });
-
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        if (renderedItems.length) {
-          activeIdx = (activeIdx + 1) % renderedItems.length;
-          syncActiveItem();
-        }
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (renderedItems.length) {
-          activeIdx = (activeIdx - 1 + renderedItems.length) % renderedItems.length;
-          syncActiveItem();
-        }
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        closeModal();
-      }
-    });
-
-    return modal;
-  }
-
-  function renderSuggestions () {
-    const q = (input?.value || '').trim();
-    const ql = q.toLowerCase();
-    renderedItems = [];
-
-    if (q) {
-      renderedItems.push({
-        label: `Search database for "${q}"`,
-        meta: 'Questions & answers',
-        href: `/db?queryString=${encodeURIComponent(q)}`,
-        primary: true
-      });
-      renderedItems.push({
-        label: `Search answerlines for "${q}"`,
-        meta: 'Answers only',
-        href: `/db?queryString=${encodeURIComponent(q)}&searchType=answer`
-      });
-      renderedItems.push({
-        label: `Search question text for "${q}"`,
-        meta: 'Questions only',
-        href: `/db?queryString=${encodeURIComponent(q)}&searchType=question`
-      });
-    }
-
-    const matchingPages = QUICK_JUMP_ITEMS.filter(item =>
-      !ql || item.label.toLowerCase().includes(ql) || item.meta.toLowerCase().includes(ql)
-    );
-    renderedItems.push(...matchingPages.slice(0, q ? 4 : 7));
-
-    if (activeIdx >= renderedItems.length) activeIdx = 0;
-
-    listEl.replaceChildren();
-    renderedItems.forEach((item, idx) => {
-      const a = document.createElement('a');
-      a.className = 'qsearch-item' + (idx === activeIdx ? ' is-active' : '') + (item.primary ? ' is-primary' : '');
-      a.href = item.href;
-      a.setAttribute('role', 'option');
-      a.setAttribute('aria-selected', idx === activeIdx ? 'true' : 'false');
-
-      const lbl = document.createElement('span');
-      lbl.className = 'qsearch-item__label';
-      lbl.textContent = item.label;
-      const meta = document.createElement('span');
-      meta.className = 'qsearch-item__meta';
-      meta.textContent = item.meta;
-
-      a.append(lbl, meta);
-      a.addEventListener('mouseenter', () => {
-        activeIdx = idx;
-        syncActiveItem();
-      });
-      listEl.appendChild(a);
-    });
-  }
-
-  function syncActiveItem () {
-    const items = listEl.querySelectorAll('.qsearch-item');
-    items.forEach((el, idx) => {
-      const active = idx === activeIdx;
-      el.classList.toggle('is-active', active);
-      el.setAttribute('aria-selected', active ? 'true' : 'false');
-      if (active) el.scrollIntoView({ block: 'nearest' });
-    });
-  }
-
-  function openModal () {
-    buildModal();
-    lastFocus = document.activeElement;
-    modal.dataset.open = 'true';
-    modal.setAttribute('aria-hidden', 'false');
-    modal.inert = false;
-    activeIdx = 0;
-    renderSuggestions();
-    window.requestAnimationFrame(() => {
-      input.focus();
-      input.select();
-    });
-  }
-
-  function closeModal () {
-    if (!modal || modal.dataset.open !== 'true') return;
-    modal.dataset.open = 'false';
-    modal.setAttribute('aria-hidden', 'true');
-    modal.inert = true;
-    if (lastFocus && typeof lastFocus.focus === 'function') {
-      try { lastFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
-    }
-  }
-
-  btn.addEventListener('click', openModal);
-
+  document.addEventListener('click', (e) => {
+    if (menu.classList.contains('show') && !menu.contains(e.target) && !toggler.contains(e.target)) close();
+  });
   document.addEventListener('keydown', (e) => {
-    const isModK = (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k';
-    if (isModK) {
-      if (modal && modal.dataset.open === 'true') {
-        e.preventDefault();
-        closeModal();
-        return;
-      }
-      if (isEditableTarget(e.target) || isGameplayActivelyBusy()) return;
-      e.preventDefault();
-      openModal();
-      return;
-    }
-    if (e.key === 'Escape' && modal && modal.dataset.open === 'true') {
-      e.preventDefault();
-      closeModal();
-    }
+    if (e.key !== 'Escape' || !menu.classList.contains('show')) return;
+    const hadFocus = menu.contains(document.activeElement);
+    close();
+    if (hadFocus) toggler.focus();
   });
 }
 
@@ -401,9 +156,7 @@ function lockMembersOnlyNav () {
 }
 
 function buildAccountDropdown ({ authed, name, username, admin }) {
-  const loginLink = document.getElementById('login-link');
-  if (!loginLink) return;
-  const parentLi = loginLink.closest('li');
+  const parentLi = document.getElementById('account-nav') ?? document.getElementById('login-link')?.closest('li');
   if (!parentLi) return;
 
   // Signed out: Log in / Sign up buttons that return to the current page, and
@@ -414,7 +167,8 @@ function buildAccountDropdown ({ authed, name, username, admin }) {
     const loginHref = '/user/login' + (back ? '?redirect=' + encodeURIComponent(back) : '');
     const signupHref = '/user/login?mode=signup' + (back ? '&redirect=' + encodeURIComponent(back) : '');
     parentLi.outerHTML = `
-      <li class="nav-item ed-nav-auth ed-nav-auth--fade" id="account-nav">
+      <li class="nav-item ed-nav-auth" id="account-nav">
+        <p class="ed-nav-auth__note">Sections with a lock need an account.</p>
         <a class="btn btn-sm btn-outline-secondary" id="login-link" href="${loginHref}">Log in</a>
         <a class="btn btn-sm btn-primary" href="${signupHref}">Sign up</a>
       </li>
@@ -424,8 +178,9 @@ function buildAccountDropdown ({ authed, name, username, admin }) {
     return;
   }
 
-  const display = username || name || 'Account';
-  const avatar = initials(display);
+  const label = username || name || 'Account';
+  const display = escapeHTML(label);
+  const avatar = escapeHTML(initials(label));
 
   // Your profile and starred questions live on the home page now, which the
   // logo links to, so the menu only carries what isn't there.
@@ -440,11 +195,11 @@ function buildAccountDropdown ({ authed, name, username, admin }) {
   `;
 
   parentLi.outerHTML = `
-    <li class="nav-item dropdown ed-nav-auth--fade" id="account-nav">
+    <li class="nav-item dropdown" id="account-nav">
       <a class="ed-user-pill dropdown-toggle" id="login-link" href="#" role="button"
          data-bs-toggle="dropdown" aria-expanded="false">
         <span class="ed-avatar">${avatar}</span>
-        <span>${display}</span>
+        <span class="ed-user-pill__name">${display}</span>
         <span class="ed-caret">▾</span>
       </a>
       <ul class="dropdown-menu dropdown-menu-end ed-user-menu" aria-labelledby="login-link">
@@ -466,6 +221,7 @@ function buildAccountDropdown ({ authed, name, username, admin }) {
       fetch('/auth/logout', { method: 'POST' })
         .finally(() => {
           account.deleteUsername();
+          rememberNav(null);
           window.location.href = '/';
         });
     });
@@ -476,14 +232,14 @@ function buildAccountDropdown ({ authed, name, username, admin }) {
 
 // ── Universal Smooth Sliding Indicator for Connected Button / Tab Groups ──
 const SLIDE_GROUP_SPECS = [
-  { selector: '.db-tabs', itemSelector: '.db-tab', navDelay: true },
-  { selector: '.user-subnav', itemSelector: '.user-subnav__link', navDelay: true },
-  { selector: '.about-tabs', itemSelector: '.nav-link', navDelay: true },
-  { selector: '.auth-tabs', itemSelector: '.auth-tab', navDelay: false },
-  { selector: '.nav-tabs:not(.about-tabs)', itemSelector: '.nav-link', navDelay: false },
-  { selector: '.mt-tabs', itemSelector: 'button', navDelay: false },
-  { selector: '.sb-scope-group', itemSelector: '.sb-scope-btn', navDelay: false },
-  { selector: '.btn-group[role="group"]', itemSelector: 'button, .btn', navDelay: false }
+  { selector: '.db-tabs', itemSelector: '.db-tab' },
+  { selector: '.user-subnav', itemSelector: '.user-subnav__link' },
+  { selector: '.about-tabs', itemSelector: '.nav-link' },
+  { selector: '.auth-tabs', itemSelector: '.auth-tab' },
+  { selector: '.nav-tabs:not(.about-tabs)', itemSelector: '.nav-link' },
+  { selector: '.mt-tabs', itemSelector: 'button' },
+  { selector: '.sb-scope-group', itemSelector: '.sb-scope-btn' },
+  { selector: '.btn-group[role="group"]', itemSelector: 'button, .btn' }
 ];
 
 function isSlideItemActive (el) {
@@ -565,30 +321,6 @@ function attachSlidingGroup (container, spec) {
     const item = e.target.closest(spec.itemSelector);
     if (!item || !container.contains(item)) return;
 
-    // Cross-page link tabs: slide smoothly to the clicked tab before navigating
-    if (
-      spec.navDelay &&
-      item.tagName === 'A' &&
-      item.getAttribute('href') &&
-      !e.defaultPrevented &&
-      e.button === 0 &&
-      !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
-    ) {
-      const href = item.getAttribute('href');
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-      if (!isSlideItemActive(item) && !reduced) {
-        e.preventDefault();
-        for (const other of getItems()) {
-          other.classList.remove('is-active', 'active');
-          other.removeAttribute('aria-current');
-        }
-        item.classList.add('is-active', 'active');
-        moveThumb(item, false);
-        window.setTimeout(() => { window.location.href = href; }, 195);
-        return;
-      }
-    }
-
     // Immediate slide for in-page button groups; MutationObserver / Bootstrap tab event also syncs
     window.requestAnimationFrame(() => sync(false));
   });
@@ -631,13 +363,15 @@ function scanSlidingGroups (root = document) {
 function initAllSlidingGroups () {
   scanSlidingGroups(document);
   if (typeof window.MutationObserver !== 'undefined' && document.body) {
+    // At most one scan per frame: a tossup being read adds a word at a time.
+    let queued = false;
     const bodyObserver = new window.MutationObserver((mutations) => {
-      for (const m of mutations) {
-        if (m.addedNodes.length) {
-          scanSlidingGroups(document);
-          break;
-        }
-      }
+      if (queued || !mutations.some(m => m.addedNodes.length)) return;
+      queued = true;
+      window.requestAnimationFrame(() => {
+        queued = false;
+        scanSlidingGroups(document);
+      });
     });
     bodyObserver.observe(document.body, { childList: true, subtree: true });
   }
@@ -646,30 +380,59 @@ function initAllSlidingGroups () {
 enhanceNavbar();
 initAllSlidingGroups();
 
-account.getUsername().then(username => {
+// The account button is drawn straight away from what the last page showed, then
+// checked with the server and redrawn only if something changed. Waiting for the
+// server first made it pop in late on every page.
+const NAV_KEY = 'nav-account';
+const GUEST = JSON.stringify({ authed: false });
+
+function rememberNav (state) {
+  try {
+    if (state) window.localStorage.setItem(NAV_KEY, state);
+    else window.localStorage.removeItem(NAV_KEY);
+  } catch { /* storage is off: the button just appears a moment later */ }
+}
+
+function recallNav () {
+  try {
+    const state = window.localStorage.getItem(NAV_KEY);
+    return state && typeof JSON.parse(state).authed === 'boolean' ? state : null;
+  } catch {
+    return null;
+  }
+}
+
+let shownNav = recallNav();
+if (shownNav) buildAccountDropdown(JSON.parse(shownNav));
+
+function showNav (state) {
+  if (state !== shownNav) buildAccountDropdown(JSON.parse(state));
+  shownNav = state;
+  rememberNav(state);
+}
+
+account.getUsername().then(async username => {
   if (!username) {
-    buildAccountDropdown({ authed: false });
+    showNav(GUEST);
     return;
   }
   if (account.needsUsername() && window.location.pathname !== '/user/setup-username') {
     window.location.href = '/user/setup-username';
     return;
   }
-  fetch('/auth/get-profile')
-    .then(r => {
-      if (!r.ok) throw new Error('Session no longer valid');
-      return r.json();
-    })
-    .then(data => {
-      buildAccountDropdown({ authed: true, name: data?.user?.name, username, admin: data?.user?.admin === true });
-      showAnnouncementOnce(data?.user);
-    })
-    .catch(() => {
-      account.deleteUsername();
-      buildAccountDropdown({ authed: false });
-    });
+  const response = await fetch('/auth/get-profile');
+  if (response.status === 401) {
+    account.deleteUsername();
+    showNav(GUEST);
+    return;
+  }
+  if (!response.ok) throw new Error(`Profile request failed: ${response.status}`);
+  const { user } = await response.json();
+  showNav(JSON.stringify({ authed: true, name: user?.name, username, admin: user?.admin === true }));
+  showAnnouncementOnce(user);
 }).catch(() => {
-  buildAccountDropdown({ authed: false });
+  // Offline or a server hiccup: keep what is showing.
+  if (!shownNav) buildAccountDropdown({ authed: false });
 });
 
 watchMaintenance();

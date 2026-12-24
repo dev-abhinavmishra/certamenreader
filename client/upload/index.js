@@ -115,7 +115,7 @@ async function loadMyUploadedSets () {
       .map(name => ({ name, createdAt: setMeta[name]?.createdAt || null }));
 
     if (mine.length === 0) {
-      mySetsEl.innerHTML = '<div class="c-empty">You have not uploaded any private sets yet. Sets you upload above will appear here immediately.</div>';
+      mySetsEl.innerHTML = '<div class="c-empty">No uploads yet.</div>';
       return;
     }
 
@@ -278,7 +278,7 @@ async function executeUpload (formData) {
     document.getElementById('year').value = new Date().getFullYear();
     document.getElementById('file-selected').textContent = '';
     document.getElementById('preview-count').textContent = 'waiting for file';
-    document.getElementById('preview-content').innerHTML = 'A sample of your parsed questions will show here once you click Preview.';
+    document.getElementById('preview-content').innerHTML = 'Click Preview to see your questions here.';
     loadMyUploadedSets();
   } catch (err) {
     resultAlert.className = 'alert alert-danger';

@@ -1,5 +1,6 @@
 import { rankedMatches, rankedRatings, tossupData } from './collections.js';
 import getUserId from './get-user-id.js';
+import { hiddenUsernames } from './player-bans.js';
 import { RANKED_DEFAULT_RATING, RANKED_MODES, RANKED_PLACEMENT_GAMES, getRankedMode } from '../../server/ranked/constants.js';
 
 function clamp (value, min, max) {
@@ -98,7 +99,7 @@ async function getRankedProfile (username) {
 async function getRankedLeaderboard (mode, limit = 100) {
   const rankedMode = getRankedMode(mode);
   const rows = await rankedRatings
-    .find({ mode: rankedMode.id, gamesPlayed: { $gt: 0 }, username: { $not: /@/ } })
+    .find({ mode: rankedMode.id, gamesPlayed: { $gt: 0 }, username: { $not: /@/, $nin: await hiddenUsernames() } })
     .sort({ rating: -1, gamesPlayed: -1 })
     .limit(limit)
     .toArray();

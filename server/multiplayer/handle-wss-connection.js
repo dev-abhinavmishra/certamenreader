@@ -5,6 +5,7 @@ import { createAndReturnTeamRoom } from './TeamTossupRoom.js';
 import { getRankedConnection } from '../ranked/matchmaking.js';
 import { RANKED_ENABLED } from '../../constants.js';
 import { getVerifiedUsernameFromCookie, sessionKeys } from '../authentication.js';
+import { trackSocket } from '../live-sockets.js';
 import { handleTournamentConnection } from '../tournament/index.js';
 
 import getRandomName from '../../get-random-name.js';
@@ -27,6 +28,12 @@ function playerIdFor (verifiedUsername) {
 export default function handleWssConnection (ws, req) {
   const parsedUrl = new url.URL(req.url, process.env.BASE_URL ?? 'http://localhost');
 
+  // The query-string username is display-only and client-controlled. For
+  // authorization (e.g. selecting a private uploaded set) we verify the
+  // session cookie on the upgrade request instead.
+  const verifiedUsername = getVerifiedUsernameFromCookie(req.headers.cookie);
+  trackSocket(verifiedUsername, ws);
+
   // Tournament rounds have their own protocol (server/tournament/).
   if (parsedUrl.pathname === '/tournament-ws') {
     handleTournamentConnection(ws, req, parsedUrl);
@@ -40,11 +47,6 @@ export default function handleWssConnection (ws, req) {
   const teamCount = parseInt(parsedUrl.searchParams.get('teamCount') ?? '2', 10);
   const schoolId = parsedUrl.searchParams.get('schoolId') || null;
   let username = parsedUrl.searchParams.get('username') ?? getRandomName();
-
-  // The query-string username is display-only and client-controlled. For
-  // authorization (e.g. selecting a private uploaded set) we verify the
-  // session cookie on the upgrade request instead.
-  const verifiedUsername = getVerifiedUsernameFromCookie(req.headers.cookie);
 
   // The rest of the site needs a signed-in session; websocket upgrades skip
   // that check, so it is made here.

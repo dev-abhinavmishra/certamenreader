@@ -84,7 +84,7 @@ function renderRooms () {
     const empty = document.createElement('div');
     empty.className = 'mp-empty-card';
     empty.innerHTML = activeFilter === 'active'
-      ? '<p>No rooms have active players right now. Jump into a permanent room or start a new one!</p>'
+      ? '<p>Nobody is playing right now.</p>'
       : '<p>No rooms match this filter yet.</p>';
     roomListEl.appendChild(empty);
   }

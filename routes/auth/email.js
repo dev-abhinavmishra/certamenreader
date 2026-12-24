@@ -5,6 +5,7 @@ import {
 } from '../../server/accounts.js';
 import { reactivateAccount } from '../../database/account-info/account-deletion.js';
 import { revokeUsername } from '../../database/account-info/session-revocation.js';
+import { isLockedOut } from '../../lib/player-bans.js';
 import { generateToken } from '../../server/authentication.js';
 import { emailKey } from '../../server/email-address.js';
 import { safeRedirect } from '../../server/validate.js';
@@ -63,6 +64,7 @@ router.get('/verify', limiter(HOUR, 30), async (req, res) => {
   try {
     const user = await verifyEmailToken(req.query.token);
     if (!user) return res.redirect('/user/login?error=verify');
+    if (isLockedOut(user)) return res.redirect('/user/login?error=banned');
     await startSession(req, user);
     console.log(`/auth/email: VERIFIED: ${user.username}`);
     res.redirect('/?_loggedIn=1&verified=1');

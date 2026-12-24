@@ -1,5 +1,5 @@
 import account from './accounts.js';
-import { clearLoadingTimer, renderLoadError, renderLoading } from './utilities/motion.js';
+import { clearLoadingTimer, renderLoadError, renderLoading, revealWhenReady } from './utilities/motion.js';
 import { roundPageUrl } from './utilities/rounds.js';
 import { escapeHTML as escapeHtml } from './utilities/strings.js';
 
@@ -105,7 +105,7 @@ async function loadTossupSummary () {
         .sort((a, b) => b.count - a.count);
 
       catsEl.innerHTML = rows.length === 0
-        ? '<div class="empty-state"><span>No category stats yet — read some tossups to fill this in.</span></div>'
+        ? '<div class="empty-state"><span>No category stats yet.</span></div>'
         : rows.map(c => {
           const colour = `var(${CATEGORY_VAR[c._id]})`;
           const acc = c.count ? Math.round((c.numCorrect / c.count) * 100) : 0;
@@ -201,7 +201,7 @@ async function loadRecentAndSparklines () {
             </a>`;
         }).join('');
       } else {
-        recentEl.innerHTML = '<div class="empty-state"><span>No recent activity yet — start reading to see your last tossups here.</span></div>';
+        recentEl.innerHTML = '<div class="empty-state"><span>No recent activity yet.</span></div>';
       }
     }
   } catch (_err) {
@@ -269,4 +269,4 @@ if (document.getElementById('dash-tiles')) {
   tasks.push(loadTossupSummary(), loadRecentAndSparklines(), loadPpTile());
 }
 tasks.push(loadStarred());
-await Promise.allSettled(tasks);
+await revealWhenReady(document.querySelector('.dash-cols'), ...tasks);

@@ -11,19 +11,26 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap">
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
          parser-inserted and blocks first paint; a link added with
          createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="'+(document.documentElement.dataset.assets||'')+'/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
+    <!-- In the head and render-blocking, so the navbar is complete the first
+         time the page is painted. -->
+    <script type="module" src="/bootstrap/bootstrap.bundle.min.js" blocking="render"></script>
+    <script type="module" src="/script.js" blocking="render"></script>
 </head>
 
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
+    <nav class="navbar navbar-dark navbar-expand-xl bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
                 <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
@@ -72,152 +79,56 @@
         </div>
     </nav>
 
-    <main id="main-content" class="container-xl mt-4 mb-5 pb-5">
+    <main id="main-content" class="container-xl mt-4 mb-5 pb-5 stats-page">
         <header class="c-page-head user-page-head">
-            <span class="c-page-head__eyebrow">Statistics</span>
             <div class="user-page-head__row">
-                <div>
-                    <h1>Bonus <em>stats</em></h1>
-                    <p>Parts heard, part accuracy, and points per bonus across categories.</p>
-                </div>
+                <h1>Bonus <em>stats</em></h1>
                 <nav class="user-subnav" aria-label="Statistics sections">
                     <a class="user-subnav__link" href="/user/stats/tossups">Tossups</a>
                     <a class="user-subnav__link is-active" href="/user/stats/bonuses" aria-current="page">Bonuses</a>
-                    <a class="user-subnav__link" href="/user/stats/tossup-graph">Tossup Graph</a>
-                    <a class="user-subnav__link" href="/user/stats/bonus-graph">Bonus Graph</a>
+                    <a class="user-subnav__link" href="/user/stats/tossup-graph">Tossup progress</a>
+                    <a class="user-subnav__link" href="/user/stats/bonus-graph">Bonus progress</a>
                 </nav>
             </div>
         </header>
-        <form class="mb-3 mb-md-0" id="form">
-            <div class="row">
-                <div class="col-12 col-md-6 mb-2">
-                    <div class="dropdown-checklist btn-group w-100">
-                        <button class="btn btn-default text-start w-100" id="dropdownMenu1" data-bs-toggle="dropdown" type="button"
-                            aria-expanded="true" aria-haspopup="true">
-                            Difficulties
-                        </button>
-                        <button class="btn btn-default dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown"
-                            type="button"></button>
-                        <ul class="dropdown-menu checkbox-menu allow-focus" id="difficulties" aria-labelledby="dropdownMenu1">
-                            <li><label><input type="checkbox" value="1" /> 1: Novice</label></li>
-                            <li><label><input type="checkbox" value="5" /> 5: Intermediate</label></li>
-                            <li><label><input type="checkbox" value="10" /> 10: Advanced</label></li>
-                        </ul>
-                    </div>
+        <form class="c-card stats-filters" id="stats-filters">
+            <fieldset>
+                <legend class="c-field__label">Level</legend>
+                <div class="stats-toggles">
+                    <label class="stats-toggle"><input type="checkbox" name="difficulty" value="1"><span>Novice</span></label>
+                    <label class="stats-toggle"><input type="checkbox" name="difficulty" value="5"><span>Intermediate</span></label>
+                    <label class="stats-toggle"><input type="checkbox" name="difficulty" value="10"><span>Advanced</span></label>
                 </div>
-                <div class="input-group col-12 col-md-6 mb-2">
-                    <input type="text" class="form-control" id="set-name" placeholder="Set Name" list="set-list" />
-                    <datalist id="set-list"></datalist>
-                    <button type="submit" class="btn btn-info">Submit</button>
-                </div>
+            </fieldset>
+            <label class="c-field c-field--set">
+                <span class="c-field__label">Set</span>
+                <input type="text" class="form-control" id="set-name" placeholder="All sets" list="set-list" autocomplete="off">
+                <datalist id="set-list"></datalist>
+            </label>
+            <div class="stats-dates">
+                <label class="c-field"><span class="c-field__label">From</span><input type="date" class="form-control" name="start-date"></label>
+                <label class="c-field"><span class="c-field__label">To</span><input type="date" class="form-control" name="end-date"></label>
             </div>
-            <div class="row">
-                <div class="col-12 col-md-6">
-                    <!-- <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" role="switch" id="include-multiplayer" checked />
-                        <label class="form-check-label" for="include-multiplayer">Include multiplayer stats</label>
-                    </div>
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" role="switch" id="include-singleplayer" checked />
-                        <label class="form-check-label" for="include-singleplayer">Include singleplayer stats</label>
-                    </div> -->
-                </div>
-                <div class="col-12 col-md-6 text-md-end">
-                    <div>
-                        <label for="start-date">Start Date (optional):</label>
-                        <input type="date" id="start-date" name="start-date">
-                    </div>
-                    <div>
-                        <label for="end-date">End Date (optional):</label>
-                        <input type="date" id="end-date" name="end-date">
-                    </div>
-                </div>
-            </div>
+            <button type="button" class="stats-filters__reset" id="stats-reset" hidden>Clear filters</button>
         </form>
-        <ul class="nav nav-tabs mb-3" id="stats-tab" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="category-tab" data-bs-toggle="tab" data-bs-target="#category-tab-pane"
-                    type="button" role="tab" aria-controls="category-tab-pane" aria-selected="true">
-                    Category <span class="d-none d-md-inline">Stats</span>
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="subcategory-tab" data-bs-toggle="tab" data-bs-target="#subcategory-tab-pane" type="button"
-                    role="tab" aria-controls="subcategory-tab-pane" aria-selected="false">
-                    Subcategory <span class="d-none d-md-inline">Stats</span>
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="alternate-subcategory-tab" data-bs-toggle="tab"
-                    data-bs-target="#alternate-subcategory-tab-pane" type="button" role="tab"
-                    aria-controls="alternate-subcategory-tab-pane" aria-selected="false">
-                    Alternate Subcategory <span class="d-none d-md-inline">Stats</span>
-                </button>
-            </li>
-        </ul>
-        <div id="stats-status" class="mb-3"></div>
-        <div class="tab-content" id="myTabContent">
-            <div class="tab-pane table-responsive show active" id="category-tab-pane" role="tabpanel" aria-labelledby="category-tab"
-                tabindex="0">
-                <table class="table table-hover" id="category-stats">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="clickable" data-sort="text" tabindex="0">Category</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">BH</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Parts</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Correct</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Part %</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Points</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">PPB</th>
-                        </tr>
-                    </thead>
-                    <tbody class="table-group-divider" id="category-stats-body"></tbody>
-                    <tfoot class="table-group-divider" id="category-stats-foot"></tfoot>
-                </table>
-            </div>
-            <div class="tab-pane table-responsive" id="subcategory-tab-pane" role="tabpanel" aria-labelledby="subcategory-tab"
-                tabindex="0">
-                <table class="table table-hover" id="subcategory-stats">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="clickable" data-sort="text" tabindex="0">Subcategory</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">BH</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Parts</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Correct</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Part %</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Points</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">PPB</th>
-                        </tr>
-                    </thead>
-                    <tbody class="table-group-divider" id="subcategory-stats-body"></tbody>
-                    <tfoot class="table-group-divider" id="subcategory-stats-foot"></tfoot>
-                </table>
-            </div>
-            <div class="tab-pane table-responsive" id="alternate-subcategory-tab-pane" role="tabpanel"
-                aria-labelledby="alternate-subcategory-tab" tabindex="0">
-                <table class="table table-hover" id="alternate-subcategory-stats">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="clickable" data-sort="text" tabindex="0">Subcategory</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">BH</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Parts</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Correct</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Part %</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">Points</th>
-                            <th scope="col" class="clickable" data-sort="number" tabindex="0">PPB</th>
-                        </tr>
-                    </thead>
-                    <tbody class="table-group-divider" id="alternate-subcategory-stats-body"></tbody>
-                    <tfoot class="table-group-divider" id="alternate-subcategory-stats-foot"></tfoot>
-                </table>
-            </div>
+        <div id="stats-status"></div>
+        <div id="stats-results" hidden>
+            <section class="dash-tiles" id="stats-tiles" aria-label="Summary"></section>
+            <section class="c-card stats-card">
+                <div class="stats-card__head">
+                    <h2>Breakdown</h2>
+                    <div class="m-segmented" id="stats-group" role="tablist" aria-label="Group by">
+                        <button type="button" role="tab" class="m-segmented__btn is-active" data-value="category" aria-selected="true">Category</button>
+                        <button type="button" role="tab" class="m-segmented__btn" data-value="subcategory" aria-selected="false">Subcategory</button>
+                        <button type="button" role="tab" class="m-segmented__btn" data-value="alternate-subcategory" aria-selected="false">Detailed</button>
+                    </div>
+                </div>
+                <div class="stats-card__scroll"><table class="stats-table" id="stats-table"></table></div>
+            </section>
         </div>
     </main>
 
-    <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
-    <script type="module" src="/script.js"></script>
 
-    <script type="module" src="/user/stats/script.js"></script>
     <script type="module" src="/user/stats/tables.js"></script>
     <script type="module" src="/user/stats/bonuses.js"></script>
 </body>

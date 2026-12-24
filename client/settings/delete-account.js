@@ -2,6 +2,7 @@
 // username, then deactivate the account (/auth/delete-account). The server
 // signs the user out and deletes the account permanently after 30 days.
 import account from '../accounts.js';
+import { profile } from './profile.js';
 
 const $ = id => document.getElementById(id);
 let username = null;
@@ -56,12 +57,9 @@ document.addEventListener('username-changed', (e) => {
   $('delete-account-name').textContent = username;
 });
 
-fetch('/auth/get-profile')
-  .then(response => response.ok ? response.json() : null)
-  .then(data => {
-    username = data?.user?.username ?? null;
-    if (!username) return;
-    $('delete-account-name').textContent = username;
-    $('delete-account-card').classList.remove('d-none');
-  })
-  .catch(() => {});
+profile.then(user => {
+  username = user?.username ?? null;
+  if (!username) return;
+  $('delete-account-name').textContent = username;
+  $('delete-account-card').classList.remove('d-none');
+});

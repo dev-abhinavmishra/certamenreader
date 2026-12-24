@@ -37,8 +37,10 @@ router.use(async (req, res, next) => {
   next();
 });
 
+// The old category page only offered quizbowl categories (American Literature,
+// Biology…). Its reports are in the console's Reports tab, under "Wrong category".
 router.get('/category-reports', (_req, res) => {
-  res.sendFile('category-reports.html', { root: './client/admin' });
+  res.redirect('/admin#reports');
 });
 
 router.use('/api/users', usersRouter);

@@ -4,22 +4,102 @@
    ========================================================================== */
 
 /* ── 0. Singleplayer: Hideable Options Sidebar & Centered Reader Stage ──── */
-.sp-options-toggle {
+.sidebar-col > .sp-options-toggle {
+  position: absolute;
+  top: 0.8rem;
+  right: 1.4rem;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 0.38rem;
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
-  font-weight: 500;
-  padding: 0.28rem 0.62rem;
-  border-radius: 7px;
-  white-space: nowrap;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md, 8px);
+  background: transparent;
+  color: var(--ed-ink-muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-1, 120ms) var(--ease-standard, ease),
+    background-color var(--dur-1, 120ms) var(--ease-standard, ease);
 }
 
-.sp-options-toggle.is-active {
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--ed-border));
-  background: var(--accent-soft);
-  color: var(--accent);
+.sidebar-col > .sp-options-toggle:hover {
+  color: var(--ed-ink);
+  background: var(--ed-bg-raised);
+}
+
+.sidebar-col > .sp-options-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+// Room for the toggle, which shares the first header's row.
+#options-panel > #set-settings {
+  min-height: 0;
+}
+
+#options-panel > #set-settings > .sb-sec-hdr {
+  padding-right: 2.75rem;
+}
+
+/* Collapsible sidebar sections */
+#options-panel .sb-sec {
+  gap: 0;
+}
+
+#options-panel #set-settings {
+  gap: 0.65rem;
+}
+
+.sb-sec-toggle {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sb-sec-toggle::before {
+  content: '';
+  flex: none;
+  width: 0.42em;
+  height: 0.42em;
+  margin-inline: 0.12em 0.1em;
+  border-right: 1.5px solid var(--ed-ink-muted);
+  border-bottom: 1.5px solid var(--ed-ink-muted);
+  transform: translateY(-0.1em) rotate(45deg);
+  transition: transform var(--dur-2, 180ms) var(--ease-standard, ease);
+}
+
+.sb-sec-toggle[aria-expanded="false"]::before {
+  transform: rotate(-45deg);
+}
+
+.sb-sec-toggle:hover::before {
+  border-color: var(--accent);
+}
+
+.sb-sec-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.sb-sec-body > .m-reveal__inner > :first-child {
+  margin-top: 0.65rem;
+}
+
+.sb-sec.is-collapsed > .sb-sec-hdr .link {
+  visibility: hidden;
 }
 
 .sp-hdr-timer {
@@ -81,18 +161,25 @@
       padding var(--dur-morph, 300ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
   }
 
+  // Hidden, the sidebar shrinks to a strip that holds only the toggle.
   .reader-wrap.is-options-hidden {
-    grid-template-columns: minmax(0, 1fr) 0px;
+    grid-template-columns: minmax(0, 1fr) 60px;
+  }
+
+  .reader-wrap > .sidebar-col > .sidebar {
+    width: 284px;
+    transition: opacity var(--dur-2, 180ms) var(--ease-standard, ease);
   }
 
   .reader-wrap.is-options-hidden > .sidebar-col {
+    border-left-color: transparent;
+    background: transparent;
+    overflow: hidden;
+  }
+
+  .reader-wrap.is-options-hidden > .sidebar-col > .sidebar {
     opacity: 0;
-    transform: translateX(24px);
     pointer-events: none;
-    border-left-color: transparent !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-    overflow: hidden !important;
   }
 
   .reader-wrap > .reader-main {
@@ -114,12 +201,34 @@
 
   .reader-wrap.is-options-hidden ~ .buzz-bar-fixed,
   body:has(.reader-wrap.is-options-hidden) .buzz-bar-fixed {
-    right: 0 !important;
+    right: 60px;
   }
 }
 
+// Small screens stack the options below the question. The toggle stays in the
+// top right corner of the page.
 @media (max-width: 991.98px) {
+  .reader-wrap {
+    position: relative;
+  }
+
+  .reader-wrap > .sidebar-col > .sp-options-toggle {
+    top: 0.5rem;
+  }
+
+  .reader-wrap:has(.sp-options-toggle) > .reader-main {
+    padding-top: 3.25rem;
+  }
+
+  #options-panel > #set-settings > .sb-sec-hdr {
+    padding-right: 0;
+  }
+
   .reader-wrap.is-options-hidden > .sidebar-col {
+    border-top: 0;
+  }
+
+  .reader-wrap.is-options-hidden > .sidebar-col > .sidebar {
     display: none;
   }
 }

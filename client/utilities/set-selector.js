@@ -18,7 +18,8 @@ import {
   parseYear,
   parseDifficultyValue,
   isStandardSetName,
-  levelWord
+  levelWord,
+  toLevels
 } from './set-series.js';
 import {
   setReveal,
@@ -378,6 +379,9 @@ export function initSetSelector (opts = {}) {
   // Optional sidebar/trigger mirrors — prefer `#set-card-name` over `#set-name-info`
   // so Multiplayer's live question header (`#set-name-info`) is never overwritten.
   const opener = document.getElementById('open-set-modal');
+  // Bootstrap hands focus back to the set card when the picker closes. Drop it,
+  // so Space and Enter go to the reader instead of reopening the picker.
+  modal.addEventListener('hidden.bs.modal', () => window.setTimeout(() => opener?.blur()));
   const sidebarSetNameEl = document.getElementById('set-card-name') || document.getElementById('set-name-info');
   const sidebarDifficultyEl = document.getElementById('set-card-difficulty');
   const sidebarPacketsEl = document.getElementById('set-card-packets');
@@ -398,7 +402,7 @@ export function initSetSelector (opts = {}) {
 
   if (!Array.isArray(state.rounds)) state.rounds = [];
   if (!Array.isArray(state.packetNumbers)) state.packetNumbers = [];
-  if (!Array.isArray(state.difficulties)) state.difficulties = [];
+  state.difficulties = toLevels(state.difficulties);
   if (!Number.isFinite(state.maxYear)) state.maxYear = null;
 
   function allowPrivate () {
@@ -1448,7 +1452,7 @@ export function initSetSelector (opts = {}) {
 
   function refreshOpener () {
     if (!opener) return;
-    opener.textContent = selectedSetNames().length ? 'Change' : 'Choose';
+    opener.title = selectedSetNames().length ? 'Change set' : 'Choose a set';
   }
 
   function refreshSidebar () {
@@ -1715,7 +1719,7 @@ export function initSetSelector (opts = {}) {
       if (Array.isArray(next.setNames)) setSelectedSetNames(next.setNames);
       else if (typeof next.setName === 'string') setSelectedSetNames(next.setName);
       if (Array.isArray(next.difficulties)) {
-        state.difficulties = next.difficulties.slice();
+        state.difficulties = toLevels(next.difficulties);
       }
       if (Number.isFinite(next.minYear)) {
         state.minYear = next.minYear;

@@ -1,7 +1,8 @@
 import { users } from './collections.js';
 
-// Never sent anywhere: the email-verification and password-reset token hashes.
-const TOKEN_FIELDS = { verifyTokenHash: 0, verifyTokenExpires: 0, resetTokenHash: 0, resetTokenExpires: 0 };
+// Never sent to the user: the email-verification and password-reset token
+// hashes, and admins' notes on a ban.
+const PRIVATE_FIELDS = { verifyTokenHash: 0, verifyTokenExpires: 0, resetTokenHash: 0, resetTokenExpires: 0, ban: 0, banHistory: 0 };
 
 /**
  * Get the user with the given username.
@@ -11,7 +12,7 @@ const TOKEN_FIELDS = { verifyTokenHash: 0, verifyTokenExpires: 0, resetTokenHash
 async function getUser (username, showPassword = false) {
   return await users.findOne(
     { username },
-    { projection: showPassword ? TOKEN_FIELDS : { ...TOKEN_FIELDS, password: 0 } }
+    { projection: showPassword ? PRIVATE_FIELDS : { ...PRIVATE_FIELDS, password: 0 } }
   );
 }
 

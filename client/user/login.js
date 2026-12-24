@@ -172,6 +172,8 @@ for (const back of document.querySelectorAll('[data-back]')) {
 show(params.get('mode') === 'signup' ? 'signup' : 'login');
 if (params.get('error') === 'verify') {
   alertBox($('auth-alert'), 'That verification link is invalid or has expired. Log in to get a new one.');
+} else if (params.get('error') === 'banned') {
+  alertBox($('auth-alert'), 'This account has been suspended. If you think this is a mistake, contact the site admins.');
 } else if (params.get('error')) {
   alertBox($('auth-alert'), 'Could not sign you in. Please try again.');
 }

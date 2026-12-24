@@ -149,6 +149,13 @@ export function initSegmented (container, onChange) {
       return;
     }
     const skipAnim = instant || prefersReducedMotion() || !initialized;
+    // On narrow screens the row scrolls sideways: keep the chosen one in view.
+    if (container.scrollWidth > container.clientWidth) {
+      container.scrollTo({
+        left: active.offsetLeft - (container.clientWidth - active.offsetWidth) / 2,
+        behavior: skipAnim ? 'instant' : 'smooth'
+      });
+    }
     if (skipAnim) thumb.style.transition = 'none';
     thumb.style.opacity = '1';
     thumb.style.width = `${active.offsetWidth}px`;
@@ -377,6 +384,14 @@ export function renderLoading (container, variant = 'cards', count = 4, { slowMs
   }, slowMs);
   slowTimers.set(container, timer);
   return () => clearLoadingTimer(container);
+}
+
+/**
+ * Shows an element marked `is-pending` in the page once its content is in.
+ * (scss/_layout.scss shows it anyway if that takes too long.)
+ */
+export function revealWhenReady (element, ...work) {
+  return Promise.allSettled(work).then(() => element?.classList.remove('is-pending'));
 }
 
 export function clearLoadingTimer (container) {

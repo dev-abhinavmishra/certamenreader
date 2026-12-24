@@ -1,6 +1,8 @@
 // The School card on the settings page: search the admin-managed school list,
 // save a pick to the account (/auth/set-school), or clear it.
 
+import { profile } from './profile.js';
+
 let allSchools = [];
 
 const $ = id => document.getElementById(id);
@@ -86,10 +88,7 @@ async function clearSchool () {
   showSaved();
 }
 
-fetch('/auth/get-profile')
-  .then(response => response.json())
-  .then(data => renderCurrent(data.user?.school))
-  .catch(() => {});
+profile.then(user => renderCurrent(user?.school));
 
 fetch('/api/schools')
   .then(response => response.json())

@@ -1,5 +1,5 @@
 import account from '../accounts.js';
-import { clearLoadingTimer, renderLoadError, renderLoading } from '../utilities/motion.js';
+import { clearLoadingTimer, renderLoadError, renderLoading, revealWhenReady } from '../utilities/motion.js';
 import {
   api, h, clear, flash, setBusy, statusPill, modeLabel,
   formatDateTime, plural
@@ -8,9 +8,9 @@ import {
 const listEl = document.getElementById('tn-list');
 
 const GROUPS = [
-  { role: 'organizer', title: 'Organizing', organizersOnly: true, empty: "You haven't created a tournament yet. Use the form to start one." },
-  { role: 'player', title: 'Playing', empty: "You aren't in any tournaments yet. Paste an invite link to join an individual tournament; team tournaments appear here once you sign in with the email you used on their sign-up form." },
-  { role: 'admin', title: 'All other tournaments', adminOnly: true, empty: 'No other tournaments on the site.' }
+  { role: 'organizer', title: 'Organizing', organizersOnly: true, empty: 'No tournaments yet.' },
+  { role: 'player', title: 'Playing', empty: 'No tournaments yet.' },
+  { role: 'admin', title: 'All other tournaments', adminOnly: true, empty: 'None.' }
 ];
 
 function tournamentItem (t) {
@@ -201,8 +201,8 @@ document.getElementById('create-form').addEventListener('submit', async (e) => {
 
 // The next-step hint depends on the format: team rosters come from a sign-up form.
 const HINTS = {
-  team: "You'll schedule rounds and import the roster from your Google Form sign-up sheet on the next page. Players join by signing in with the email they gave on the form. Tournaments start as drafts, hidden from players until you open them. Only your private uploaded sets can be used.",
-  individual: "You'll pick sets and schedule rounds on the next page. Tournaments start as drafts, hidden from players until you open them. Only your private uploaded sets can be used."
+  team: 'Starts as a draft, hidden from players until you open it.',
+  individual: 'Starts as a draft, hidden from players until you open it. Uses only your private uploaded sets.'
 };
 function updateCreateHint () {
   const format = document.querySelector('input[name="create-format"]:checked')?.value === 'team' ? 'team' : 'individual';
@@ -234,5 +234,5 @@ async function showAccount () {
   el.hidden = false;
 }
 
-loadList();
+revealWhenReady(document.querySelector('.tn-grid-2'), loadList());
 showAccount();

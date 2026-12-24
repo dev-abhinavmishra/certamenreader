@@ -11,18 +11,25 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap">
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
          parser-inserted and blocks first paint; a link added with
          createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="'+(document.documentElement.dataset.assets||'')+'/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
+    <!-- In the head and render-blocking, so the navbar is complete the first
+         time the page is painted. -->
+    <script type="module" src="/bootstrap/bootstrap.bundle.min.js" blocking="render"></script>
+    <script type="module" src="/script.js" blocking="render"></script>
 </head>
 
 <body>
-    <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
+    <nav class="navbar navbar-dark navbar-expand-xl bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
                 <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
@@ -71,252 +78,96 @@
         </div>
     </nav>
 
-    <main class="settings-page admin-page">
-        <header class="settings-hdr">
-            <span class="ed-eyebrow">Admin</span>
-            <h1>Admin Console</h1>
-            <p>Manage users, uploads, and user statistics.</p>
-            <a class="btn btn-sm btn-outline-secondary mt-2" href="/tournaments">Tournaments</a>
+    <main id="main-content" class="admin-page">
+        <header class="c-page-head user-page-head">
+            <div class="user-page-head__row">
+                <div>
+                    <h1>Admin <em>console</em></h1>
+                </div>
+                <a class="btn btn-sm btn-outline-secondary" href="/tournaments">Manage tournaments</a>
+            </div>
         </header>
 
-        <!-- Tabs -->
-        <ul class="nav nav-tabs mb-3" id="admin-tabs" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="users-tab" data-bs-toggle="tab" data-bs-target="#users-panel"
-                    type="button" role="tab" aria-controls="users-panel" aria-selected="true">Users</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="uploads-tab" data-bs-toggle="tab" data-bs-target="#uploads-panel"
-                    type="button" role="tab" aria-controls="uploads-panel" aria-selected="false">Uploads</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="schools-tab" data-bs-toggle="tab" data-bs-target="#schools-panel"
-                    type="button" role="tab" aria-controls="schools-panel" aria-selected="false">Schools</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="reports-tab" data-bs-toggle="tab" data-bs-target="#reports-panel"
-                    type="button" role="tab" aria-controls="reports-panel" aria-selected="false">Reports</button>
-            </li>
-        </ul>
-
-        <div class="tab-content">
-            <!-- Users Tab -->
-            <div class="tab-pane fade show active" id="users-panel" role="tabpanel" aria-labelledby="users-tab">
-                <div class="mb-3">
-                    <input type="text" class="form-control" id="search-users"
-                        placeholder="Search users by username, Google name, or email...">
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-striped table-hover" id="users-table">
-                        <thead>
-                            <tr>
-                                <th>Username</th>
-                                <th>Google Name</th>
-                                <th>Email</th>
-                                <th>Verified</th>
-                                <th>Photo</th>
-                                <th>Google ID</th>
-                                <th>Joined</th>
-                                <th>Admin</th>
-                                <th title="Can create tournaments and manage the ones they organize">Tournament organizer</th>
-                                <th>Stats</th>
-                            </tr>
-                        </thead>
-                        <tbody id="users-tbody">
-                            <tr>
-                                <td colspan="10" class="text-center">Loading users...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Schools Tab -->
-            <div class="tab-pane fade" id="schools-panel" role="tabpanel" aria-labelledby="schools-tab">
-                <form id="add-school-form" class="row g-2 mb-3 align-items-end">
-                    <div class="col-md-6">
-                        <label class="form-label mb-1" for="new-school-name">School name</label>
-                        <input type="text" class="form-control" id="new-school-name" required maxlength="120"
-                            placeholder="e.g. Walton High School">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label mb-1" for="new-school-state">State</label>
-                        <select class="form-select" id="new-school-state" required>
-                            <option value="">-- state --</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <button type="submit" class="btn btn-primary w-100">Add school</button>
-                    </div>
-                    <div class="col-12">
-                        <small class="text-danger d-none" id="add-school-error"></small>
-                    </div>
-                </form>
-
-                <div class="mb-3">
-                    <input type="text" class="form-control" id="search-schools"
-                        placeholder="Search schools by name or state...">
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-striped table-hover" id="schools-table">
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th>State</th>
-                                <th>Added</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody id="schools-tbody">
-                            <tr>
-                                <td colspan="4" class="text-center">Loading schools...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Reports Tab -->
-            <div class="tab-pane fade" id="reports-panel" role="tabpanel" aria-labelledby="reports-tab">
-                <div class="row g-2 mb-3 align-items-end">
-                    <div class="col-md-4">
-                        <label class="form-label mb-1" for="reports-reason-filter">Reason</label>
-                        <select class="form-select" id="reports-reason-filter">
-                            <option value="">All reasons</option>
-                            <option value="wrong-category">Wrong category</option>
-                            <option value="wrong-difficulty">Wrong difficulty</option>
-                            <option value="wrong-round">Wrong round</option>
-                            <option value="wrong-answer">Wrong answer</option>
-                            <option value="text-error">Text error</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label mb-1" for="search-reports">Search</label>
-                        <input type="text" class="form-control" id="search-reports"
-                            placeholder="Filter by question, answer, or description...">
-                    </div>
-                    <div class="col-md-2">
-                        <button type="button" class="btn btn-outline-secondary w-100" id="reload-reports">Refresh</button>
-                    </div>
-                </div>
-
-                <div class="text-muted mb-2 small" id="reports-summary"></div>
-
-                <div class="table-responsive">
-                    <table class="table table-striped table-hover" id="reports-table">
-                        <thead>
-                            <tr>
-                                <th style="width:7rem">Reason</th>
-                                <th>Question</th>
-                                <th>Answer</th>
-                                <th>Description</th>
-                                <th style="width:9rem">Reported</th>
-                                <th style="width:6rem"></th>
-                            </tr>
-                        </thead>
-                        <tbody id="reports-tbody">
-                            <tr><td colspan="6" class="text-center">Loading reports...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Uploads Tab -->
-            <div class="tab-pane fade" id="uploads-panel" role="tabpanel" aria-labelledby="uploads-tab">
-                <div class="mb-3">
-                    <input type="text" class="form-control" id="search-uploads"
-                        placeholder="Search uploads by set name or uploader...">
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-striped table-hover" id="uploads-table">
-                        <thead>
-                            <tr>
-                                <th>Set Name</th>
-                                <th>Uploaded By</th>
-                                <th>File</th>
-                                <th>Questions</th>
-                                <th>Difficulty</th>
-                                <th>Year</th>
-                                <th>Date</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="uploads-tbody">
-                            <tr>
-                                <td colspan="8" class="text-center">Loading uploads...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
+        <div class="m-segmented admin-tabs" id="admin-tabs" role="tablist" aria-label="Admin sections">
+            <button type="button" role="tab" class="m-segmented__btn is-active" id="tab-players" data-value="players" aria-controls="panel-players" aria-selected="true">Players</button>
+            <button type="button" role="tab" class="m-segmented__btn" id="tab-reports" data-value="reports" aria-controls="panel-reports" aria-selected="false">Reports</button>
+            <button type="button" role="tab" class="m-segmented__btn" id="tab-uploads" data-value="uploads" aria-controls="panel-uploads" aria-selected="false">Uploads</button>
+            <button type="button" role="tab" class="m-segmented__btn" id="tab-schools" data-value="schools" aria-controls="panel-schools" aria-selected="false">Schools</button>
         </div>
 
-        <!-- Stats Modal -->
-        <div class="modal fade" id="stats-modal" tabindex="-1" aria-labelledby="stats-modal-label" aria-hidden="true">
-            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <section id="panel-players" role="tabpanel" aria-labelledby="tab-players">
+            <div class="admin-toolbar">
+                <input type="search" class="form-control" id="search-players" aria-label="Search players" placeholder="Search by username, name or email">
+                <div class="m-segmented" id="player-filter" role="tablist" aria-label="Show">
+                    <button type="button" role="tab" class="m-segmented__btn is-active" data-value="all" aria-selected="true">All</button>
+                    <button type="button" role="tab" class="m-segmented__btn" data-value="banned" aria-selected="false">Banned</button>
+                    <button type="button" role="tab" class="m-segmented__btn" data-value="staff" aria-selected="false">Staff</button>
+                </div>
+            </div>
+            <div class="c-card c-card--flush admin-list" id="players-list"></div>
+        </section>
+
+        <section id="panel-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+            <div class="admin-toolbar">
+                <input type="search" class="form-control" id="search-reports" aria-label="Search reports" placeholder="Search question, answer or note">
+                <select class="form-select" id="reports-reason" aria-label="Reason"></select>
+            </div>
+            <div class="admin-reports" id="reports-list"></div>
+        </section>
+
+        <section id="panel-uploads" role="tabpanel" aria-labelledby="tab-uploads" hidden>
+            <div class="admin-toolbar">
+                <input type="search" class="form-control" id="search-uploads" aria-label="Search uploads" placeholder="Search by set name or uploader">
+            </div>
+            <div class="c-card c-card--flush admin-list" id="uploads-list"></div>
+        </section>
+
+        <section id="panel-schools" role="tabpanel" aria-labelledby="tab-schools" hidden>
+            <div class="admin-toolbar">
+                <input type="search" class="form-control" id="search-schools" aria-label="Search schools" placeholder="Search by name or state">
+                <button type="button" class="btn btn-primary" id="add-school-toggle" aria-expanded="false" aria-controls="add-school-form">Add a school</button>
+            </div>
+            <form class="c-card admin-school-form" id="add-school-form" hidden>
+                <label class="c-field">
+                    <span class="c-field__label">School name</span>
+                    <input type="text" class="form-control" id="new-school-name" required maxlength="120" placeholder="Walton High School">
+                </label>
+                <label class="c-field">
+                    <span class="c-field__label">State</span>
+                    <select class="form-select" id="new-school-state" required><option value="">Choose a state</option></select>
+                </label>
+                <button type="submit" class="btn btn-primary">Add</button>
+                <p class="admin-form-error" id="add-school-error" role="alert" hidden></p>
+            </form>
+            <div class="c-card c-card--flush admin-list" id="schools-list"></div>
+        </section>
+
+        <div class="modal fade" id="player-modal" tabindex="-1" aria-labelledby="player-title" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-md-down">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title" id="stats-modal-label">User Stats</h5>
+                        <div class="admin-player-head">
+                            <h2 class="modal-title" id="player-title"></h2>
+                            <div class="admin-player-head__meta" id="player-meta"></div>
+                        </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                        <ul class="nav nav-tabs mb-3" id="stats-tabs" role="tablist">
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link active" id="stats-overview-tab" data-bs-toggle="tab"
-                                    data-bs-target="#stats-overview-panel" type="button" role="tab">Overview</button>
-                            </li>
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link" id="stats-buzzpoints-tab" data-bs-toggle="tab"
-                                    data-bs-target="#stats-buzzpoints-panel" type="button" role="tab">Buzzpoints</button>
-                            </li>
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link" id="stats-typed-tab" data-bs-toggle="tab"
-                                    data-bs-target="#stats-typed-panel" type="button" role="tab">Typed answers</button>
-                            </li>
-                        </ul>
-                        <div class="tab-content">
-                            <div class="tab-pane fade show active" id="stats-overview-panel" role="tabpanel">
-                                <div id="stats-modal-body">
-                                    <p class="text-center">Loading stats...</p>
-                                </div>
-                            </div>
-                            <div class="tab-pane fade" id="stats-buzzpoints-panel" role="tabpanel">
-                                <div class="mb-3 d-flex gap-2">
-                                    <button type="button" class="btn btn-sm btn-outline-primary" id="view-boni-btn">View Boni</button>
-                                </div>
-                                <div id="buzzpoints-body">
-                                    <p class="text-center text-muted">Click to load buzzpoint data.</p>
-                                </div>
-                                <div id="boni-body" class="d-none mt-4">
-                                    <h6 class="mb-2">Bonus attempts</h6>
-                                    <div id="boni-list">
-                                        <p class="text-center text-muted">Click "View Boni" to load.</p>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="tab-pane fade" id="stats-typed-panel" role="tabpanel">
-                                <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Filter typed answers">
-                                    <button type="button" class="btn btn-outline-primary active" data-typed-filter="all">All</button>
-                                    <button type="button" class="btn btn-outline-primary" data-typed-filter="wrong">Marked wrong</button>
-                                    <button type="button" class="btn btn-outline-primary" data-typed-filter="right">Marked right</button>
-                                </div>
-                                <div id="typed-body">
-                                    <p class="text-center text-muted">Switch to this tab to load typed answers.</p>
-                                </div>
-                            </div>
+                        <div id="player-ban"></div>
+                        <div class="m-segmented admin-player-tabs" id="player-tabs" role="tablist" aria-label="Player details">
+                            <button type="button" role="tab" class="m-segmented__btn is-active" data-value="overview" aria-selected="true">Overview</button>
+                            <button type="button" role="tab" class="m-segmented__btn" data-value="buzzes" aria-selected="false">Buzzes</button>
+                            <button type="button" role="tab" class="m-segmented__btn" data-value="typed" aria-selected="false">Typed answers</button>
+                            <button type="button" role="tab" class="m-segmented__btn" data-value="bonuses" aria-selected="false">Bonuses</button>
+                            <button type="button" role="tab" class="m-segmented__btn" data-value="account" aria-selected="false">Account</button>
                         </div>
+                        <div id="player-body" role="tabpanel"></div>
                     </div>
                 </div>
             </div>
         </div>
     </main>
 
-    <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
-    <script type="module" src="/script.js"></script>
     <script type="module" src="/admin/index.js"></script>
 </body>
 

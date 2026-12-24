@@ -4,6 +4,7 @@
 // account, which keeps out bots and duplicate accounts.
 
 import { users } from '../database/account-info/collections.js';
+import { BANNED_MESSAGE, isLockedOut } from '../lib/player-bans.js';
 import { baseURL, validateUsername } from './authentication.js';
 import { emailKey, normalizeEmail } from './email-address.js';
 import { sendEmail } from './email.js';
@@ -28,6 +29,11 @@ export class AccountError extends Error {
     super(message);
     this.code = code;
   }
+}
+
+/** Throws for a banned account. Call only once the person has proved it is theirs. */
+function assertNotBanned (user) {
+  if (isLockedOut(user)) throw new AccountError(BANNED_MESSAGE, 'banned');
 }
 
 function isEmail (email) {
@@ -167,6 +173,7 @@ export async function logInWithPassword (identifier, password) {
     }
     throw new AccountError('That email/username and password don\'t match.', 'bad-credentials');
   }
+  assertNotBanned(user);
   if (!user.verifiedEmail) {
     throw new AccountError('Verify your email first. Check your inbox for the link, or send a new one.', 'unverified');
   }
@@ -193,6 +200,7 @@ export async function resetPassword (token, password) {
   checkPassword(password);
   const user = token && await users.findOne({ resetTokenHash: tokenHash(token), resetTokenExpires: { $gt: new Date() } });
   if (!user) throw new AccountError('This reset link is invalid or has expired. Ask for a new one.', 'bad-token');
+  assertNotBanned(user);
   await users.updateOne({ _id: user._id }, {
     $set: { password: await hashPassword(password), verifiedEmail: true, emailKey: user.emailKey ?? emailKey(user.email) },
     $unset: { resetTokenHash: '', resetTokenExpires: '', verifyTokenHash: '', verifyTokenExpires: '' }

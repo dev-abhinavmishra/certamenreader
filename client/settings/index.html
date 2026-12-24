@@ -11,19 +11,26 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap">
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
          parser-inserted and blocks first paint; a link added with
          createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="'+(document.documentElement.dataset.assets||'')+'/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
+    <!-- In the head and render-blocking, so the navbar is complete the first
+         time the page is painted. -->
+    <script type="module" src="/bootstrap/bootstrap.bundle.min.js" blocking="render"></script>
+    <script type="module" src="/script.js" blocking="render"></script>
 </head>
 
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
+    <nav class="navbar navbar-dark navbar-expand-xl bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
                 <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
@@ -76,17 +83,15 @@
     </nav>
     <main id="main-content" class="settings-page">
         <header class="c-page-head">
-            <span class="c-page-head__eyebrow">Settings</span>
-            <h1>Site preferences</h1>
-            <p>Your settings.</p>
+            <h1>Settings</h1>
         </header>
 
-        <div class="settings-grid">
+        <div class="settings-grid is-pending">
             <section class="c-card d-none" id="username-card">
                 <h2 class="c-head">Username</h2>
                 <p class="c-field__hint" style="margin: -0.2rem 0 0.9rem;">
-                    You can change your username once every 3 months. Your old username becomes available to
-                    others, and you'll be signed out on your other devices.
+                    You can change this once every 3 months. Your old username becomes available to others,
+                    and you'll be signed out on your other devices.
                 </p>
                 <label class="c-field__label" for="username-input">Your username is <strong id="username-current"></strong></label>
                 <div class="d-flex flex-wrap gap-2">
@@ -100,8 +105,7 @@
             <section class="c-card">
                 <h2 class="c-head">School</h2>
                 <p class="c-field__hint" style="margin: -0.2rem 0 0.9rem;">
-                    Shown next to your name in team mode rooms (if you want to display it). Admins manage the school
-                    list; if yours is missing, ask one to add it.
+                    Shown in team mode rooms if you choose to. If yours is missing, ask an admin to add it.
                 </p>
                 <div class="position-relative">
                     <input type="text" class="form-control" id="school-input"
@@ -121,7 +125,7 @@
 
                 <div class="c-row">
                     <span class="c-row__label">Color theme
-                        <span class="c-row__hint">Defaults to your system setting. <a id="reset-color-theme" href="#">reset to system</a>.</span>
+                        <span class="c-row__hint"><a id="reset-color-theme" href="#">Match my system</a></span>
                     </span>
                     <a id="toggle-color-theme" href="#" class="btn btn-outline-secondary">Toggle light / dark</a>
                 </div>
@@ -132,17 +136,16 @@
                         <span class="c-row__value"><span id="font-size-display">16</span>px</span>
                     </div>
                     <input class="form-range" id="font-size" type="range" value="16" min="10" max="30" step="1" aria-labelledby="font-size-label" aria-valuemin="10" aria-valuemax="30">
-                    <span class="c-row__hint">Used for question text in the singleplayer and multiplayer readers.</span>
                 </div>
 
                 <label class="c-row">
-                    <span class="c-row__label">Apply font setting to database<span class="c-row__hint">Use the reader font size on Database cards too.</span></span>
+                    <span class="c-row__label">Use this size in the Database too</span>
                     <input class="form-check-input d-none" id="toggle-database-font-size" type="checkbox" role="switch">
                     <span class="c-switch"></span>
                 </label>
 
                 <label class="c-row">
-                    <span class="c-row__label">High contrast question text<span class="c-row__hint">Renders questions in Times New Roman with a box around them.</span></span>
+                    <span class="c-row__label">High contrast question text<span class="c-row__hint">Times New Roman, in a box</span></span>
                     <input class="form-check-input d-none" id="toggle-high-contrast-question-text" type="checkbox" role="switch">
                     <span class="c-switch"></span>
                 </label>
@@ -150,10 +153,6 @@
 
             <section class="c-card">
                 <h2 class="c-head">Reading</h2>
-                <p class="c-field__hint" style="margin: -0.2rem 0 0.9rem;">
-                    How the singleplayer reader behaves. These are the same
-                    controls as the reader sidebar and the home page.
-                </p>
                 <!-- Rendered from client/utilities/reader-settings.js so this
                      page, the home card and the reader stay in agreement. -->
                 <div id="reader-settings"></div>
@@ -162,7 +161,7 @@
             <section class="c-card">
                 <h2 class="c-head">Sound</h2>
                 <label class="c-row">
-                    <span class="c-row__label">Play sound effects<span class="c-row__hint">Buzz in, correct, and incorrect sounds.</span></span>
+                    <span class="c-row__label">Play sound effects</span>
                     <input class="form-check-input d-none" id="toggle-sound-effects" type="checkbox" role="switch">
                     <span class="c-switch"></span>
                 </label>
@@ -190,14 +189,12 @@
                 </div>
                 <div class="d-none" id="delete-account-done" role="status">
                     <p class="mb-2">Your account is deactivated and will be permanently deleted on <strong id="delete-account-date"></strong>.</p>
-                    <p class="c-field__hint mb-0">Changed your mind? Sign in before then and everything will be back. <a href="/">Go to the home page</a></p>
+                    <p class="c-field__hint mb-0">Sign in before then to keep it. <a href="/">Go to the home page</a></p>
                 </div>
             </section>
         </div>
     </main>
 
-    <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
-    <script type="module" src="/script.js"></script>
     <script type="module" src="/settings/index.js"></script>
     <script type="module" src="/settings/school.js"></script>
     <script type="module" src="/settings/delete-account.js"></script>

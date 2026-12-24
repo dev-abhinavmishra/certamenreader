@@ -128,7 +128,7 @@ function setQueuedState (status) {
     renderActivity();
   }
   const queued = rankedHome.activity?.queuedByMode?.[status.mode] ?? 0;
-  queueStatus.textContent = `Searching ${rankedHome.modes[status.mode].label} for ${status.queueSeconds}s. ${queued} queued in this mode. Matching range expands over time.`;
+  queueStatus.textContent = `Searching ${rankedHome.modes[status.mode].label} for ${status.queueSeconds}s. ${queued} queued in this mode.`;
 }
 
 function setIdleState (message = 'Choose a mode to queue.') {

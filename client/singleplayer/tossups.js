@@ -245,6 +245,8 @@ if (isGuest) {
   query.setNames = [];
   query.setName = '';
   updateGuestNote();
+} else {
+  document.getElementById('guest-note')?.setAttribute('hidden', '');
 }
 
 function guestPlayed () {
@@ -325,37 +327,63 @@ document.querySelectorAll('.toggle-row input[type="checkbox"]').forEach(cb => {
   if (row) row.setAttribute('data-on', cb.checked ? 'true' : 'false');
 });
 
-// Hideable Options Sidebar (smoothly collapses & centers reader + buzz bar)
+// Hideable options sidebar. The toggle stays in the top right corner, so the
+// same button brings the options back.
 const readerWrapEl = document.getElementById('info');
-const optionsSidebarEl = document.getElementById('options');
+const optionsPanelEl = document.getElementById('options-panel');
 const toggleOptionsBtn = document.getElementById('toggle-options');
-const toggleOptionsLabelEl = document.getElementById('toggle-options-label');
+let optionsHidden = false;
 
 function applyOptionsVisibility (hidden, { persist = false } = {}) {
-  const isHidden = Boolean(hidden);
-  settings.hideOptions = isHidden;
-  if (readerWrapEl) readerWrapEl.classList.toggle('is-options-hidden', isHidden);
-  if (optionsSidebarEl) {
-    optionsSidebarEl.inert = isHidden;
-    optionsSidebarEl.setAttribute('aria-hidden', isHidden ? 'true' : 'false');
-  }
-  if (toggleOptionsBtn) {
-    toggleOptionsBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
-    toggleOptionsBtn.classList.toggle('is-active', isHidden);
-  }
-  if (toggleOptionsLabelEl) {
-    toggleOptionsLabelEl.textContent = isHidden ? 'Show options' : 'Hide options';
-  }
+  optionsHidden = Boolean(hidden);
+  readerWrapEl.classList.toggle('is-options-hidden', optionsHidden);
+  optionsPanelEl.inert = optionsHidden;
+  const label = optionsHidden ? 'Show options' : 'Hide options';
+  toggleOptionsBtn.setAttribute('aria-expanded', String(!optionsHidden));
+  toggleOptionsBtn.setAttribute('aria-label', label);
+  toggleOptionsBtn.title = `${label} (O)`;
   if (persist) {
+    settings.hideOptions = optionsHidden;
     window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
   }
 }
 
-applyOptionsVisibility(Boolean(settings.hideOptions));
+function toggleOptions () {
+  applyOptionsVisibility(!optionsHidden, { persist: true });
+  // On small screens the options sit below the question, so bring them into view.
+  if (!optionsHidden && window.matchMedia('(max-width: 991.98px)').matches) {
+    optionsPanelEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
 
-toggleOptionsBtn?.addEventListener('click', () => {
+applyOptionsVisibility(settings.hideOptions);
+
+toggleOptionsBtn.addEventListener('click', () => {
   toggleOptionsBtn.blur();
-  applyOptionsVisibility(!settings.hideOptions, { persist: true });
+  toggleOptions();
+});
+
+// Collapsible sidebar sections; which ones are closed is remembered.
+function applySectionOpen (section, open) {
+  section.classList.toggle('is-collapsed', !open);
+  section.querySelector('.sb-sec-toggle').setAttribute('aria-expanded', String(open));
+  const body = section.querySelector('.sb-sec-body');
+  body.dataset.open = String(open);
+  body.inert = !open;
+}
+
+document.querySelectorAll('#options-panel [data-section]').forEach(section => {
+  const key = section.dataset.section;
+  applySectionOpen(section, !settings.collapsedSections?.includes(key));
+  section.querySelector('.sb-sec-toggle').addEventListener('click', (event) => {
+    // detail is 0 for a keyboard press, which should keep its focus.
+    if (event.detail) event.currentTarget.blur();
+    const open = section.classList.contains('is-collapsed');
+    applySectionOpen(section, open);
+    const others = (settings.collapsedSections || []).filter(k => k !== key);
+    settings.collapsedSections = open ? others : [...others, key];
+    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+  });
 });
 
 function selectedSetNames () {
@@ -609,8 +637,8 @@ function updateReaderHeader (tossup) {
   const numDot = document.getElementById('hdr-dot-num');
   const lvlBadge = document.getElementById('question-level');
 
-  const setName = tossup?.set?.name || query.setName || 'No set selected';
-  if (setSpan) setSpan.textContent = setName;
+  document.getElementById('reader-hdr').hidden = !tossup;
+  if (setSpan) setSpan.textContent = tossup?.set?.name || query.setName || '';
 
   const packet = tossup?.packet ?? (query.packetNumbers?.[0] ? { number: query.packetNumbers[0] } : null);
   if (pktSpan) {
@@ -1072,7 +1100,7 @@ async function startSession () {
       return;
     }
     if (window.matchMedia('(max-width: 991.98px)').matches) {
-      document.getElementById('options').classList.add('d-none');
+      applyOptionsVisibility(true);
     }
     started = true;
     await loadNextQuestion();
@@ -2063,6 +2091,8 @@ document.addEventListener('keydown', (event) => {
   }
 
   if (event.key === 'Enter') {
+    // Enter on a focused sidebar button presses that button.
+    if (document.activeElement?.closest('#options')) return;
     if (barPhase === 'resolved' || barPhase === 'bonus-next' || barPhase === 'idle') {
       event.preventDefault();
       buzzBtn.click();
@@ -2130,7 +2160,7 @@ document.addEventListener('keydown', (event) => {
       break;
     case 'o':
       event.preventDefault();
-      applyOptionsVisibility(!settings.hideOptions, { persist: true });
+      toggleOptions();
       break;
     case 't':
       event.preventDefault();

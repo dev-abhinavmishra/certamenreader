@@ -11,17 +11,11 @@
 //   Lora       — question prose, the one thing you actually read
 //   DM Sans    — chrome, controls, body
 //   JetBrains  — numbers and metadata only
-// These four @import lines are byte-identical to the design proposal's
-// src/index.css. Do not "tidy" them into one combined request or drop the
-// axis ranges: Fraunces and DM Sans are variable fonts whose opsz axis
-// changes the letterforms, and a wght list that omits a cut the design uses
-// makes the browser synthesise it — which is what made the landing headline
-// render lighter and flatter than the mockup.
-// Sass hoists these above the rest of the output, so they stay valid CSS.
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
+// They are linked from the <head> of every page rather than @imported here: an
+// @import is only found once this file has arrived, which made the fonts swap
+// in late. Keep the axis ranges in that link: Fraunces and DM Sans are variable
+// fonts whose opsz axis changes the letterforms, and a wght list that omits a
+// cut the design uses makes the browser synthesise it.
 
 $font-family-sans-serif: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, sans-serif;
 $font-family-base: $font-family-sans-serif;
@@ -398,7 +392,18 @@ a.list-group-item:hover {
     box-shadow: none;
 }
 
-.btn-outline-primary { @include outline-button(#6f9ad6); }
+.btn-outline-primary {
+    --bs-btn-color: var(--accent);
+    --bs-btn-border-color: var(--accent-line);
+    --bs-btn-bg: transparent;
+    --bs-btn-hover-bg: var(--accent-soft);
+    --bs-btn-hover-border-color: var(--accent);
+    --bs-btn-hover-color: var(--accent);
+    --bs-btn-active-bg: var(--accent-soft);
+    --bs-btn-active-border-color: var(--accent);
+    --bs-btn-active-color: var(--accent);
+    box-shadow: none;
+}
 .btn-outline-success { @include outline-button(#57ac7d); }
 .btn-outline-danger  { @include outline-button(#d9736c); }
 .btn-outline-warning { @include outline-button(#d9b158); }
@@ -434,7 +439,7 @@ a.list-group-item:hover {
 
 /* Hover-to-open dropdowns for the Multiplayer and Database parents. Smooth
    opacity + vertical glide instead of an abrupt display snap. */
-@media (hover: hover) and (min-width: 992px) {
+@media (hover: hover) and (min-width: 1200px) {
     .nav-multiplayer > .dropdown-menu,
     .nav-database > .dropdown-menu {
         display: block;
@@ -582,44 +587,6 @@ button.toggle-row.reader-toggle:disabled {
        rather than requiring a hit on the 18px control itself. */
     .db-page .form-check.form-switch .form-check-label { padding: 0.5rem 0; flex: 1; }
     .db-page .form-check.form-switch .form-check-input { width: 2.2rem; height: 1.25rem; }
-}
-
-/* --- Theme toggle ------------------------------------------------
-   Injected into the navbar by apply-theme.js on every page, so light/dark
-   is one click away instead of being buried in Settings. */
-.theme-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    margin-right: 0.5rem;
-    align-self: center;
-    flex: none;
-    padding: 0;
-    background: transparent;
-    color: var(--ink-dim);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    cursor: pointer;
-    transition: color var(--dur-1) var(--ease-standard),
-                border-color var(--dur-1) var(--ease-standard),
-                background-color var(--dur-1) var(--ease-standard);
-}
-.theme-toggle svg { width: 17px; height: 17px; display: block; }
-.theme-toggle:hover {
-    color: var(--ink);
-    border-color: var(--border-strong);
-    background: var(--bg-raised);
-}
-.theme-toggle:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-}
-/* Comfortable target on touch without inflating the desktop navbar. */
-@media (pointer: coarse) {
-    .theme-toggle { width: 44px; height: 44px; }
-    .theme-toggle svg { width: 19px; height: 19px; }
 }
 
 /* --- Keycaps ----------------------------------------------------
@@ -3072,12 +3039,28 @@ body:not(.account-nav-ready) #login-link {
 .sb-action-accent { color: var(--accent); }
 .sb-action-accent:hover { color: var(--accent); }
 
+/* The whole card is the button that opens the set picker. */
 .set-card {
     @extend .c-card;
-    padding: 0.8rem 0.9rem;
+    padding: 0;
     box-shadow: none;
+    transition: border-color var(--dur-1) var(--ease-standard);
 }
+.set-card:hover { border-color: var(--accent); }
+.set-card__open {
+    display: block;
+    width: 100%;
+    padding: 0.8rem 0.9rem;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.set-card__open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .set-card-title {
+    display: block;
     font-family: var(--font-serif);
     font-size: 0.98rem;
     line-height: 1.4;
@@ -5482,30 +5465,6 @@ a.ed-level-chip { text-decoration: none; }
     padding: 0.75rem;
     margin-bottom: 0.9rem;
 }
-.admin-page { max-width: 1240px; }
-.admin-page .tab-content,
-.admin-page .modal-content {
-    background: var(--bg-card);
-    border: 1px solid var(--border-soft);
-    border-radius: var(--radius-lg);
-}
-.admin-page .tab-pane { padding: 1rem; }
-.admin-page table {
-    color: var(--ink-dim);
-    margin-bottom: 0;
-}
-.admin-page thead {
-    color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
-    letter-spacing: 0.01em;
-    text-transform: none;
-    font-weight: 600;
-}
-.admin-page code {
-    color: var(--ink-muted);
-    font-size: 0.74rem;
-}
 .nav-tabs {
     border-bottom-color: var(--border-soft);
 }
@@ -6704,9 +6663,6 @@ a.ed-level-chip { text-decoration: none; }
     gap: 0.5rem;
 }
 .ed-nav-auth .btn { border-radius: 8px; padding: 0.3rem 0.85rem; font-size: 0.85rem; font-weight: 500; white-space: nowrap; }
-@media (max-width: 991.98px) {
-    .ed-nav-auth { padding: 0.5rem 0; }
-}
 
 .guest-note {
     display: flex;
@@ -6934,11 +6890,7 @@ a.ed-level-chip { text-decoration: none; }
 }
 .nav-locked:hover .nav-lock-tip,
 .nav-locked:focus-within .nav-lock-tip { opacity: 1; }
-/* In the collapsed mobile menu there's no hover, so the note sits inline. */
-@media (max-width: 991.98px) {
-    .nav-locked { display: flex; align-items: center; gap: 0.5rem; }
-    .nav-lock-tip { position: static; transform: none; opacity: 1; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ed-ink-faint); }
-}
+/* The collapsed menu shows a lock instead (see _site-ux.scss). */
 
 /* ============================================================
    Log in / create account (/user/login, /user/reset-password)
@@ -7134,3 +7086,5 @@ a.ed-level-chip { text-decoration: none; }
 @import "./set-bubble";
 @import "./database-ux";
 @import "./site-ux";
+@import "./stats-admin";
+@import "./layout";

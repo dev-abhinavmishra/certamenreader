@@ -123,12 +123,12 @@ function render () {
   if (data.role === 'admin') {
     notices.push(h('div', { class: 'tn-admin-note', role: 'note' },
       h('b', { text: 'Site admin view. ' }),
-      'You are not the organizer of this tournament; you can see and manage it because you are a site admin.'));
+      'You are not the organizer.'));
   }
   if (t.status === 'draft') {
     notices.push(h('div', { class: 'alert alert-warning tn-flash' },
       staff
-        ? 'This tournament is a draft. Players cannot register or see it until you open it from Manage.'
+        ? 'Draft: players can\'t see this until you open it.'
         : 'This tournament is not open yet.'));
   } else if (t.status === 'closed') {
     notices.push(h('div', { class: 'alert alert-info tn-flash', text: 'This tournament has finished. Final standings are below.' }));
@@ -174,9 +174,9 @@ function renderVisitor (t) {
   });
 
   let note;
-  if (t.status === 'draft') note = "Registration hasn't opened yet. Check back later or ask the organizer.";
-  else if (t.status === 'closed') note = 'This tournament has finished, so registration is closed.';
-  else note = 'Registering adds you to the player list. You can see the schedule, rules and standings once you register.';
+  if (t.status === 'draft') note = "Registration hasn't opened yet.";
+  else if (t.status === 'closed') note = 'This tournament has finished.';
+  else note = '';
 
   return h('section', { class: 'tn-card tn-register' },
     h('header', { class: 'tn-hdr' },
@@ -187,7 +187,7 @@ function renderVisitor (t) {
         h('div', { class: 'tn-hdr-meta' },
           statusPill(t.status),
           h('span', null, 'Organized by ', h('b', { text: t.organizer || '—' }))))),
-    h('p', { class: 'tn-hint', style: 'margin: 1rem auto 1.1rem; max-width: 46ch;', text: note }),
+    note && h('p', { class: 'tn-hint', style: 'margin: 1rem auto 1.1rem; max-width: 46ch;', text: note }),
     btn,
     h('div', { style: 'margin-top: 0.9rem; text-align: left;' }, errorBox));
 }
@@ -424,11 +424,11 @@ function renderRules () {
   return h('section', { class: 'tn-card tn-rules tn-rules-warn', 'aria-labelledby': 'rules-title' },
     h('div', { class: 'tn-card-hdr' }, h('h2', { id: 'rules-title', text: 'Round rules' })),
     h('ul', null,
-      h('li', null, h('b', { text: 'Each round is played fullscreen. ' }), 'Use a computer with a keyboard, close other apps and silence notifications before you begin.'),
-      h('li', null, h('b', { text: 'Begin inside the join window. ' }), 'You can start any time between the round\'s start time and the end of its join window. You get one attempt per round.'),
-      h('li', null, h('b', { text: 'The clock never pauses. ' }), 'Questions are read to you word by word, once. If your connection drops, the clock keeps running; reopen the round to carry on.'),
-      h('li', null, h('b', { text: 'Stay on the page. ' }), 'Leaving the tab, switching to another window or app, or exiting fullscreen forfeits the question in progress (no points, no bonus) and counts as a violation. ' + violationText),
-      h('li', null, h('b', { text: 'Keep the questions private. ' }), 'Copying, screenshotting, recording or sharing questions in any way is prohibited. Organizers can review every violation.')));
+      h('li', null, h('b', { text: 'Each round is played fullscreen. ' }), 'Use a computer with a keyboard.'),
+      h('li', null, h('b', { text: 'Begin inside the join window. ' }), 'You get one attempt per round.'),
+      h('li', null, h('b', { text: 'The clock never pauses. ' }), 'If your connection drops, reopen the round to carry on.'),
+      h('li', null, h('b', { text: 'Stay on the page. ' }), 'Leaving the tab, window or fullscreen forfeits the question in progress and counts as a violation. ' + violationText),
+      h('li', null, h('b', { text: 'Keep the questions private. ' }), 'No copying, screenshots, recording or sharing.')));
 }
 
 function renderRegistration () {
@@ -625,12 +625,12 @@ function renderTeam (now) {
   if (data.role === 'admin') {
     notices.push(h('div', { class: 'tn-admin-note', role: 'note' },
       h('b', { text: 'Site admin view. ' }),
-      'You are not the organizer of this tournament; you can see and manage it because you are a site admin.'));
+      'You are not the organizer.'));
   }
   if (t.status === 'draft') {
     notices.push(h('div', { class: 'alert alert-warning tn-flash' },
       staff
-        ? 'This tournament is a draft. Players cannot see it until you open it from Manage.'
+        ? 'Draft: players can\'t see this until you open it.'
         : 'This tournament is not open yet.'));
   } else if (t.status === 'closed') {
     notices.push(h('div', { class: 'alert alert-info tn-flash', text: 'This tournament has finished. Final standings are below.' }));
@@ -962,13 +962,13 @@ function renderTeamRules () {
   return h('section', { class: 'tn-card tn-rules tn-rules-warn tl-order-rules', 'aria-labelledby': 'rules-title' },
     h('div', { class: 'tn-card-hdr' }, h('h2', { id: 'rules-title', text: 'Match rules' })),
     h('ul', null,
-      h('li', null, h('b', { text: 'Live rooms of up to three teams. ' }), `Each round is played live: up to three teams at tables A, B and C, up to four players each, everyone hearing the same question at the same moment. Rooms open ${JOIN_EARLY_MINUTES} minutes before the start time.`),
-      h('li', null, h('b', { text: 'First buzz answers alone. ' }), 'The first player to buzz answers the tossup without conferring. A wrong answer puts your team out of that tossup and the others play on.'),
-      h('li', null, h('b', { text: 'The captain answers the boni. ' }), 'After a correct tossup your team confers in its private chat; the captain gives the answer or defers it to a teammate.'),
-      h('li', null, h('b', { text: 'Challenges. ' }), 'File challenges in the window right after the second-to-last tossup; it covers any question played so far. The organizer rules on them.'),
-      h('li', null, h('b', { text: 'Stay on the page. ' }), 'Leaving the tab, switching windows or exiting fullscreen locks that player out of the current question; the team plays on. ' + removal),
+      h('li', null, h('b', { text: 'Live rooms of up to three teams. ' }), `Four players per team. Rooms open ${JOIN_EARLY_MINUTES} minutes before the start time.`),
+      h('li', null, h('b', { text: 'First buzz answers alone. ' }), 'No conferring. A wrong answer puts your team out of that tossup.'),
+      h('li', null, h('b', { text: 'The captain answers the boni. ' }), 'Confer in the team chat; the captain answers or passes it to a teammate.'),
+      h('li', null, h('b', { text: 'Challenges. ' }), 'File them in the window after the second-to-last tossup, about any question so far.'),
+      h('li', null, h('b', { text: 'Stay on the page. ' }), 'Leaving the tab, window or fullscreen locks you out of the current question. ' + removal),
       h('li', null, h('b', { text: 'Substitutions before the round only. ' }), 'Lineups lock when the match starts.'),
-      h('li', null, h('b', { text: 'Keep the questions private. ' }), 'Copying, screenshotting, recording or sharing questions in any way is prohibited.')));
+      h('li', null, h('b', { text: 'Keep the questions private. ' }), 'No copying, screenshots, recording or sharing.')));
 }
 
 // ── Not on the roster ─────────────────────────────────────────────────────
@@ -1010,7 +1010,7 @@ async function renderNotOnRoster (err) {
       h('small', { text: 'Signed in as' }),
       h('b', { text: shown || 'an account we could not identify' }),
       email && me && me !== email && h('span', { class: 'tn-muted', text: `Username ${me}` })),
-    h('p', { text: 'If you signed up with a different email address, sign in with that one. If you haven\'t signed up, or think you should be on a team, ask the organizer to add you.' }),
+    h('p', { text: 'Signed up with a different email address? Sign in with that one, or ask the organizer to add you.' }),
     err?.message && !/roster/i.test(err.message) && h('p', { class: 'tn-hint', text: err.message }),
     h('div', { class: 'tl-not-roster-actions' },
       switchBtn,

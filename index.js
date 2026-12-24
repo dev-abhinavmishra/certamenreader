@@ -10,6 +10,7 @@ import { startAccountDeletionSweep } from './database/account-info/account-delet
 import { checkToken, generateToken, refreshToken, sessionKeys } from './server/authentication.js';
 import { allowGuestRequest } from './server/guest-access.js';
 import { maintenanceMiddleware } from './server/maintenance.js';
+import { pagesMiddleware, SPECULATION_RULES } from './server/pages.js';
 import { securityHeaders } from './server/security-headers.js';
 import passport from 'passport';
 
@@ -51,19 +52,19 @@ app.use((req, res, next) => {
   next();
 });
 
-// Static-asset caching. Everything was served with `Cache-Control: max-age=0`,
-// so every navigation re-validated every asset — a round trip per file even
-// when nothing changed. Filenames aren't content-hashed, so long immutable
-// caching would strand users on stale CSS after a deploy; these values cut
-// the round trips while still picking changes up quickly. ETags still make
-// any revalidation a cheap 304.
+// Pages link their scripts and styles under a versioned path that browsers can
+// keep forever; see server/pages.js.
+app.use(pagesMiddleware);
+
+// Caching for everything else. A script or stylesheet asked for by its plain
+// path carries no version, so it is only kept for a few minutes.
 app.use((req, res, next) => {
-  if (/\.(?:png|jpe?g|gif|svg|ico|woff2?|mp3|wav)$/i.test(req.path)) {
+  if (res.locals.assetCache) {
+    res.setHeader('Cache-Control', res.locals.assetCache);
+  } else if (/\.(?:png|jpe?g|gif|svg|ico|woff2?|mp3|wav)$/i.test(req.path)) {
     res.setHeader('Cache-Control', 'public, max-age=604800'); // 7 days
   } else if (/\.(?:css|js)$/i.test(req.path)) {
     res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
-  } else if (/\.html$/i.test(req.path) || req.path === '/') {
-    res.setHeader('Cache-Control', 'no-cache');
   }
   next();
 });
@@ -74,6 +75,11 @@ app.use((req, res, next) => {
 app.use(compression());
 
 app.use(securityHeaders);
+
+app.get('/speculation-rules.json', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.type('application/speculationrules+json').send(JSON.stringify(SPECULATION_RULES));
+});
 
 // Request bodies are capped at Express's 100 kB default. The one exception is
 // a tournament organizer importing the CSV of their Google Form's sign-ups,

@@ -11,21 +11,28 @@
     <link href="/apple-touch-icon-precomposed.png" rel="apple-touch-icon-precomposed">
     <link type="image/x-icon" href="/favicon.ico" rel="icon">
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap">
     <!-- Load only the active theme's stylesheet. light.css and dark.css are
          ~348 KB each and near-identical, so linking both doubled the CSS
          payload to render one of them. Written with document.write so the link is
          parser-inserted and blocks first paint; a link added with
          createElement does not, which flashed an unstyled page. -->
-    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="/bootstrap/'+t+'.css">')})()</script>
+    <script>(function(){var t=localStorage.getItem('color-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.colorTheme=t;document.write('<link id="custom-css" rel="stylesheet" href="'+(document.documentElement.dataset.assets||'')+'/bootstrap/'+t+'.css">')})()</script>
     <noscript><link id="custom-css" rel="stylesheet" href="/bootstrap/light.css"></noscript>
     <script type="module" src="/apply-theme.js"></script>
+    <!-- In the head and render-blocking, so the navbar is complete the first
+         time the page is painted. -->
+    <script type="module" src="/bootstrap/bootstrap.bundle.min.js" blocking="render"></script>
+    <script type="module" src="/script.js" blocking="render"></script>
     <link rel="stylesheet" href="/tournaments/tournaments.css">
     <link rel="stylesheet" href="/tournaments/lobby-team.css">
 </head>
 
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <nav class="navbar navbar-dark navbar-expand-lg bg-custom" id="navbar" style="z-index: 10">
+    <nav class="navbar navbar-dark navbar-expand-xl bg-custom" id="navbar" style="z-index: 10">
         <div class="container-fluid">
             <a class="navbar-brand brand-editorial ms-1 py-0" id="logo" href="/">
                 <span class="brand-mark"><img src="/buzzer-icon.png" alt="" width="16" height="29" decoding="async"></span><span class="brand-word">Certamen<b>Reader</b></span>
@@ -78,13 +85,11 @@
     <main class="tn-page" id="main-content">
         <header class="tn-hdr">
             <div>
-                <span class="ed-eyebrow">Tournaments</span>
                 <h1>Tournaments</h1>
-                <p>Play in scheduled tournaments run on private sets. Team tournaments put three teams in a live room each round; individual tournaments have every player play each round on their own at the scheduled time.</p>
             </div>
         </header>
 
-        <div class="tn-grid-2">
+        <div class="tn-grid-2 is-pending">
             <div class="tn-col">
                 <div id="tn-list" aria-live="polite"></div>
             </div>
@@ -93,14 +98,13 @@
                 <section class="tn-card" aria-labelledby="join-title">
                     <div class="tn-card-hdr"><h2 id="join-title">Join with a link or code</h2></div>
                     <form id="join-form" class="tn-form" novalidate>
-                        <p class="tn-hint tl-join-scope">Invite links and codes are for <b>individual</b> tournaments.</p>
                         <div>
                             <label class="form-label" for="join-link">Invite link or tournament ID</label>
                             <input class="form-control" id="join-link" type="text" autocomplete="off" spellcheck="false"
                                 placeholder="https://…/tournaments/…?code=…">
                         </div>
                         <div>
-                            <label class="form-label" for="join-code">Join code <span class="tn-muted">(not needed if you pasted the full link)</span></label>
+                            <label class="form-label" for="join-code">Join code <span class="tn-muted">(if you don't have the link)</span></label>
                             <input class="form-control" id="join-code" type="text" autocomplete="off" spellcheck="false">
                         </div>
                         <div id="join-error"></div>
@@ -110,7 +114,7 @@
                     </form>
                     <div class="tl-join-team" role="note">
                         <span class="tl-format" data-format="team">Team</span>
-                        <p><b>Joining a team tournament?</b> There is no code. Sign in with the email address you put on the sign-up form and it appears under Playing on this page.</p>
+                        <p>No code needed. Sign in with the email you signed up with.</p>
                         <p class="tn-hint" id="join-account" hidden></p>
                     </div>
                 </section>
@@ -134,32 +138,19 @@
                                 <label class="tn-choice">
                                     <input type="radio" name="create-format" value="team" checked>
                                     <span class="tn-choice-title">Team</span>
-                                    <span class="tn-choice-desc">Three teams to a room, played live: first buzz answers, captains answer boni.</span>
+                                    <span class="tn-choice-desc">Three teams play live in each room.</span>
                                 </label>
                                 <label class="tn-choice">
                                     <input type="radio" name="create-format" value="individual">
                                     <span class="tn-choice-title">Individual</span>
-                                    <span class="tn-choice-desc">Each player plays the round alone, any time in its join window.</span>
+                                    <span class="tn-choice-desc">Players play each round alone.</span>
                                 </label>
                             </div>
-                            <p class="tn-hint">The format can't be changed after the tournament is created.</p>
+                            <p class="tn-hint">This can't be changed later.</p>
                         </fieldset>
-                        <fieldset>
-                            <legend class="form-label">Mode</legend>
-                            <div class="tn-choice-group">
-                                <label class="tn-choice">
-                                    <input type="radio" name="create-mode" value="text" checked>
-                                    <span class="tn-choice-title">Text</span>
-                                    <span class="tn-choice-desc">Questions appear word by word; players buzz and type answers.</span>
-                                </label>
-                                <label class="tn-choice">
-                                    <input type="radio" name="create-mode" value="voice" disabled>
-                                    <span class="tn-choice-title">Voice <span class="tn-soon">Coming soon</span></span>
-                                    <span class="tn-choice-desc">Questions read aloud; answer by voice. Not available yet.</span>
-                                </label>
-                            </div>
-                        </fieldset>
-                        <p class="tn-hint" id="create-hint">You'll pick sets and schedule rounds on the next page. Tournaments start as drafts, hidden from players until you open them. Only your private uploaded sets can be used.</p>
+                        <!-- Voice mode isn't built yet; text is the only choice. -->
+                        <input type="radio" name="create-mode" value="text" checked hidden>
+                        <p class="tn-hint" id="create-hint">Rounds use sets you've uploaded. Players can't see the tournament until you open it.</p>
                         <div id="create-error"></div>
                         <div class="tn-form-actions">
                             <a class="btn btn-outline-secondary" href="/upload">Upload a set</a>
@@ -170,14 +161,12 @@
 
                 <section class="tn-card" aria-labelledby="organize-title" id="organize-note" hidden>
                     <div class="tn-card-hdr"><h2 id="organize-title">Running a tournament?</h2></div>
-                    <p class="tn-hint" style="margin: 0;">Tournaments are created and managed by site admins and tournament organizers. If you're organizing one, ask a site admin to make your account a tournament organizer.</p>
+                    <p class="tn-hint" style="margin: 0;">Ask a site admin to make you a tournament organizer.</p>
                 </section>
             </div>
         </div>
     </main>
 
-    <script type="module" src="/bootstrap/bootstrap.bundle.min.js"></script>
-    <script type="module" src="/script.js"></script>
     <script type="module" src="/tournaments/index.js"></script>
 </body>
 
