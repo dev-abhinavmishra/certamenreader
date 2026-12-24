@@ -135,10 +135,10 @@ export const PRONUNCIATION_RULES = {
     [/\bVol\.(?=\s*\d)/g, 'Volume'],
     [/\bpp\.(?=\s*\d)/g, 'pages'],
     [/\bp\.(?=\s*\d)/g, 'page'],
-    [/\bB\.C\.E\./g, 'B C E.'],
-    [/\bC\.E\./g, 'C E.'],
-    [/\bB\.C\./g, 'B C.'],
-    [/\bA\.D\./g, 'A D.']
+    [/\bB\.C\.E\./g, (match, offset, whole) => eraReplacement('B C E', match, offset, whole)],
+    [/\bC\.E\./g, (match, offset, whole) => eraReplacement('C E', match, offset, whole)],
+    [/\bB\.C\./g, (match, offset, whole) => eraReplacement('B C', match, offset, whole)],
+    [/\bA\.D\./g, (match, offset, whole) => eraReplacement('A D', match, offset, whole)]
   ],
   // Common Latin phrases, written the way an English voice says them.
   phrases: [
@@ -208,29 +208,39 @@ export const PRONUNCIATION_RULES = {
   // All-caps words that should be said letter by letter. Other all-caps words
   // without a vowel are spelled too; the rest are title-cased so the voice
   // says them as words instead of shouting or spelling.
-  spelledAcronyms: ['SPQR', 'USA', 'US', 'UK', 'USSR', 'ID', 'DC', 'MD', 'CD', 'CC', 'MM', 'MC']
+  spelledAcronyms: ['SPQR', 'USA', 'US', 'UK', 'USSR', 'ID', 'DC', 'MD', 'CD', 'CC', 'MM', 'MC'],
+  // "Chapter IV", "World War II", "Louis XIV": the words that turn a Roman
+  // numeral into a cardinal ("four") rather than an ordinal ("the fourteenth").
+  romanKeywords: [
+    'war', 'wars', 'book', 'chapter', 'part', 'volume', 'act', 'scene', 'legion',
+    'section', 'class', 'grade', 'page', 'line', 'number', 'appendix', 'psalm',
+    'canto', 'epistle', 'tablet', 'dynasty', 'olympiad'
+  ],
+  romanNameStopwords: [
+    'the', 'a', 'an', 'in', 'on', 'at', 'of', 'to', 'for', 'from', 'by', 'with',
+    'and', 'or', 'but', 'this', 'that', 'these', 'those', 'he', 'she', 'it',
+    'they', 'we', 'you', 'his', 'her', 'its', 'their', 'our', 'my', 'when',
+    'while', 'after', 'before', 'during', 'since', 'because', 'although', 'if',
+    'as', 'so', 'then', 'there', 'here', 'also', 'however'
+  ],
+  // All-caps words that look like Roman numerals but are not.
+  romanWordExceptions: ['MIX', 'CIV', 'DIV', 'LIV', 'DC', 'MD', 'CD', 'CC', 'MM', 'MC']
 };
 
 const SPELLED_ACRONYMS = new Set(PRONUNCIATION_RULES.spelledAcronyms);
+const ROMAN_KEYWORDS = new Set(PRONUNCIATION_RULES.romanKeywords);
+const ROMAN_NAME_STOPWORDS = new Set(PRONUNCIATION_RULES.romanNameStopwords);
+const ROMAN_WORD_EXCEPTIONS = new Set(PRONUNCIATION_RULES.romanWordExceptions);
 
-// "Chapter IV", "World War II", "Louis XIV": the words that turn a Roman
-// numeral into a cardinal ("four") rather than an ordinal ("the fourteenth").
-const ROMAN_KEYWORDS = new Set([
-  'war', 'wars', 'book', 'chapter', 'part', 'volume', 'act', 'scene', 'legion',
-  'section', 'class', 'grade', 'page', 'line', 'number', 'appendix', 'psalm',
-  'canto', 'epistle', 'tablet', 'dynasty', 'olympiad'
-]);
-
-const ROMAN_NAME_STOPWORDS = new Set([
-  'the', 'a', 'an', 'in', 'on', 'at', 'of', 'to', 'for', 'from', 'by', 'with',
-  'and', 'or', 'but', 'this', 'that', 'these', 'those', 'he', 'she', 'it',
-  'they', 'we', 'you', 'his', 'her', 'its', 'their', 'our', 'my', 'when',
-  'while', 'after', 'before', 'during', 'since', 'because', 'although', 'if',
-  'as', 'so', 'then', 'there', 'here', 'also', 'however'
-]);
-
-// All-caps words that look like Roman numerals but are not.
-const ROMAN_WORD_EXCEPTIONS = new Set(['MIX', 'CIV', 'DIV', 'LIV', 'DC', 'MD', 'CD', 'CC', 'MM', 'MC']);
+// Keeps the full stop after a dotted era (B.C., A.D.) only when it ends a
+// sentence, so "A.D. 79" and "44 B.C. he" do not get a false full stop.
+function eraReplacement (code, match, offset, whole) {
+  const after = whole.slice(offset + match.length);
+  const endsSentence = after === '' ||
+    /^[.,;:!?)\]"']/.test(after) ||
+    /^\s+["'([]?[A-Z]/.test(after);
+  return endsSentence ? `${code}.` : code;
+}
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
@@ -390,9 +400,11 @@ function replaceRomanNumerals (text) {
     const single = token.length === 1;
 
     if (single && !keyword && !named) return match;
-    // "I" after a name is a numeral only before punctuation or the end of the
-    // sentence; "Marcus I think" is still the pronoun.
-    if (token === 'I' && !keyword && /^[a-z]/.test(after.trimStart())) return match;
+    // "I" after a name is a numeral before punctuation or a sentence, while
+    // "Marcus I think" is still the pronoun. A few verbs that follow a regnal
+    // name ("Louis I was king") also count.
+    if (token === 'I' && !keyword && /^[a-z]/.test(after.trimStart()) &&
+      !/^(?:was|is|reigned|became|ruled|succeeded|died|born|of|the|and|who)\b/i.test(after.trimStart())) return match;
 
     if (keyword) return numberToWords(value);
     if (named) return `the ${ordinalWord(value)}`;
@@ -586,6 +598,7 @@ export class SpeechController {
     this.current = null;
     this.paused = false;
     this.pauseTimer = null;
+    this.watchdogTimer = null;
     this.token = 0;
   }
 
@@ -640,7 +653,34 @@ export class SpeechController {
     return true;
   }
 
+  _clearWatchdog () {
+    if (this.watchdogTimer) {
+      this.clearTimeout(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+  }
+
+  // Some browsers stop firing events while speech is still marked current.
+  // This timer moves the queue on if an utterance never reports its end.
+  _startWatchdog (token, item) {
+    this._clearWatchdog();
+    const prefs = this.getSettings() || {};
+    const rate = clampSpeechRate(item.rate ?? prefs.voiceRate);
+    const limit = Math.max(10000, Math.ceil((item.text.length * 120) / rate) + 5000);
+    this.watchdogTimer = this.setTimeout(() => {
+      this.watchdogTimer = null;
+      if (token !== this.token || this.current !== item) return;
+      if (this.synth && typeof this.synth.cancel === 'function') {
+        try {
+          this.synth.cancel();
+        } catch { /* ignore */ }
+      }
+      this._afterCurrent(token, item);
+    }, limit);
+  }
+
   _afterCurrent (token, item) {
+    this._clearWatchdog();
     this.current = null;
     if (item.pauseAfterMs > 0 && this.queue.length > 0) {
       this._notify();
@@ -696,6 +736,7 @@ export class SpeechController {
       this._speakNext(token);
       return;
     }
+    if (this.current === item && token === this.token) this._startWatchdog(token, item);
     this._notify();
   }
 
@@ -704,6 +745,7 @@ export class SpeechController {
     this.queue = [];
     this.current = null;
     this.paused = false;
+    this._clearWatchdog();
     if (this.pauseTimer) {
       this.clearTimeout(this.pauseTimer);
       this.pauseTimer = null;
@@ -725,6 +767,7 @@ export class SpeechController {
     const item = this.current;
     this.paused = true;
     this.token++;
+    this._clearWatchdog();
     if (this.pauseTimer) {
       this.clearTimeout(this.pauseTimer);
       this.pauseTimer = null;

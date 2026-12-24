@@ -134,15 +134,20 @@ mocha.describe('pronunciation rules', () => {
     );
     assert.equal(
       prepareSpeechText('He was born b. 100 B.C. and died d. 44 B.C.'),
-      'He was born born 100 B C. and died died 44 B C.'
+      'He was born born 100 B C and died died 44 B C.'
     );
     assert.equal(prepareSpeechText('In 44 BC, Rome changed.'), 'In 44 B C, Rome changed.');
     assert.equal(prepareSpeechText('In 44 B.C.E., Rome changed.'), 'In 44 B C E, Rome changed.');
+    assert.equal(prepareSpeechText('In A.D. 79, Vesuvius erupted.'), 'In A D 79, Vesuvius erupted.');
+    assert.equal(
+      prepareSpeechText('In 44 B.C. he left, and in 44 B.C. He returned.'),
+      'In 44 B C he left, and in 44 B C. He returned.'
+    );
   });
 
   mocha.it('reads scores and number ranges with "to"', () => {
     assert.equal(prepareSpeechText('The score was 3–2; Rome won 5-4.'), 'The score was 3 to 2; Rome won 5 to 4.');
-    assert.equal(prepareSpeechText('The years 509–27 B.C. matter.'), 'The years 509 to 27 B C. matter.');
+    assert.equal(prepareSpeechText('The years 509–27 B.C. matter.'), 'The years 509 to 27 B C matter.');
   });
 
   mocha.it('reads Roman numerals as cardinals after keywords and ordinals after names', () => {
@@ -151,6 +156,8 @@ mocha.describe('pronunciation rules', () => {
     assert.equal(prepareSpeechText('World War II ended.'), 'World War two ended.');
     assert.equal(prepareSpeechText('Louis XIV reigned; Henry VIII had six wives.'), 'Louis the fourteenth reigned; Henry the eighth had six wives.');
     assert.equal(prepareSpeechText('Pope Leo XIII wrote it.'), 'Pope Leo the thirteenth wrote it.');
+    assert.equal(prepareSpeechText('Louis I was king.'), 'Louis the first was king.');
+    assert.equal(prepareSpeechText('Louis I.'), 'Louis the first.');
     assert.equal(prepareSpeechText('Marcus I think so.'), 'Marcus I think so.');
   });
 
@@ -224,6 +231,13 @@ mocha.describe('tossup speech splitting', () => {
     assert.lengthOf(chunks, 2);
     assert.equal(chunks[0].text, 'He died in 44 B C.');
     assert.equal(chunks[1].text, 'Who was the first Roman emperor?');
+  });
+
+  mocha.it('does not split a sentence at A.D. before a year', () => {
+    const chunks = splitTossupSpeech('In A.D. 79, Vesuvius erupted. Who was emperor?');
+    assert.lengthOf(chunks, 2);
+    assert.equal(chunks[0].text, 'In A D 79, Vesuvius erupted.');
+    assert.equal(chunks[1].text, 'Who was emperor?');
   });
 
   mocha.it('returns no chunks for empty text', () => {
@@ -334,6 +348,26 @@ mocha.describe('SpeechController', () => {
     assert.lengthOf(synth.spoken, 2);
     assert.equal(synth.spoken[1].text, 'Second.');
     assert.isTrue(speech.speaking);
+  });
+
+  mocha.it('moves on when an utterance never reports its end', () => {
+    const synth = new FakeSynth();
+    const timers = createTimers();
+    const speech = new SpeechController({
+      synth,
+      Utterance: FakeUtterance,
+      setTimeout: timers.setTimeout,
+      clearTimeout: timers.clearTimeout
+    });
+    speech.enqueue('First words.');
+    speech.enqueue('Second words.');
+    assert.lengthOf(synth.spoken, 1);
+    timers.advance(10000);
+    assert.lengthOf(synth.spoken, 2);
+    assert.equal(synth.spoken[1].text, 'Second words.');
+    assert.isTrue(speech.speaking);
+    synth.finish();
+    assert.isFalse(speech.speaking);
   });
 
   mocha.it('reads a tossup as two chunks with a pause between them', () => {
