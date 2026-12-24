@@ -4,11 +4,15 @@
 
 import {
   SPEECH_UNSUPPORTED_MESSAGE,
+  RECOGNITION_UNSUPPORTED_MESSAGE,
+  SPEECH_PREVIEW_TEXT,
+  SpeechController,
   clampSpeechRate,
   clampSpeechPitch,
   sortVoicesForMenu,
   voiceOptionLabel,
-  speechSupported
+  speechSupported,
+  recognitionSupported
 } from './speech.js';
 import { getSettings, setSetting, onSettingsChange } from './reader-settings.js';
 
@@ -25,7 +29,7 @@ function getSynth () {
   return window.speechSynthesis;
 }
 
-export function mountVoiceControls (root, { showActions = false, onRepeat, onStop, onSet } = {}) {
+export function mountVoiceControls (root, { showActions = false, onRepeat, onStop, onPreview, onSet } = {}) {
   if (!root) return null;
   const supported = speechSupported();
 
@@ -42,12 +46,13 @@ export function mountVoiceControls (root, { showActions = false, onRepeat, onSto
         <input type="range" min="0.5" max="1.5" step="0.05" data-voice="pitch" aria-label="Voice pitch">
         <div class="slider-label"><span>low</span><span class="v" data-voice="pitch-value">1.00</span><span>high</span></div>
       </div>
-      ${showActions
-        ? `<div class="d-flex gap-2 mt-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-voice="repeat" title="Repeat the current question (V)">Repeat <kbd>V</kbd></button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-voice="stop" title="Stop speaking">Stop</button>
-          </div>`
-        : ''}
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-voice="test" title="Play a short sample with these settings">Test voice</button>
+        ${showActions
+          ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-voice="repeat" title="Repeat the current question (V)">Repeat <kbd>V</kbd></button>
+             <button type="button" class="btn btn-sm btn-outline-secondary" data-voice="stop" title="Stop speaking">Stop</button>`
+          : ''}
+      </div>
       <div class="small text-muted mt-2" data-voice="note" role="status" hidden></div>
     </div>`;
 
@@ -57,8 +62,11 @@ export function mountVoiceControls (root, { showActions = false, onRepeat, onSto
   const pitchInput = root.querySelector('[data-voice="pitch"]');
   const pitchValue = root.querySelector('[data-voice="pitch-value"]');
   const note = root.querySelector('[data-voice="note"]');
+  const testBtn = root.querySelector('[data-voice="test"]');
   const repeatBtn = root.querySelector('[data-voice="repeat"]');
   const stopBtn = root.querySelector('[data-voice="stop"]');
+
+  let previewSpeech = null;
 
   function renderVoices () {
     const synth = getSynth();
@@ -77,16 +85,19 @@ export function mountVoiceControls (root, { showActions = false, onRepeat, onSto
       options.push(`<option value="${escapeHtml(value)}">${escapeHtml(voiceOptionLabel(voice))}</option>`);
     }
     select.innerHTML = options.join('');
-    select.value = sorted.some(voice => (voice.voiceURI || voice.name) === saved) ? saved : '';
+    // Older saved values may hold a voice name instead of its URI.
+    const savedVoice = sorted.find(voice =>
+      (voice.voiceURI || voice.name) === saved || voice.name === saved || voice.voiceURI === saved);
+    select.value = savedVoice ? (savedVoice.voiceURI || savedVoice.name || '') : '';
   }
 
   function renderValues () {
     const prefs = getSettings();
     const rate = clampSpeechRate(prefs.voiceRate);
     const pitch = clampSpeechPitch(prefs.voicePitch);
-    rateInput.value = String(rate);
+    if (document.activeElement !== rateInput) rateInput.value = String(rate);
     rateValue.textContent = `${rate.toFixed(2)}×`;
-    pitchInput.value = String(pitch);
+    if (document.activeElement !== pitchInput) pitchInput.value = String(pitch);
     pitchValue.textContent = pitch.toFixed(2);
   }
 
@@ -106,6 +117,17 @@ export function mountVoiceControls (root, { showActions = false, onRepeat, onSto
     pitchValue.textContent = value.toFixed(2);
     applySetting('voicePitch', value);
   });
+  if (testBtn) {
+    testBtn.addEventListener('click', () => {
+      testBtn.blur();
+      if (typeof onPreview === 'function') {
+        onPreview();
+        return;
+      }
+      if (!previewSpeech) previewSpeech = new SpeechController({ settings: getSettings });
+      previewSpeech.speakTossup(SPEECH_PREVIEW_TEXT);
+    });
+  }
   if (repeatBtn) {
     repeatBtn.addEventListener('click', () => {
       repeatBtn.blur();
@@ -125,8 +147,12 @@ export function mountVoiceControls (root, { showActions = false, onRepeat, onSto
     select.disabled = true;
     rateInput.disabled = true;
     pitchInput.disabled = true;
+    if (testBtn) testBtn.disabled = true;
     if (repeatBtn) repeatBtn.disabled = true;
     if (stopBtn) stopBtn.disabled = true;
+  } else if (!recognitionSupported()) {
+    note.textContent = RECOGNITION_UNSUPPORTED_MESSAGE;
+    note.hidden = false;
   }
 
   const synth = getSynth();
@@ -137,7 +163,12 @@ export function mountVoiceControls (root, { showActions = false, onRepeat, onSto
 
   renderVoices();
   renderValues();
-  onSettingsChange(() => {
+  onSettingsChange((event) => {
+    // Dragging a slider only changes its value; leave the voice menu alone.
+    if (event?.detail?.key === 'voiceRate' || event?.detail?.key === 'voicePitch') {
+      renderValues();
+      return;
+    }
     renderVoices();
     renderValues();
   });
