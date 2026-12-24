@@ -87,6 +87,37 @@
         </header>
 
         <div class="settings-grid is-pending">
+            <section class="c-card" id="profile-card">
+                <h2 class="c-head">Profile</h2>
+                <div class="d-none" id="picture-field">
+                    <span class="c-field__label">Picture</span>
+                    <div class="picture-field">
+                        <span id="picture-preview"></span>
+                        <div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button class="btn btn-outline-secondary" id="picture-choose" type="button">Upload picture</button>
+                                <button class="btn btn-outline-danger d-none" id="picture-remove" type="button">Remove</button>
+                            </div>
+                            <input class="d-none" id="picture-file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Profile picture">
+                            <p class="c-field__hint mt-2 mb-0">
+                                JPEG, PNG or WebP, up to 8 MB, cropped to a square. Other signed-in players can see it.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="small mt-2" id="picture-message" role="status"></div>
+                </div>
+                <label class="c-field__label" for="favorite-category">Favorite category</label>
+                <select class="form-select" id="favorite-category">
+                    <option value="">None</option>
+                    <option>Mythology</option>
+                    <option>Roman History</option>
+                    <option>Latin Literature</option>
+                    <option>Language</option>
+                    <option>Culture</option>
+                </select>
+                <div class="small mt-2" id="favorite-category-message" role="status"></div>
+            </section>
+
             <section class="c-card d-none" id="username-card">
                 <h2 class="c-head">Username</h2>
                 <p class="c-field__hint" style="margin: -0.2rem 0 0.9rem;">
@@ -196,6 +227,7 @@
     </main>
 
     <script type="module" src="/settings/index.js"></script>
+    <script type="module" src="/settings/profile-card.js"></script>
     <script type="module" src="/settings/school.js"></script>
     <script type="module" src="/settings/delete-account.js"></script>
     <script type="module" src="/settings/username.js"></script>

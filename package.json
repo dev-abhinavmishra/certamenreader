@@ -21,6 +21,7 @@
         "questions:push": "node tools/push-new-sets.js"
     },
     "dependencies": {
+        "@google-cloud/storage": "^9.1.0",
         "@google/genai": "^2.31.0",
         "bootstrap": "5.2.3",
         "compression": "^1.8.1",
@@ -46,6 +47,7 @@
         "react": "^18.2.0",
         "react-dom": "^18.2.0",
         "roman-numerals": "^0.3.2",
+        "sharp": "^0.35.6",
         "stemmer": "^2.0.1",
         "ws": "^8.8.0"
     },

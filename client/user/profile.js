@@ -1,15 +1,10 @@
+import { avatarHTML } from '../utilities/avatar.js';
 import { clearLoadingTimer, renderLoadError, skeletonMarkup } from '../utilities/motion.js';
 
 function escapeHtml (s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
-}
-
-function initials (name) {
-  if (!name) return '?';
-  const parts = name.trim().split(/\s+/);
-  return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
 }
 
 function difficultyLabel (d) {
@@ -129,13 +124,17 @@ async function loadProfile () {
         <span class="c-page-head__eyebrow">Player profile</span>
         <div class="profile-hdr-row">
           <div class="profile-hdr-left">
-            <span class="profile-avatar">${initials(display)}</span>
+            ${avatarHTML('profile-avatar', display, user.picture)}
             <div>
               <h1 class="profile-name">${escapeHtml(display)}</h1>
               ${joined ? `<div class="profile-joined">Joined ${escapeHtml(joined)}</div>` : ''}
+              ${user.favoriteCategory ? `<div class="profile-favorite">Favorite category <span class="cat-badge" data-cat="${escapeHtml(user.favoriteCategory)}">${escapeHtml(user.favoriteCategory)}</span></div>` : ''}
             </div>
           </div>
-          <a class="profile-back" href="/leaderboards">← Back to leaderboards</a>
+          <div class="profile-hdr-links">
+            ${user.isViewer ? '<a class="btn btn-sm btn-outline-secondary" href="/settings">Edit profile</a>' : ''}
+            <a class="profile-back" href="/leaderboards">← Back to leaderboards</a>
+          </div>
         </div>
       </header>
 

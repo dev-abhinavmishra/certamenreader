@@ -30,7 +30,7 @@ function showUsername (username) {
   const pillName = document.querySelector('#login-link > span:not(.ed-avatar):not(.ed-caret)');
   if (pillName) pillName.textContent = username;
   const avatar = document.querySelector('#login-link .ed-avatar');
-  if (avatar) avatar.textContent = username[0].toUpperCase();
+  if (avatar) avatar.firstChild.textContent = username[0].toUpperCase(); // a picture may follow the initial
   const menuName = document.querySelector('.ed-user-menu-hdr b');
   if (menuName) menuName.textContent = username;
   try {

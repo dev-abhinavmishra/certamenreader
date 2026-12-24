@@ -20,7 +20,7 @@ import getSetList from '../certamenreader/get-set-list.js';
 async function getUserProfile (username, { topN = 15, viewerUsername = null } = {}) {
   const user = await users.findOne(
     { username, usernameSet: true, deactivatedAt: { $exists: false } },
-    { projection: { _id: 1, username: 1, name: 1, createdAt: 1, admin: 1, ban: 1 } }
+    { projection: { _id: 1, username: 1, name: 1, createdAt: 1, admin: 1, ban: 1, picture: 1, favoriteCategory: 1 } }
   );
   if (!user) return null;
   if (user.username.includes('@')) return null;
@@ -89,7 +89,11 @@ async function getUserProfile (username, { topN = 15, viewerUsername = null } = 
     user: {
       username: user.username,
       name: user.name,
-      joined: user.createdAt
+      joined: user.createdAt,
+      favoriteCategory: user.favoriteCategory,
+      // Pictures are only for signed-in players.
+      picture: viewerUsername ? user.picture : undefined,
+      isViewer: viewerUsername === user.username
     },
     stats: {
       totalPP: weightedPP + bonusPP,

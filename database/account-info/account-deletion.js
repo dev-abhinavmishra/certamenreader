@@ -6,6 +6,7 @@ import { accountInfo, certamenreader } from '../databases.js';
 import { bonuses, packets, sets, tossups } from '../certamenreader/collections.js';
 
 import { refreshRevocations, revokeLocally, revokeUsername } from './session-revocation.js';
+import { pictureStore } from '../../server/profile-pictures/store.js';
 
 // Deleting an account is two steps. Deactivating it signs the user out
 // everywhere, hides them from the leaderboard and profiles, and schedules the
@@ -54,8 +55,8 @@ export async function reactivateAccount (user) {
 }
 
 /** Permanently deletes one account and everything stored for it. */
-async function purgeAccount (user) {
-  const { _id: userId, username } = user;
+async function purgeAccount (user, store) {
+  const { _id: userId, username, picture } = user;
 
   // Revoke the username first so its sessions stay dead even if a later step
   // fails; the sweep retries anything left behind, because the user document
@@ -80,6 +81,14 @@ async function purgeAccount (user) {
   }
   await uploads.deleteMany({ username });
 
+  // Last before the account itself: if the picture can't be deleted, this
+  // throws, the account stays, and the next sweep tries again.
+  if (store) {
+    await store.removeAll(userId);
+  } else if (picture) {
+    throw new Error('the account has a profile picture but no picture storage is configured');
+  }
+
   await users.deleteOne({ _id: userId });
   delete usernameToId[username];
   delete idToUsername[userId];
@@ -87,17 +96,18 @@ async function purgeAccount (user) {
 
 /**
  * Permanently deletes every account whose grace period has ended.
+ * @param {object | null} [store] - where profile pictures are kept.
  * @returns {Promise<number>} how many accounts were deleted.
  */
-export async function purgeExpiredAccounts () {
+export async function purgeExpiredAccounts (store = pictureStore) {
   const due = await users.find(
     { deactivatedAt: { $exists: true }, deleteAfter: { $lte: new Date() } },
-    { projection: { _id: 1, username: 1 } }
+    { projection: { _id: 1, username: 1, picture: 1 } }
   ).toArray();
   let purged = 0;
   for (const user of due) {
     try {
-      await purgeAccount(user);
+      await purgeAccount(user, store);
       purged++;
     } catch (err) {
       console.error(`account deletion: purging ${user._id} failed`, err);
