@@ -14,8 +14,9 @@ import {
   SpeechRecognizer,
   speechSupported,
   recognitionSupported,
-  cleanSpeechText,
+  formatAnswerForSpeech,
   buildBonusSpeech,
+  SPEECH_PREVIEW_TEXT,
   SPEECH_UNSUPPORTED_MESSAGE,
   RECOGNITION_UNSUPPORTED_MESSAGE
 } from '../utilities/speech.js';
@@ -340,15 +341,34 @@ document.getElementById('toggle-rebuzz').disabled = !settings.typeToAnswer;
 document.getElementById('toggle-read-boni').checked = Boolean(settings.readBoni);
 document.getElementById('toggle-boni-on-drop').checked = Boolean(settings.boniOnDrop);
 document.getElementById('toggle-standard-only').checked = Boolean(query.standardOnly);
-document.getElementById('toggle-voice-mode').checked = Boolean(settings.voiceMode);
-document.getElementById('toggle-read-answer-aloud').checked = settings.readAnswerAloud !== false;
-document.getElementById('toggle-voice-input').checked = Boolean(settings.voiceInput);
+const speechAvailable = speechSupported();
+const recognitionAvailable = recognitionSupported();
+const voiceModeToggle = document.getElementById('toggle-voice-mode');
+const readAnswerToggle = document.getElementById('toggle-read-answer-aloud');
+const voiceInputToggle = document.getElementById('toggle-voice-input');
+voiceModeToggle.checked = speechAvailable && Boolean(settings.voiceMode);
+voiceModeToggle.disabled = !speechAvailable;
+readAnswerToggle.checked = settings.readAnswerAloud !== false;
+readAnswerToggle.disabled = !speechAvailable;
+voiceInputToggle.checked = recognitionAvailable && Boolean(settings.voiceInput);
+voiceInputToggle.disabled = !recognitionAvailable;
 
 // ── Voice Reader ────────────────────────────────────────────────────────────
 // Speaks questions and answers through the browser's Web Speech API. Text
 // streaming keeps running alongside it, so the page stays readable and
 // usable when speech is unavailable.
-const speech = new SpeechController({ settings: () => settings });
+const speech = new SpeechController({
+  settings: () => settings,
+  onStateChange: ({ speaking }) => {
+    if (speaking) return;
+    // When the reader finishes a bonus part, start listening for the answer
+    // then, so the microphone does not pick up the reader's own voice. The
+    // short delay lets a new speak() call start before the mic opens.
+    window.setTimeout(() => {
+      if (!speech.speaking) startVoiceAnswer();
+    }, 0);
+  }
+});
 const recognizer = new SpeechRecognizer({
   onResult: (transcript, isFinal) => {
     if (barPhase !== 'answering' && barPhase !== 'bonus-input') return;
@@ -366,19 +386,23 @@ function voiceModeOn () {
 function startVoiceAnswer () {
   if (!settings.voiceInput || !recognizer.supported) return;
   if (barPhase !== 'answering' && barPhase !== 'bonus-input') return;
+  if (speech.speaking) return;
   recognizer.start();
 }
 
 function repeatReading () {
   if (!voiceModeOn()) return;
-  if (barPhase === 'reading') {
-    if (paused) {
-      paused = false;
-      setBarPhase('reading');
-      readQuestion();
-    }
-    const spoken = cleanSpeechText(tossupText);
-    if (spoken) speech.speak(spoken);
+  if (barPhase === 'reading' && !currentlyBuzzing) {
+    // Restart the text stream and the voice together from the top.
+    paused = false;
+    tossupTextSplit = tossupText.split(' ').filter(word => word !== '');
+    tossupTotalWords = tossupTextSplit.length;
+    updateCelerity();
+    typing = null;
+    questionEl.innerHTML = '';
+    setBarPhase('reading');
+    readQuestion();
+    speech.speakTossup(tossupText);
   } else if (currentBonus && ['bonus-input', 'bonus-reveal-wait', 'self-grade-bonus'].includes(barPhase)) {
     const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
     if (spoken) speech.speak(spoken);
@@ -387,7 +411,7 @@ function repeatReading () {
 
 function speakCorrectBonusAnswer (answer) {
   if (!voiceModeOn() || !settings.readAnswerAloud) return;
-  const spoken = cleanSpeechText(answer);
+  const spoken = formatAnswerForSpeech(answer);
   if (spoken) speech.speak(`Answer: ${spoken}`);
 }
 
@@ -395,6 +419,7 @@ mountVoiceControls(document.getElementById('voice-controls'), {
   showActions: true,
   onRepeat: () => repeatReading(),
   onStop: () => speech.stop(),
+  onPreview: () => speech.speakTossup(SPEECH_PREVIEW_TEXT),
   onSet: (key, value) => { settings[key] = value; }
 });
 
@@ -1079,6 +1104,7 @@ async function giveAnswer (givenAnswer) {
     showToast('Could not check answer — try submitting again.', { type: 'error' });
     currentlyBuzzing = true;
     setBarPhase('answering', { clearInput: false });
+    startVoiceAnswer();
     return;
   }
 
@@ -1105,12 +1131,10 @@ async function giveAnswer (givenAnswer) {
       if (audio.soundEffects) audio.incorrect.play();
       logBuzzResult(givenAnswer, 'reject');
       if (settings.rebuzz && tossupTextSplit.length > 0) {
+        const remaining = tossupTextSplit.join(' ');
         setBarPhase('reading');
         readQuestion();
-        if (voiceModeOn()) {
-          const spoken = cleanSpeechText(tossupTextSplit.join(' '));
-          if (spoken) speech.speak(spoken);
-        }
+        if (voiceModeOn()) speech.speakTossup(remaining);
       } else {
         revealQuestion({ verdict: 'incorrect', recordNow: true });
       }
@@ -1259,10 +1283,7 @@ async function loadNextQuestion () {
   paused = false;
   setBarPhase('reading');
   readQuestion();
-  if (voiceModeOn()) {
-    const spoken = cleanSpeechText(tossupText);
-    if (spoken) speech.speak(spoken);
-  }
+  if (voiceModeOn()) speech.speakTossup(tossupText);
 }
 
 function pause () {
@@ -1441,7 +1462,7 @@ async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade 
   setReveal(answerRevealEl, true);
 
   if (voiceModeOn() && settings.readAnswerAloud) {
-    const answerText = t.answer_sanitized || cleanSpeechText(t.answer);
+    const answerText = formatAnswerForSpeech(t.answer_sanitized || t.answer);
     if (answerText) speech.enqueue(`Answer: ${answerText}`);
   }
 
@@ -1580,6 +1601,12 @@ function showBonusPart () {
   setReveal(bonusAnswerRevealEl, false);
 
   if (settings.typeToAnswer) {
+    // Queue the part before the input appears, so voice answers wait for the
+    // reader to finish instead of listening to it.
+    if (voiceModeOn()) {
+      const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
+      if (spoken) speech.enqueue(spoken);
+    }
     setBarPhase('bonus-input', {
       clearInput: true,
       promptText: '',
@@ -1591,7 +1618,7 @@ function showBonusPart () {
   }
 
   // Queued so a bonus part follows the tossup answer when that is read aloud.
-  if (voiceModeOn()) {
+  if (!settings.typeToAnswer && voiceModeOn()) {
     const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
     if (spoken) speech.enqueue(spoken);
   }
@@ -1618,6 +1645,7 @@ async function giveBonusAnswer (givenAnswer) {
   } catch {
     showToast('Could not check bonus answer — try again.', { type: 'error' });
     setBarPhase('bonus-input', { clearInput: false });
+    startVoiceAnswer();
     return;
   }
 
@@ -1663,7 +1691,6 @@ function revealBonusAnswer (wasCorrect) {
   if (!currentBonus) return;
 
   const answer = currentBonus.answers[currentBonusPart];
-  speakCorrectBonusAnswer(answer);
   let html = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>`;
   if (wasCorrect !== undefined) {
     bonusPartStates[currentBonusPart] = wasCorrect ? 'correct' : 'missed';
@@ -1686,6 +1713,8 @@ function revealBonusAnswer (wasCorrect) {
   } else {
     setBarPhase('bonus-next');
   }
+  // Speak after the phase changes, so voice input does not reopen the mic.
+  speakCorrectBonusAnswer(answer);
 }
 
 function markBonusPart (wasCorrect) {
@@ -1701,7 +1730,6 @@ function markBonusPart (wasCorrect) {
   renderBonusPartChips();
 
   const answer = currentBonus.answers[currentBonusPart];
-  speakCorrectBonusAnswer(answer);
   bonusAnswerEl.innerHTML = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>` + (wasCorrect
     ? ' <span class="badge bg-success ms-1">Correct</span>'
     : ' <span class="badge bg-danger ms-1">Incorrect</span>');
@@ -1712,6 +1740,8 @@ function markBonusPart (wasCorrect) {
   } else {
     setBarPhase('bonus-next');
   }
+  // Speak after the phase changes, so voice input does not reopen the mic.
+  speakCorrectBonusAnswer(answer);
 }
 
 function advanceBonusPart () {
@@ -2150,20 +2180,24 @@ document.getElementById('toggle-boni-on-drop').addEventListener('click', functio
 
 document.getElementById('toggle-voice-mode').addEventListener('click', function () {
   this.blur();
+  const row = this.closest('.toggle-row');
   settings.voiceMode = this.checked;
+  if (this.checked && !speechSupported()) {
+    settings.voiceMode = false;
+    this.checked = false;
+    if (row) row.setAttribute('data-on', 'false');
+    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+    showToast(SPEECH_UNSUPPORTED_MESSAGE, { type: 'info' });
+    return;
+  }
   window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
   if (!this.checked) {
     speech.stop();
     return;
   }
-  if (!speechSupported()) {
-    showToast(SPEECH_UNSUPPORTED_MESSAGE, { type: 'info' });
-    return;
-  }
   // Turning voice on while a tossup is being read starts it from the top.
   if (barPhase === 'reading' && !paused && !tossupRevealed) {
-    const spoken = cleanSpeechText(tossupText);
-    if (spoken) speech.speak(spoken);
+    speech.speakTossup(tossupText);
   }
 });
 
@@ -2175,14 +2209,19 @@ document.getElementById('toggle-read-answer-aloud').addEventListener('click', fu
 
 document.getElementById('toggle-voice-input').addEventListener('click', function () {
   this.blur();
+  const row = this.closest('.toggle-row');
   settings.voiceInput = this.checked;
+  if (this.checked && !recognitionSupported()) {
+    settings.voiceInput = false;
+    this.checked = false;
+    if (row) row.setAttribute('data-on', 'false');
+    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+    showToast(RECOGNITION_UNSUPPORTED_MESSAGE, { type: 'info' });
+    return;
+  }
   window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
   if (!this.checked) {
     recognizer.stop();
-    return;
-  }
-  if (!recognitionSupported()) {
-    showToast(RECOGNITION_UNSUPPORTED_MESSAGE, { type: 'info' });
     return;
   }
   if (barPhase === 'answering' || barPhase === 'bonus-input') startVoiceAnswer();
