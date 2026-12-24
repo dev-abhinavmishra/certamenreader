@@ -1,6 +1,9 @@
+import { renderLoadError, skeletonMarkup } from '../utilities/motion.js';
+
 let level = 'all';
 let limit = 50;
 let questionType = 'all';
+let latest = 0; // so a slow answer can't replace the one asked for after it
 const subcategory = titleCase(window.location.pathname.split('/').at(-1));
 
 function titleCase (name) {
@@ -9,7 +12,10 @@ function titleCase (name) {
 
 function updateFrequencyListDisplay (level, limit, questionType) {
   const table = document.getElementById('frequency-list');
-  table.innerHTML = '';
+  const error = document.getElementById('frequency-error');
+  const request = ++latest;
+  table.innerHTML = skeletonMarkup('table-rows', 12);
+  error.replaceChildren();
 
   switch (questionType) {
     case 'tossup':
@@ -24,12 +30,15 @@ function updateFrequencyListDisplay (level, limit, questionType) {
   }
 
   document.getElementById('limit').textContent = limit;
-  document.getElementsByClassName('spinner-border')[0].classList.remove('d-none');
 
   fetch('/api/frequency-list?' + new URLSearchParams({ subcategory, level, limit, questionType }))
-    .then(response => response.json())
     .then(response => {
-      const { frequencyList } = response;
+      if (!response.ok) throw new Error(`frequency-list ${response.status}`);
+      return response.json();
+    })
+    .then(({ frequencyList }) => {
+      if (request !== latest) return;
+      table.innerHTML = '';
 
       for (const index in frequencyList) {
         const { answer_sanitized: answerSanitized, count } = frequencyList[index];
@@ -38,8 +47,14 @@ function updateFrequencyListDisplay (level, limit, questionType) {
         row.insertCell().textContent = answerSanitized;
         row.insertCell().textContent = count;
       }
-
-      document.getElementsByClassName('spinner-border')[0].classList.add('d-none');
+    })
+    .catch(() => {
+      if (request !== latest) return;
+      table.innerHTML = '';
+      renderLoadError(error, {
+        title: 'Could not load this list',
+        onRetry: () => updateFrequencyListDisplay(level, limit, questionType)
+      });
     });
 }
 

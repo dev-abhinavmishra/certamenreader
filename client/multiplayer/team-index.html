@@ -110,8 +110,8 @@
 
         <div class="mp-toolbar">
             <div class="m-segmented" id="mp-filter-tabs" role="tablist" aria-label="Filter team rooms">
-                <button type="button" class="m-segmented__btn is-active" role="tab" aria-selected="true" data-value="all">All <span class="m-segmented__count" id="count-all">0</span></button>
-                <button type="button" class="m-segmented__btn" role="tab" aria-selected="false" data-value="active">Active <span class="m-segmented__count" id="count-active">0</span></button>
+                <button type="button" class="m-segmented__btn is-active" role="tab" aria-selected="true" data-value="all">All <span class="m-segmented__count" id="count-all"></span></button>
+                <button type="button" class="m-segmented__btn" role="tab" aria-selected="false" data-value="active">Active <span class="m-segmented__count" id="count-active"></span></button>
             </div>
             <div class="mp-toolbar__meta">
                 <span class="mp-refresh-note" id="mp-refresh-note">Loading team rooms…</span>
@@ -119,7 +119,7 @@
             </div>
         </div>
 
-        <div class="mp-rooms" id="room-list"></div>
+        <div class="mp-rooms" id="room-list" data-skeleton="set-grid 4"></div>
     </main>
 
     <script type="module" src="/multiplayer/team-index.js"></script>

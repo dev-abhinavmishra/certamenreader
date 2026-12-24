@@ -15,7 +15,7 @@ import { weightedTopSum, activityBonus, PP_TOP_N } from '../../lib/performance-p
  * @param {Object} [opts]
  * @param {number} [opts.limit=100]    Max rows to return.
  * @param {string} [opts.category]     Restrict to buzzes in this category.
- * @returns {Promise<Array>}           [{ rank, username, name, totalPP, weightedPP, bonusPP, buzzes, bestPP }]
+ * @returns {Promise<Array>}           [{ rank, username, name, picture, totalPP, weightedPP, bonusPP, buzzes, bestPP }]
  */
 async function getLeaderboard ({ limit = 100, category } = {}) {
   const match = { pp: { $gt: 0 } };
@@ -48,7 +48,7 @@ async function getLeaderboard ({ limit = 100, category } = {}) {
         from: 'users',
         localField: '_id',
         foreignField: '_id',
-        pipeline: [{ $project: { username: 1, name: 1, usernameSet: 1, deactivatedAt: 1, ban: 1 } }],
+        pipeline: [{ $project: { username: 1, name: 1, usernameSet: 1, deactivatedAt: 1, ban: 1, picture: 1 } }],
         as: 'user'
       }
     },
@@ -65,6 +65,7 @@ async function getLeaderboard ({ limit = 100, category } = {}) {
       return {
         username: r.user.username,
         name: r.user.name,
+        picture: r.user.picture,
         totalPP: weightedPP + bonusPP,
         weightedPP,
         bonusPP,

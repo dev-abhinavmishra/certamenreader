@@ -1,5 +1,5 @@
 import account from './accounts.js';
-import { clearLoadingTimer, renderLoadError, renderLoading, revealWhenReady } from './utilities/motion.js';
+import { clearLoadingTimer, renderLoadError, renderLoading } from './utilities/motion.js';
 import { roundPageUrl } from './utilities/rounds.js';
 import { escapeHTML as escapeHtml } from './utilities/strings.js';
 import { dayLabel, weekOf } from './utilities/play-days.js';
@@ -251,4 +251,4 @@ if (document.getElementById('dash-tiles')) {
   tasks.push(loadTossupSummary(), loadRecentAndSparklines(), loadPpTile());
 }
 tasks.push(loadStarred());
-await revealWhenReady(document.querySelector('.dash-cols'), ...tasks);
+await Promise.allSettled(tasks);

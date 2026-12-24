@@ -4,7 +4,7 @@
 
 import { isRecentlyAdded, parseTournament, parseYear, parseDifficultyValue } from '../utilities/set-series.js';
 import { escapeHTML } from '../utilities/strings.js';
-import { setReveal, renderLoading, clearLoadingTimer, renderLoadError, revealWhenReady } from '../utilities/motion.js';
+import { setReveal, renderLoading, clearLoadingTimer, renderLoadError } from '../utilities/motion.js';
 
 const listEl = document.getElementById('sets-list');
 const filterEl = document.getElementById('sets-filter');
@@ -273,6 +273,4 @@ async function loadSets () {
   }
 }
 
-const loaded = loadSets();
-revealWhenReady(document.querySelector('.sets-dock'), loaded);
-revealWhenReady(listEl, loaded);
+loadSets();

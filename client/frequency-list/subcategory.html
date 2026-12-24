@@ -87,7 +87,7 @@
     <div class="container-xl mt-3 mb-5 pb-5">
         <p class="">
             <span class="lead" id="numbering-info">
-                The <span id="limit">50</span> most frequent answers in <span id="subcategory-name"></span> <span id="question-type">questions</span>:
+                The <span id="limit">50</span> most frequent answers in <span id="subcategory-name"><span class="m-skeleton m-skeleton--inline-stat" style="width:90px;height:1rem" aria-hidden="true"></span></span> <span id="question-type">questions</span>:
             </span>
             <span class="float-end" id="numbering-info">
                 <a href="/frequency-list">Back to all frequency lists</a>
@@ -132,9 +132,9 @@
                     <th scope="col">Frequency</th>
                 </tr>
             </thead>
-            <tbody class="table-group-divider" id="frequency-list"></tbody>
+            <tbody class="table-group-divider" id="frequency-list" data-skeleton="table-rows 12"></tbody>
         </table>
-        <div class="d-block mx-auto mt-3 spinner-border" role="status"><span class="d-none">Loading...</span></div>
+        <div id="frequency-error"></div>
     </div>
 
     <script type="module" src="/frequency-list/subcategory.js"></script>

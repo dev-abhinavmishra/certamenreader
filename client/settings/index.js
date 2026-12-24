@@ -1,5 +1,4 @@
 import { applyColorTheme, preferredColorTheme } from '../apply-theme.js';
-import { revealWhenReady } from '../utilities/motion.js';
 import { profile } from './profile.js';
 import { READER_TOGGLES, getToggle, setToggle, onSettingsChange } from '../utilities/reader-settings.js';
 
@@ -113,4 +112,7 @@ if (readerSettingsEl) {
   render();
 }
 
-revealWhenReady(document.querySelector('.settings-grid'), profile);
+profile.then(() => {
+  document.getElementById('settings-loading').remove();
+  document.getElementById('settings-cards').classList.remove('d-none');
+});

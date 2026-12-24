@@ -137,7 +137,7 @@ export function initProgress ({ endpoint, charts }) {
 
   async function load (filters) {
     const request = ++latest;
-    if (!days) renderLoading(status, 'cards', 2);
+    if (!days) renderLoading(status, 'charts', 2);
     results.classList.toggle('is-refreshing', !!days);
     try {
       const { stats } = await fetchStats(endpoint, filters);

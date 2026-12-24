@@ -1999,7 +1999,12 @@ body {
    Account pill + dropdown (port of design's nav-user + user-menu)
    ================================================================ */
 body:not(.account-nav-ready) #login-link {
-    visibility: hidden;
+    width: 88px;
+    height: 32px;
+    color: transparent !important;
+    pointer-events: none;
+    border-radius: 999px;
+    background: var(--skeleton-base);
 }
 
 /* The account button: same 8px corners as the site's other controls (it was

@@ -90,7 +90,7 @@
             <a class="db-tab" href="/db/sets" aria-current="page">Browse sets</a>
         </nav>
 
-        <section class="sets-dock is-pending" aria-label="Filter sets">
+        <section class="sets-dock" aria-label="Filter sets">
             <div class="sets-tools">
                 <label class="visually-hidden" for="sets-filter">Filter sets</label>
                 <input class="form-control" id="sets-filter" type="search" placeholder="Filter by tournament, level or year…" autocomplete="off">
@@ -111,7 +111,7 @@
             </div>
         </section>
 
-        <div class="sets-acc-list is-pending" id="sets-list" aria-live="polite"></div>
+        <div class="sets-acc-list" id="sets-list" aria-live="polite" data-skeleton="set-grid 8"></div>
     </main>
 
     <script type="module" src="/database/sets.js"></script>

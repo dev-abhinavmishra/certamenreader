@@ -1,15 +1,10 @@
-import { clearLoadingTimer, renderLoadError, skeletonMarkup } from '../utilities/motion.js';
+import { avatarHTML } from '../utilities/avatar.js';
+import { clearLoadingTimer, renderLoadError, renderLoading } from '../utilities/motion.js';
 
 function escapeHtml (s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
-}
-
-function initials (name) {
-  if (!name) return '?';
-  const parts = name.trim().split(/\s+/);
-  return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
 }
 
 function difficultyLabel (d) {
@@ -28,25 +23,6 @@ function snippet (text, n = 220) {
 
 const root = document.getElementById('profile-root');
 const slug = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
-
-function renderProfileSkeleton () {
-  root.innerHTML = `
-    <header class="c-page-head profile-page-head">
-      <span class="c-page-head__eyebrow">Player profile</span>
-      <div class="profile-hdr-row" style="margin-top:0.75rem">
-        <div class="profile-hdr-left">
-          <span class="m-skeleton m-skeleton--circle" style="width:52px;height:52px;flex-shrink:0"></span>
-          <div style="display:flex;flex-direction:column;gap:0.45rem;min-width:160px">
-            <span class="m-skeleton m-skeleton--title" style="width:180px"></span>
-            <span class="m-skeleton m-skeleton--line" style="width:110px"></span>
-          </div>
-        </div>
-      </div>
-    </header>
-    <div style="margin-bottom:1.5rem">${skeletonMarkup('stats', 4)}</div>
-    ${skeletonMarkup('cards', 4)}
-  `;
-}
 
 function renderBuzzCard (b, i) {
   const isRedacted = b.privateRedacted === true;
@@ -94,7 +70,7 @@ async function loadProfile () {
     return;
   }
 
-  renderProfileSkeleton();
+  renderLoading(root, 'profile', 4);
   try {
     const resp = await fetch(`/auth/profile/${encodeURIComponent(slug)}`);
     clearLoadingTimer(root);
@@ -129,13 +105,17 @@ async function loadProfile () {
         <span class="c-page-head__eyebrow">Player profile</span>
         <div class="profile-hdr-row">
           <div class="profile-hdr-left">
-            <span class="profile-avatar">${initials(display)}</span>
+            ${avatarHTML('profile-avatar', display, user.picture)}
             <div>
               <h1 class="profile-name">${escapeHtml(display)}</h1>
               ${joined ? `<div class="profile-joined">Joined ${escapeHtml(joined)}</div>` : ''}
+              ${user.favoriteCategory ? `<div class="profile-favorite">Favorite category <span class="cat-badge" data-cat="${escapeHtml(user.favoriteCategory)}">${escapeHtml(user.favoriteCategory)}</span></div>` : ''}
             </div>
           </div>
-          <a class="profile-back" href="/leaderboards">← Back to leaderboards</a>
+          <div class="profile-hdr-links">
+            ${user.isViewer ? '<a class="btn btn-sm btn-outline-secondary" href="/settings">Edit profile</a>' : ''}
+            <a class="profile-back" href="/leaderboards">← Back to leaderboards</a>
+          </div>
         </div>
       </header>
 

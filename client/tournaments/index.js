@@ -1,5 +1,5 @@
 import account from '../accounts.js';
-import { clearLoadingTimer, renderLoadError, renderLoading, revealWhenReady } from '../utilities/motion.js';
+import { clearLoadingTimer, renderLoadError, renderLoading } from '../utilities/motion.js';
 import {
   api, h, clear, flash, setBusy, statusPill, modeLabel,
   formatDateTime, plural
@@ -234,5 +234,5 @@ async function showAccount () {
   el.hidden = false;
 }
 
-revealWhenReady(document.querySelector('.tn-grid-2'), loadList());
+loadList();
 showAccount();

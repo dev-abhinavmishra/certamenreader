@@ -10,8 +10,12 @@
 //    relative, so they stay under the same prefix by themselves.
 //  - Each page lists every module it will end up importing, so the browser
 //    fetches them together instead of discovering them one import at a time.
+//  - Loading placeholders are drawn into the page itself, so a slow connection
+//    shows the shape of the page instead of a blank one until the scripts run.
 //
 // The HTML files themselves keep plain links (/script.js), which also work.
+
+import { skeletonMarkup } from '../client/utilities/motion.js';
 
 import crypto from 'crypto';
 import fs from 'fs';
@@ -79,7 +83,16 @@ export function moduleGraph (entries) {
   return [...seen];
 }
 
+// The navbar scripts hold back the first paint so the bar is complete when it
+// appears. On a slow connection that left the whole screen blank, so after a
+// moment the page shows without them.
+export const PAINT_SCRIPT = "setTimeout(function(){document.querySelectorAll('script[blocking]').forEach(function(s){s.removeAttribute('blocking')})},250);";
+
+// <div data-skeleton="rows 8"></div>: any empty element, filled in place.
+const SKELETON = /(<([a-z]+)\b[^>]*\bdata-skeleton="([a-z-]+) (\d+)"[^>]*>)\s*(?=<\/\2>)/g;
+
 export function renderPage (html) {
+  html = html.replace(SKELETON, (_, open, tag, variant, count) => open + skeletonMarkup(variant, Number(count)));
   const base = `/v-${version}`;
   const entries = [...html.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="(\/[^"]+\.js)"/g)].map(match => match[1]);
   const modules = moduleGraph(entries);
@@ -91,6 +104,7 @@ export function renderPage (html) {
   return html
     .replace(/(<(?:script|link)\b[^>]*\b(?:src|href)=")(\/[^/"][^"]*\.(?:js|jsx|css)")/g, `$1${base}$2`)
     .replace(/<html\b/, `<html data-assets="${base}"`)
+    .replace(/(?=[ \t]*<script\b[^>]*\bblocking="render")/, `    <script>${PAINT_SCRIPT}</script>\n`)
     .replace('</head>', `    ${hints.join('\n    ')}\n</head>`);
 }
 

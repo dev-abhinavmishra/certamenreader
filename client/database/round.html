@@ -88,11 +88,11 @@
         </nav>
         <header class="round-doc-hdr">
             <span class="ed-eyebrow">Round</span>
-            <h1 id="round-title">Loading…</h1>
+            <h1 id="round-title"><span class="m-skeleton m-skeleton--inline-stat" style="width:260px;height:1.8rem" aria-hidden="true"></span></h1>
             <p id="round-sub"></p>
         </header>
 
-        <div class="round-doc-rounds" id="round-list" aria-label="Rounds in this set"></div>
+        <div class="round-doc-rounds" id="round-list" aria-label="Rounds in this set" data-skeleton="pills 6"></div>
 
         <div class="round-doc-toolbar" role="toolbar" aria-label="Round view options">
             <button class="round-doc-btn m-pressable" id="toggle-answers" type="button" aria-pressed="false">Hide answers</button>
@@ -106,7 +106,7 @@
 
         <ol class="round-doc-index" id="round-index" aria-label="Jump to question"></ol>
 
-        <div id="round-items" aria-live="polite"></div>
+        <div id="round-items" aria-live="polite" data-skeleton="cards 5"></div>
 
         <nav class="round-doc-pager" aria-label="Other rounds">
             <a id="prev-round" hidden></a>

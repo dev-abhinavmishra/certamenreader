@@ -1,5 +1,6 @@
 import account from './accounts.js';
 import { showAnnouncementOnce } from './utilities/announcement.js';
+import { avatarHTML } from './utilities/avatar.js';
 import { watchMaintenance } from './utilities/maintenance-notice.js';
 import { escapeHTML } from './utilities/strings.js';
 
@@ -24,12 +25,6 @@ if (new URLSearchParams(window.location.search).get('_loggedIn')) {
   const url = new URL(window.location.href);
   url.searchParams.delete('_loggedIn');
   window.history.replaceState({}, '', url);
-}
-
-function initials (name) {
-  if (!name) return '?';
-  const parts = name.trim().split(/\s+/);
-  return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
 }
 
 // Sections that need an account (everything else in the navbar is public).
@@ -158,7 +153,7 @@ function showAdminOnly (admin) {
     </li>`);
 }
 
-function buildAccountDropdown ({ authed, name, username, admin }) {
+function buildAccountDropdown ({ authed, name, username, admin, picture }) {
   showAdminOnly(authed && admin === true);
   const parentLi = document.getElementById('account-nav') ?? document.getElementById('login-link')?.closest('li');
   if (!parentLi) return;
@@ -184,7 +179,6 @@ function buildAccountDropdown ({ authed, name, username, admin }) {
 
   const label = username || name || 'Account';
   const display = escapeHTML(label);
-  const avatar = escapeHTML(initials(label));
 
   // Your profile and starred questions live on the home page now, which the
   // logo links to, so the menu only carries what isn't there.
@@ -202,7 +196,7 @@ function buildAccountDropdown ({ authed, name, username, admin }) {
     <li class="nav-item dropdown" id="account-nav">
       <a class="ed-user-pill dropdown-toggle" id="login-link" href="#" role="button"
          data-bs-toggle="dropdown" aria-expanded="false">
-        <span class="ed-avatar">${avatar}</span>
+        ${avatarHTML('ed-avatar', label, picture)}
         <span class="ed-user-pill__name">${display}</span>
         <span class="ed-caret">▾</span>
       </a>
@@ -415,6 +409,11 @@ function showNav (state) {
   rememberNav(state);
 }
 
+// The settings page changed the picture.
+document.addEventListener('picture-changed', ({ detail }) => {
+  if (shownNav) showNav(JSON.stringify({ ...JSON.parse(shownNav), picture: detail.picture ?? undefined }));
+});
+
 account.getUsername().then(async username => {
   if (!username) {
     showNav(GUEST);
@@ -432,7 +431,7 @@ account.getUsername().then(async username => {
   }
   if (!response.ok) throw new Error(`Profile request failed: ${response.status}`);
   const { user } = await response.json();
-  showNav(JSON.stringify({ authed: true, name: user?.name, username, admin: user?.admin === true }));
+  showNav(JSON.stringify({ authed: true, name: user?.name, username, admin: user?.admin === true, picture: user?.picture }));
   showAnnouncementOnce(user);
 }).catch(() => {
   // Offline or a server hiccup: keep what is showing.

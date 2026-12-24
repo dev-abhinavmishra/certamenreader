@@ -109,12 +109,6 @@ main :is(.m-segmented__btn, .user-subnav__link, .db-tab, .sp-action-btn, .sets-p
 
 // ── Content that arrives after the page ─────────────────────────────────
 
-// Held back until its data is in, so it appears once, in place, instead of
-// pushing the page around. If that takes too long it shows anyway, with
-// its loading placeholders (revealWhenReady() in utilities/motion.js).
-.is-pending { visibility: hidden; animation: pendingShow 0s 800ms forwards; }
-@keyframes pendingShow { to { visibility: visible; } }
-
 .dash-tile-sub { min-height: 1.3em; }
 
 // Set on <html> by script.js for admins.

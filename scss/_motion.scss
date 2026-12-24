@@ -136,6 +136,8 @@
   color: var(--accent);
 }
 
+.m-segmented__count:empty { display: none; }
+
 /* --- Universal Sliding Button Group (.m-slide-group) ------------ */
 .m-slide-group {
   position: relative;
@@ -791,6 +793,31 @@
 
 .m-skeleton--circle {
   border-radius: 50%;
+}
+
+.m-skeleton--block {
+  border-radius: 8px;
+}
+
+// Appears after a moment, so a quick load doesn't flash. Its space is taken
+// from the start, so nothing moves.
+.m-skeleton-stack,
+.m-skeleton-grid,
+.m-skeleton-pills,
+.m-skeleton-stage,
+.m-skeleton-card {
+  animation: mSkeletonIn 160ms ease-out 90ms backwards;
+}
+
+@keyframes mSkeletonIn {
+  from { opacity: 0; }
+}
+
+// Inside a page's own grid, fill the row instead of one narrow column.
+.m-skeleton-stack,
+.m-skeleton-grid,
+.m-skeleton-status {
+  grid-column: 1 / -1;
 }
 
 .m-skeleton-stack {

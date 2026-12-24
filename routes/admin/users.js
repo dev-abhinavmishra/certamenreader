@@ -2,6 +2,8 @@ import getAllUsers from '../../database/account-info/get-all-users.js';
 import setAdmin from '../../database/account-info/set-admin.js';
 import setTournamentOrganizer from '../../database/account-info/set-tournament-organizer.js';
 import { banPlayer, unbanPlayer } from '../../database/account-info/player-bans.js';
+import { removeProfilePicture } from '../../database/account-info/profile-picture.js';
+import { pictureStore } from '../../server/profile-pictures/store.js';
 import { parseObjectId } from '../../server/validate.js';
 import getCategoryStats from '../../database/account-info/user-stats/get-category-stats.js';
 import getPlaySignals from '../../database/account-info/user-stats/get-play-signals.js';
@@ -149,6 +151,22 @@ router.post('/:userId/set-admin', async (req, res) => {
   } else {
     res.sendStatus(404);
   }
+});
+
+// Remove a player's profile picture. They keep their account and can upload
+// another one.
+router.delete('/:userId/picture', async (req, res) => {
+  const userId = parseObjectId(req.params.userId);
+  if (!pictureStore) {
+    res.status(503).json({ error: 'Picture storage is not set up.' });
+    return;
+  }
+  if (!userId || !(await removeProfilePicture(userId))) {
+    res.status(404).json({ error: 'That player no longer exists.' });
+    return;
+  }
+  console.log(`/admin: PICTURE REMOVED: user ${userId} by ${req.session.username}`);
+  res.sendStatus(200);
 });
 
 // Ban a player (what each scope does is in lib/player-bans.js).

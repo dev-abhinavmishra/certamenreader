@@ -137,19 +137,19 @@
             </div>
         </section>
 
-        <div class="dash-cols is-pending">
+        <div class="dash-cols">
             <!-- Left column: your stats -->
             <div class="dash-col">
                 <section class="dash-card">
                     <div class="dash-card-hdr"><span>Recent activity</span><a href="/user/stats/tossups">Full history →</a></div>
-                    <div id="home-recent"></div>
+                    <div id="home-recent" data-skeleton="rows 3"></div>
                 </section>
 
                 <section class="dash-card dash-card-pad">
                     <div class="dash-card-hdr dash-card-hdr-flush">
                         <span>Category breakdown</span><a href="/user/stats/tossups">Detail →</a>
                     </div>
-                    <div id="dash-cats"></div>
+                    <div id="dash-cats" data-skeleton="rows 4"></div>
                 </section>
 
                 <section class="dash-card dash-card-pad">
@@ -167,7 +167,7 @@
             <div class="dash-col">
                 <section class="dash-card">
                     <div class="dash-card-hdr"><span>Starred questions</span><a href="/user/stars/tossups">All tossups →</a></div>
-                    <div id="home-stars"></div>
+                    <div id="home-stars" data-skeleton="rows 4"></div>
                     <div class="home-stars-foot">
                         <a href="/user/stars/tossups">Starred tossups <b id="stars-tossups-count"></b></a>
                         <a href="/user/stars/bonuses">Starred bonuses <b id="stars-bonuses-count"></b></a>

@@ -6,7 +6,6 @@
 import { escapeHTML } from '../utilities/strings.js';
 import { setReveal, skeletonMarkup, renderLoadError } from '../utilities/motion.js';
 
-const NJCL_SOURCES_URL = 'https://docs.google.com/document/d/1fmB0yTtgaL7oMy-7TV8eghDDeOPIc5XjrqngNXg3EB4/edit?tab=t.0';
 const STATUS_STEPS = ['Searching the textbooks…', 'Reading the passages…', 'Checking each citation…'];
 
 const thread = document.getElementById('src-thread');
@@ -19,10 +18,11 @@ let history = []; // [question, answer] pairs, sent back so follow-ups have cont
 let busy = false;
 let popAnchor = null; // the citation the open card belongs to
 
+// The page arrives with the introduction in place.
+const INTRO = thread.innerHTML;
+
 function showEmpty () {
-  thread.innerHTML = `
-    <p class="src-empty">This chatbot pulls information from all of the sources listed by NJCL.
-      <a href="${NJCL_SOURCES_URL}" target="_blank" rel="noopener">Take a look at the sources</a>.</p>`;
+  thread.innerHTML = INTRO;
 }
 
 function inline (text) {

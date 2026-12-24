@@ -8,6 +8,7 @@ const ADMIN_CONSOLE_FIELDS = {
   email: 1,
   verifiedEmail: 1,
   photo: 1,
+  picture: 1,
   googleId: 1,
   createdAt: 1,
   deactivatedAt: 1,

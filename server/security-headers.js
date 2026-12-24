@@ -8,6 +8,8 @@
 // from the HTML files at startup, so editing a page never needs a matching
 // edit to this file.
 
+import { PAINT_SCRIPT } from './pages.js';
+
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -28,7 +30,7 @@ function htmlFiles (dir) {
 }
 
 function inlineScriptHashes () {
-  const hashes = new Set(SCRIPT_WRITTEN_HANDLERS.map(sha256));
+  const hashes = new Set([PAINT_SCRIPT, ...SCRIPT_WRITTEN_HANDLERS].map(sha256));
   for (const file of htmlFiles(CLIENT_DIR)) {
     const html = fs.readFileSync(file, 'utf8');
     for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {

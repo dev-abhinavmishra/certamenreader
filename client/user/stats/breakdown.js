@@ -63,7 +63,7 @@ export function initBreakdown ({ endpoint, tiles, columns, onData }) {
     const request = ++latest;
     // Only the first load shows a skeleton. After that the old numbers stay
     // up until the new ones arrive, so changing a filter doesn't flash.
-    if (!data) renderLoading(status, 'table', 5);
+    if (!data) renderLoading(status, 'breakdown', 5);
     results.classList.toggle('is-refreshing', !!data);
     try {
       const fresh = await fetchStats(endpoint, filters);

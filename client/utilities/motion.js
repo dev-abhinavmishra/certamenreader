@@ -260,10 +260,16 @@ export function createDrawerController (drawerEl, backdropEl, { onOpen, onClose 
 
 /* --- Skeleton Loading System ------------------------------------ */
 
+const pills = widths => `<div class="m-skeleton-pills">${widths
+  .map(width => `<span class="m-skeleton m-skeleton--pill" style="width:${width}px"></span>`).join('')}</div>`;
+
 /**
  * Build editorial skeleton HTML for common CertamenReader surfaces.
- * @param {'cards'|'rows'|'stage'|'table'|'set-grid'|'pills'|'stats'|'tournament-cards'} variant
+ * @param {'cards'|'rows'|'stage'|'table'|'table-rows'|'set-grid'|'pills'|'stats'|'breakdown'|'charts'|'tournament-cards'|'search'|'settings'|'profile'} variant
  * @param {number} [count=4]
+ * The server draws these into the page too: an empty element marked
+ * data-skeleton="rows 8" arrives already filled (renderPage() in
+ * server/pages.js), so nothing is blank while the scripts load.
  */
 export function skeletonMarkup (variant = 'cards', count = 4) {
   const n = Math.max(1, count);
@@ -348,6 +354,73 @@ export function skeletonMarkup (variant = 'cards', count = 4) {
     return `<div class="m-skeleton-grid" role="status" aria-label="Loading stats">${items}</div>`;
   }
 
+  // Rows for a <tbody> whose table is already on the page.
+  if (variant === 'table-rows') {
+    return Array.from({ length: n }, (_, i) => `
+      <tr aria-hidden="true">
+        <td><span class="m-skeleton m-skeleton--line" style="width:24px"></span></td>
+        <td><span class="m-skeleton m-skeleton--line" style="width:${34 + (i % 4) * 12}%"></span></td>
+        <td><span class="m-skeleton m-skeleton--line" style="width:40px"></span></td>
+      </tr>
+    `).join('');
+  }
+
+  // Stats pages: the totals, then the table under them.
+  if (variant === 'breakdown') {
+    return `${skeletonMarkup('stats', 4)}<div style="margin-top:0.85rem">${skeletonMarkup('table', n)}</div>`;
+  }
+
+  if (variant === 'charts') {
+    const items = Array.from({ length: n }, () => `
+      <div class="m-skeleton-card">
+        <span class="m-skeleton m-skeleton--title" style="width:180px"></span>
+        <span class="m-skeleton m-skeleton--block" style="height:240px"></span>
+      </div>
+    `).join('');
+    return `<div class="m-skeleton-stack" role="status" aria-label="Loading charts">${items}<div class="m-skeleton-status" data-skeleton-slow>Still loading…</div></div>`;
+  }
+
+  if (variant === 'search') {
+    return `
+      <div class="m-skeleton-card" role="status" aria-label="Loading search">
+        <span class="m-skeleton m-skeleton--block" style="height:42px"></span>
+        ${pills([140, 96, 118, 84])}
+        ${pills([120, 210, 110, 76])}
+      </div>
+    `;
+  }
+
+  if (variant === 'settings') {
+    const items = Array.from({ length: n }, (_, i) => `
+      <div class="m-skeleton-card">
+        <span class="m-skeleton m-skeleton--title" style="width:${110 + (i % 3) * 24}px"></span>
+        <span class="m-skeleton m-skeleton--line" style="width:88%"></span>
+        <span class="m-skeleton m-skeleton--block" style="height:38px"></span>
+        <span class="m-skeleton m-skeleton--line" style="width:46%"></span>
+      </div>
+    `).join('');
+    return `<div class="settings-grid" role="status" aria-label="Loading settings">${items}</div>`;
+  }
+
+  if (variant === 'profile') {
+    return `
+      <header class="c-page-head profile-page-head" role="status" aria-label="Loading profile">
+        <span class="c-page-head__eyebrow">Player profile</span>
+        <div class="profile-hdr-row" style="margin-top:0.75rem">
+          <div class="profile-hdr-left">
+            <span class="m-skeleton m-skeleton--circle" style="width:52px;height:52px;flex-shrink:0"></span>
+            <div style="display:flex;flex-direction:column;gap:0.45rem;min-width:160px">
+              <span class="m-skeleton m-skeleton--title" style="width:180px"></span>
+              <span class="m-skeleton m-skeleton--line" style="width:110px"></span>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div style="margin-bottom:1.5rem">${skeletonMarkup('stats', 4)}</div>
+      ${skeletonMarkup('cards', n)}
+    `;
+  }
+
   // Default: 'cards' (question cards, database results, starred items)
   const items = Array.from({ length: n }, (_, i) => `
     <div class="m-skeleton-card">
@@ -376,7 +449,9 @@ const slowTimers = new WeakMap();
 export function renderLoading (container, variant = 'cards', count = 4, { slowMs = 3500, slowText } = {}) {
   if (!container) return () => {};
   clearLoadingTimer(container);
-  container.innerHTML = skeletonMarkup(variant, count);
+  // Keep the one the page arrived with, so the shimmer doesn't start over.
+  const drawn = container.dataset.skeleton === `${variant} ${count}` && container.querySelector('.m-skeleton');
+  if (!drawn) container.innerHTML = skeletonMarkup(variant, count);
   const note = container.querySelector('[data-skeleton-slow]');
   if (note && slowText) note.textContent = slowText;
   const timer = setTimeout(() => {
@@ -384,14 +459,6 @@ export function renderLoading (container, variant = 'cards', count = 4, { slowMs
   }, slowMs);
   slowTimers.set(container, timer);
   return () => clearLoadingTimer(container);
-}
-
-/**
- * Shows an element marked `is-pending` in the page once its content is in.
- * (scss/_layout.scss shows it anyway if that takes too long.)
- */
-export function revealWhenReady (element, ...work) {
-  return Promise.allSettled(work).then(() => element?.classList.remove('is-pending'));
 }
 
 export function clearLoadingTimer (container) {

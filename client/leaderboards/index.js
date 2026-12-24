@@ -1,3 +1,4 @@
+import { avatarHTML } from '../utilities/avatar.js';
 import { clearLoadingTimer, initSegmented, renderLoadError, renderLoading } from '../utilities/motion.js';
 
 const listEl = document.getElementById('lb-list');
@@ -7,12 +8,6 @@ function escapeHtml (s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
-}
-
-function initials (name) {
-  if (!name) return '?';
-  const parts = name.trim().split(/\s+/);
-  return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
 }
 
 let reqSeq = 0;
@@ -44,7 +39,7 @@ async function load (category) {
         <a class="lb-row" href="/user/profile/${slug}">
           <div class="lb-rankcell">${medal}</div>
           <div class="lb-player">
-            <span class="lb-avatar">${initials(display)}</span>
+            ${avatarHTML('lb-avatar', display, row.picture)}
             <span class="lb-player-text">
               <span class="lb-player-name">${escapeHtml(display)}</span>
             </span>

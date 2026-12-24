@@ -1,5 +1,6 @@
 /* global bootstrap */
 
+import { avatarHTML } from '../utilities/avatar.js';
 import { initSegmented, renderLoadError, renderLoading, showToast } from '../utilities/motion.js';
 import { sanitizeHTML } from '../utilities/strings.js';
 import { confirmDialog, count, esc, renderList, request, shortDate } from './ui.js';
@@ -355,6 +356,13 @@ function account () {
     <h3 class="c-head c-head--compact">Roles</h3>
     ${role('admin', 'Admin', player.ban ? 'Lift the ban first.' : 'Can use this console, ban players and edit questions.', !!player.admin, !!player.ban)}
     ${role('organizer', 'Tournament organizer', player.admin ? 'Admins can already manage every tournament.' : 'No effect during the beta: only admins can open tournaments.', !!(player.admin || player.tournamentOrganizer), !!player.admin)}
+    ${player.picture
+      ? `<h3 class="c-head c-head--compact admin-section">Profile picture</h3>
+        <div class="admin-picture">
+          ${avatarHTML('profile-avatar', displayName(player), player.picture)}
+          <button type="button" class="btn btn-sm btn-outline-danger" data-remove-picture>Remove picture</button>
+        </div>`
+      : ''}
     <h3 class="c-head c-head--compact admin-section">Details</h3>
     ${hasUsername(player) && !player.ban ? fact('Public profile', `<a href="/user/profile/${encodeURIComponent(player.username)}" target="_blank" rel="noopener">Open</a>`) : ''}
     ${fact('Name', esc(player.name))}
@@ -382,6 +390,28 @@ const ROLES = {
       : { title: `Remove ${who} as an organizer?`, body: 'They can no longer create or manage tournaments. Their tournaments stay, and admins can still manage them.', action: 'Remove organizer', danger: true })
   }
 };
+
+body.addEventListener('click', async event => {
+  const button = event.target.closest('[data-remove-picture]');
+  if (!button) return;
+  const { player } = current;
+  if (!(await confirmDialog({
+    title: `Remove ${displayName(player)}'s picture?`,
+    body: 'The picture is deleted and their initial shows instead. They can upload another one.',
+    action: 'Remove picture',
+    danger: true
+  }))) return;
+  button.disabled = true;
+  try {
+    await request(`/admin/api/users/${player._id}/picture`, { method: 'DELETE' });
+    delete player.picture;
+    if (current?.player === player) playerChanged();
+    showToast(`${displayName(player)}'s picture is removed.`);
+  } catch (err) {
+    button.disabled = false;
+    showToast(err.message, { type: 'error' });
+  }
+});
 
 body.addEventListener('click', async event => {
   const button = event.target.closest('[data-role]');
