@@ -54,6 +54,14 @@ function readJson (key, fallback) {
   }
 }
 
+function writeJson (key, value) {
+  // Storage can be blocked or full (private browsing, tight quotas). The
+  // in-page change still goes through; only saving for next visit is lost.
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch { /* keep the app usable without storage */ }
+}
+
 function getSettings () {
   return readJson(SETTINGS_KEY, SETTINGS_DEFAULTS);
 }
@@ -71,7 +79,7 @@ function getToggle (toggle) {
 function setSetting (key, value) {
   const current = getSettings();
   current[key] = value;
-  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(current));
+  writeJson(SETTINGS_KEY, current);
   // localStorage's own "storage" event only fires in *other* tabs, so notify
   // this one explicitly. Both the home card and the settings page listen.
   window.dispatchEvent(new CustomEvent('reader-settings-change', {
@@ -83,7 +91,7 @@ function setToggle (toggle, value) {
   if (toggle.store === 'query') {
     const current = getQuery();
     current[toggle.key] = Boolean(value);
-    window.localStorage.setItem(QUERY_KEY, JSON.stringify(current));
+    writeJson(QUERY_KEY, current);
     window.dispatchEvent(new CustomEvent('reader-settings-change', {
       detail: { key: toggle.key, value: Boolean(value) }
     }));
