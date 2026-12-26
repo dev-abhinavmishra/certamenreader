@@ -39,8 +39,11 @@ router.get('/', (req, res) => {
   res.sendFile(signedIn ? 'index-authed.html' : 'index.html', { root: './client' });
 });
 
+// React is vendored under client so the deploy bundle always ships it.
+// Serving it from node_modules returned 404 on Vercel, which left the question
+// bank page stuck on its static loading skeleton forever.
 router.get('/react(-dom)?/umd/*.js', (req, res) => {
-  res.sendFile(req.url, { root: './node_modules' });
+  res.sendFile(req.url, { root: './client' });
 });
 
 router.get('/react-highlight-words/build/static/*.js', (req, res) => {
