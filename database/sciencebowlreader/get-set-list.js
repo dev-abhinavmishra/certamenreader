@@ -20,18 +20,33 @@ async function getSetList (username = null) {
     visibility.push({ owner: username });
   }
 
-  const rows = await sets.find(
-    { $or: visibility },
-    { projection: { _id: 0, year: 1, name: 1, createdAt: 1, private: 1, difficulty: 1, division: 1 }, sort: { year: -1, name: 1 } }
-  ).toArray();
-  const setList = rows.map(set => set.name);
+  let rows = [];
+  try {
+    rows = await sets.find(
+      { $or: visibility },
+      { projection: { _id: 0, year: 1, name: 1, createdAt: 1, private: 1, difficulty: 1, division: 1 }, sort: { year: -1, name: 1 }, maxTimeMS: 4000 }
+    ).toArray();
+  } catch (err) {
+    // The built-in sets do not need the database. A database outage, timeout
+    // or connection limit must not stop the question bank from loading.
+    console.error('Could not read sets for set list:', err.message);
+  }
+  const setList = [];
   const setMeta = {};
   for (const r of rows) {
-    const level = levelValueForSet(r.name, r);
+    if (!r || typeof r.name !== 'string' || !r.name.trim()) continue;
     const meta = {};
-    if (r.createdAt) meta.createdAt = new Date(r.createdAt).toISOString();
+    if (r.createdAt) {
+      const created = new Date(r.createdAt);
+      if (!Number.isNaN(created.getTime())) meta.createdAt = created.toISOString();
+    }
     if (r.private) meta.private = true;
+    let level = null;
+    try {
+      level = levelValueForSet(r.name, r);
+    } catch { /* keep the set listed even if its metadata is malformed */ }
     if (level) meta.level = level;
+    setList.push(r.name);
     if (Object.keys(meta).length) setMeta[r.name] = meta;
   }
   const seen = new Set(setList);
@@ -40,7 +55,10 @@ async function getSetList (username = null) {
       setList.push(name);
       seen.add(name);
     }
-    const level = levelValueForSet(name, getBuiltInSetInfo(name));
+    let level = null;
+    try {
+      level = levelValueForSet(name, getBuiltInSetInfo(name));
+    } catch { /* keep the built-in set listed */ }
     if (level) {
       setMeta[name] = { ...(setMeta[name] || {}), level };
     }

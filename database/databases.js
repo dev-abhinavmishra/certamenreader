@@ -14,7 +14,14 @@ const uri = useRemote ? remoteUri : (process.env.LOCAL_MONGO_URI || 'mongodb://1
 if (!uri) {
   throw new Error('MONGO_URI or MONGODB_URI environment variable is required');
 }
-const client = new MongoClient(uri);
+// Serverless functions must fail fast instead of hanging until the platform
+// kills the request. Keep the pool small so one function instance cannot use
+// up the database connection limit.
+const client = new MongoClient(uri, {
+  serverSelectionTimeoutMS: 4000,
+  connectTimeoutMS: 4000,
+  maxPoolSize: 5
+});
 const isLocalDb = /^mongodb:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(uri);
 
 async function connectToDatabase (log = false) {
@@ -29,7 +36,13 @@ async function closeDatabase () {
   await client.close();
 }
 
-await connectToDatabase(true);
+try {
+  await connectToDatabase(true);
+} catch (err) {
+  // Do not crash the function before a route can fall back to built-in data.
+  // Later queries still try the connection and fail within the timeout above.
+  console.error('Initial database connection failed:', err.message);
+}
 
 const sciencebowlreader = client.db('sciencebowlreader');
 const accountInfo = client.db('account-info');

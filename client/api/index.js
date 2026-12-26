@@ -5,6 +5,7 @@ export default class api {
   static SET_META = {};
   static ROUNDS = [];
   static LEVELS = [5, 1];
+  static SET_LIST_ERROR = null;
 
   static async readJson (response) {
     if (response.status === 401) {
@@ -218,8 +219,47 @@ export default class api {
   }
 }
 
-const setListResponse = await fetch('/api/set-list').then(response => api.readJson(response));
-api.SET_LIST = setListResponse.setList || [];
-api.SET_META = setListResponse.setMeta || {};
-api.ROUNDS = setListResponse.rounds || [];
-api.LEVELS = setListResponse.levels || [5, 1];
+async function fetchSetListOnce () {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const response = await fetch('/api/set-list', {
+      signal: controller.signal,
+      credentials: 'same-origin',
+      cache: 'no-store'
+    });
+    if (response.status === 401) return { authRequired: true };
+    if (!response.ok) throw new Error(`Request failed with status ${response.status}.`);
+    const data = await response.json();
+    if (!data || !Array.isArray(data.setList)) {
+      throw new Error('The set list response has an unexpected shape.');
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// This module used to await the fetch with no timeout or catch. One failed or
+// slow /api/set-list request stopped every importing page from mounting and
+// left the HTML skeleton on screen forever. Try twice, then continue with an
+// empty catalog so the page still renders its fields and shows an error.
+let setListResponse = null;
+for (let attempt = 0; attempt < 2 && !setListResponse; attempt++) {
+  try {
+    setListResponse = await fetchSetListOnce();
+  } catch (err) {
+    api.SET_LIST_ERROR = err;
+    console.error(`Could not load the set list (attempt ${attempt + 1}):`, err);
+    if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 250));
+  }
+}
+if (setListResponse?.authRequired) {
+  api.SET_LIST_ERROR = new Error('Authentication required.');
+} else if (setListResponse) {
+  api.SET_LIST = setListResponse.setList || [];
+  api.SET_META = setListResponse.setMeta || {};
+  api.ROUNDS = Array.isArray(setListResponse.rounds) ? setListResponse.rounds : [];
+  api.LEVELS = Array.isArray(setListResponse.levels) && setListResponse.levels.length ? setListResponse.levels : [5, 1];
+  api.SET_LIST_ERROR = null;
+}

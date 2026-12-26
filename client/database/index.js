@@ -2122,7 +2122,14 @@ function QueryForm() {
   cardRefs.current = [];
   return /*#__PURE__*/React.createElement("div", {
     className: "db-app"
-  }, /*#__PURE__*/React.createElement("form", {
+  }, api.SET_LIST_ERROR && /*#__PURE__*/React.createElement("div", {
+    className: "alert alert-warning db-set-list-warning",
+    role: "alert"
+  }, "The set filter list could not load. Search still works, or", ' ', /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn btn-sm btn-outline-dark",
+    onClick: () => window.location.reload()
+  }, "reload the page"), ' ', "to try again."), /*#__PURE__*/React.createElement("form", {
     className: "db-dock",
     onSubmit: handleSubmit
   }, /*#__PURE__*/React.createElement("div", {

@@ -17,7 +17,7 @@ async function getAvailableLevels () {
   for (const name of getBuiltInSetList()) addLevel(levels, name, getBuiltInSetInfo(name));
 
   try {
-    const rows = await sets.find({}, { projection: { _id: 0, name: 1, difficulty: 1, division: 1 } }).toArray();
+    const rows = await sets.find({}, { projection: { _id: 0, name: 1, difficulty: 1, division: 1 }, maxTimeMS: 4000 }).toArray();
     for (const row of rows) addLevel(levels, row.name, row);
   } catch (err) {
     console.error('Could not read sets for available levels:', err.message);
@@ -25,7 +25,7 @@ async function getAvailableLevels () {
 
   // A packet collection might hold sets whose set row name differs or is missing.
   try {
-    const packetSetNames = await packets.distinct('set.name');
+    const packetSetNames = await packets.distinct('set.name', {}, { maxTimeMS: 4000 });
     for (const name of packetSetNames) {
       if (typeof name === 'string' && name.trim()) addLevel(levels, name, {});
     }

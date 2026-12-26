@@ -44,7 +44,7 @@ async function getAvailableRounds () {
   }
 
   try {
-    const names = await packets.distinct('name');
+    const names = await packets.distinct('name', {}, { maxTimeMS: 4000 });
     for (const name of names) {
       if (typeof name !== 'string' || !name.trim()) continue;
       addRound({ name });

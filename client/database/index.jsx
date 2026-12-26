@@ -1874,6 +1874,15 @@ function QueryForm () {
 
   return (
     <div className='db-app'>
+      {api.SET_LIST_ERROR && (
+        <div className='alert alert-warning db-set-list-warning' role='alert'>
+          The set filter list could not load. Search still works, or{' '}
+          <button type='button' className='btn btn-sm btn-outline-dark' onClick={() => window.location.reload()}>
+            reload the page
+          </button>{' '}
+          to try again.
+        </div>
+      )}
       {/* ── Command-Style Search & Filter Dock ── */}
       <form className='db-dock' onSubmit={handleSubmit}>
         <div className='db-search-row'>
