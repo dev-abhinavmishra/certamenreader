@@ -39,7 +39,7 @@ function wordsFor (text) {
 function buildTossup (tossup, packet, set, difficulty) {
   const choices = parseMultipleChoice(tossup.q);
   return {
-    _id: hashId(`nsb:${set.divisionCode}-S${set.setNumber}-R${packet.number}-T${tossup.n}`),
+    _id: hashId(`nsb:${set.key}-R${packet.number}-T${tossup.n}`),
     question: tossup.q,
     question_sanitized: wordsFor(tossup.q),
     answer: tossup.a,
@@ -58,13 +58,13 @@ function buildTossup (tossup, packet, set, difficulty) {
     set: {
       _id: set._id,
       name: set.name,
-      year: NSB_SAMPLE_YEAR,
+      year: set.year,
       standard: false,
       builtIn: true,
       division: set.divisionName,
       difficulty
     },
-    setYear: NSB_SAMPLE_YEAR,
+    setYear: set.year,
     builtIn: true,
     reports: []
   };
@@ -73,7 +73,7 @@ function buildTossup (tossup, packet, set, difficulty) {
 function buildBonus (bonus, packet, set, difficulty) {
   const choices = parseMultipleChoice(bonus.q);
   return {
-    _id: hashId(`nsb:${set.divisionCode}-S${set.setNumber}-R${packet.number}-B${bonus.n}`),
+    _id: hashId(`nsb:${set.key}-R${packet.number}-B${bonus.n}`),
     leadin: '',
     leadin_sanitized: '',
     parts: [bonus.q],
@@ -96,13 +96,13 @@ function buildBonus (bonus, packet, set, difficulty) {
     set: {
       _id: set._id,
       name: set.name,
-      year: NSB_SAMPLE_YEAR,
+      year: set.year,
       standard: false,
       builtIn: true,
       division: set.divisionName,
       difficulty
     },
-    setYear: NSB_SAMPLE_YEAR,
+    setYear: set.year,
     builtIn: true,
     reports: []
   };
@@ -121,17 +121,26 @@ function loadStore () {
   for (const setData of parsed.sets) {
     const divisionName = setData.division;
     const difficulty = DIFFICULTY_BY_DIVISION[setData.divCode] ?? 5;
-    const setName = `DOE National Science Bowl ${divisionName} Sample Set ${setData.setNumber}`;
+    const key = setData.key || `${setData.divCode}-S${setData.setNumber}`;
+    const setYear = Object.prototype.hasOwnProperty.call(setData, 'year') ? setData.year : NSB_SAMPLE_YEAR;
+    const setName = setData.name || `DOE National Science Bowl ${divisionName} Sample Set ${setData.setNumber}`;
+    const source = setData.source || 'DOE National Science Bowl';
+    const sourceUrl = setData.sourceUrl || (setData.divCode === 'HS' ? NSB_SOURCE.highSchoolUrl : NSB_SOURCE.middleSchoolUrl);
+    const official = setData.official !== false;
     const set = {
-      _id: hashId(`nsb:set:${setData.divCode}-S${setData.setNumber}`),
+      _id: hashId(`nsb:set:${key}`),
       name: setName,
-      year: NSB_SAMPLE_YEAR,
+      year: setYear,
       standard: false,
       builtIn: true,
       division: divisionName,
       difficulty,
       divisionCode: setData.divCode,
-      setNumber: setData.setNumber
+      setNumber: setData.setNumber,
+      key,
+      source,
+      sourceUrl,
+      official
     };
     const setRecord = {
       info: {
@@ -139,11 +148,13 @@ function loadStore () {
         name: setName,
         division: divisionName,
         setNumber: setData.setNumber,
-        year: NSB_SAMPLE_YEAR,
+        year: setYear,
         difficulty,
         packetCount: setData.packets.length,
         builtIn: true,
-        sourceUrl: setData.divCode === 'HS' ? NSB_SOURCE.highSchoolUrl : NSB_SOURCE.middleSchoolUrl
+        source,
+        sourceUrl,
+        official
       },
       name: setName,
       packets: new Map()
@@ -153,7 +164,7 @@ function loadStore () {
     for (const packetData of setData.packets) {
       const packetName = packetData.name;
       const packet = {
-        _id: hashId(`nsb:packet:${setData.divCode}-S${setData.setNumber}-R${packetData.number}`),
+        _id: hashId(`nsb:packet:${key}-R${packetData.number}`),
         name: packetName,
         number: packetData.number
       };
@@ -262,6 +273,7 @@ export function getBuiltInBonusById (id) {
 
 function matchesCommonFilters (doc, options, kind) {
   const { difficulties, categories, subcategories, alternateSubcategories, rounds, setName, setNames, minYear, maxYear, standardOnly, bonusLength } = options;
+  const hasSetFilter = Boolean((Array.isArray(setNames) && setNames.some(name => typeof name === 'string')) || (setName && typeof setName === 'string'));
 
   if (difficulties?.length && !difficulties.map(Number).includes(doc.difficulty)) return false;
 
@@ -285,8 +297,12 @@ function matchesCommonFilters (doc, options, kind) {
     return false;
   }
 
-  if (minYear != null && doc.set.year < minYear) return false;
-  if (maxYear != null && doc.set.year > maxYear) return false;
+  // A selected set is already a narrow slice; old built-in sets (some from 2007–2009)
+  // stay playable even when the default 2010 minimum year is still set.
+  if (!hasSetFilter && doc.set.year != null) {
+    if (minYear != null && doc.set.year < minYear) return false;
+    if (maxYear != null && doc.set.year > maxYear) return false;
+  }
 
   if (standardOnly && doc.set.standard !== true) return false;
 

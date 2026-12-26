@@ -154,18 +154,20 @@ function packetMatchesRounds (packetName, rounds) {
  */
 function roundOf (packetName) {
   const name = String(packetName ?? '');
-  const token = /\b(?:round|packet)\s+([A-Za-z0-9]+)\b|\b(semi-?finals?|quarter-?finals?|finals?|tie-?breakers?)\b/i;
-  const match = token.exec(name);
-  if (!match) return null;
-  if (match[1]) {
-    const prefix = /^\s*(\w+)/.exec(match[0])?.[1] ?? '';
-    const kind = prefix.toLowerCase() === 'packet' ? 'Packet' : 'Round';
-    const n = parsePositiveInteger(match[1]);
+  // Scan every numbered round/packet token first. Names such as
+  // "Sample Round Robin 2019 · Round 2" or "Tiebreaker · Round 1" contain
+  // a non-numbered "Round Robin" or "Tiebreaker" word before the real round.
+  const tokenRe = /\b(round|packet)\s+([A-Za-z0-9]+)\b/gi;
+  let match;
+  while ((match = tokenRe.exec(name))) {
+    const kind = match[1].toLowerCase() === 'packet' ? 'Packet' : 'Round';
+    const n = parsePositiveInteger(match[2]);
     if (n) return `${kind} ${n}`;
-    if (kind === 'Packet' && /^[a-z]$/i.test(match[1])) return `Packet ${match[1].toUpperCase()}`;
-    return null;
+    if (kind === 'Packet' && /^[a-z]$/i.test(match[2])) return `Packet ${match[2].toUpperCase()}`;
   }
-  const word = match[2].toLowerCase().replace(/-/g, '');
+  const named = /\b(semi-?finals?|quarter-?finals?|finals?|tie-?breakers?)\b/i.exec(name);
+  if (!named) return null;
+  const word = named[1].toLowerCase().replace(/-/g, '');
   if (word.startsWith('semi')) return 'Semifinals';
   if (word.startsWith('quarter')) return 'Quarterfinals';
   if (word.startsWith('tie')) return 'Tiebreakers';

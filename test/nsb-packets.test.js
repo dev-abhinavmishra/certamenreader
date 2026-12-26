@@ -29,32 +29,42 @@ import {
 import { assert } from 'chai';
 import mocha from 'mocha';
 
-mocha.describe('DOE National Science Bowl sample packets', () => {
+mocha.describe('DOE National Science Bowl sample packets', function () {
+  this.timeout(15000);
   const setNames = getBuiltInSetList();
   const highSchoolSets = setNames.filter(name => name.includes('High School'));
   const middleSchoolSets = setNames.filter(name => name.includes('Middle School'));
   const allPackets = setNames.flatMap(name => getBuiltInPackets(name).map(packet => ({ setName: name, ...packet })));
 
-  mocha.it('ships High School sets 1-17 and Middle School sets 1-16', () => {
-    assert.lengthOf(setNames, 33);
-    assert.lengthOf(highSchoolSets, 17);
-    assert.lengthOf(middleSchoolSets, 16);
+  mocha.it('ships all official sets plus the unique third-party sets', () => {
+    assert.lengthOf(setNames, 49);
+    assert.lengthOf(highSchoolSets, 31);
+    assert.lengthOf(middleSchoolSets, 18);
     for (let set = 1; set <= 17; set++) {
       assert.include(setNames, `DOE National Science Bowl High School Sample Set ${set}`);
     }
     for (let set = 1; set <= 16; set++) {
       assert.include(setNames, `DOE National Science Bowl Middle School Sample Set ${set}`);
     }
+    assert.include(setNames, 'DOE National Science Bowl Middle School Sample Round Robin 2019');
+    assert.include(setNames, 'DOE National Science Bowl Middle School Sample Double Elimination 2019');
+    for (const set of [2020, 2021, 2022, 2023, 2024]) {
+      assert.include(setNames, `ScienceBowlPrep MIT Invitational High School ${set}`);
+    }
+    assert.include(setNames, 'SciBowlDB National Science Bowl Round Robin High School 1998');
+    assert.include(setNames, 'SciBowlDB National Science Bowl High School 2005');
+    assert.include(setNames, 'SciBowlDB HW High School');
+    assert.include(setNames, 'SciBowlDB 2016 Exchange Team Sets High School 2016');
     assert.isTrue(isBuiltInSet('DOE National Science Bowl High School Sample Set 1'));
     assert.isFalse(isBuiltInSet('Not a real set'));
   });
 
   mocha.it('labels each packet with division, set number and round', () => {
-    assert.lengthOf(allPackets, 503);
+    assert.lengthOf(allPackets, 713);
     const hsPackets = allPackets.filter(p => p.setName.includes('High School'));
     const msPackets = allPackets.filter(p => p.setName.includes('Middle School'));
-    assert.lengthOf(hsPackets, 257);
-    assert.lengthOf(msPackets, 246);
+    assert.lengthOf(hsPackets, 463);
+    assert.lengthOf(msPackets, 250);
 
     const packet = getBuiltInPacket({
       setName: 'DOE National Science Bowl High School Sample Set 1',
@@ -85,8 +95,8 @@ mocha.describe('DOE National Science Bowl sample packets', () => {
         bonuses += result.bonuses.length;
       }
     }
-    assert.equal(tossups, 11759);
-    assert.equal(bonuses, 11759);
+    assert.equal(tossups, 17403);
+    assert.equal(bonuses, 17035);
   });
 
   mocha.it('parses a multiple-choice toss-up and keeps its bonus', () => {
@@ -143,7 +153,7 @@ mocha.describe('DOE National Science Bowl sample packets', () => {
         }
       }
     }
-    assert.equal(count, 9642);
+    assert.equal(count, 15147);
   });
 
   mocha.it('keeps every parsed question usable and pairs bonuses to toss-ups', () => {
@@ -194,10 +204,18 @@ mocha.describe('DOE National Science Bowl sample packets', () => {
     assert.equal(getBuiltInSetInfo(name).setNumber, 16);
     assert.equal(getBuiltInSetInfo(name).division, 'Middle School');
     assert.equal(getBuiltInSetInfo(name).difficulty, 1);
+    assert.equal(getBuiltInSetInfo(name).year, 2022);
 
     const highSchoolName = 'DOE National Science Bowl High School Sample Set 1';
     assert.equal(parseDifficultyValue(highSchoolName), 5);
     assert.equal(getBuiltInSetInfo(highSchoolName).difficulty, 5);
+    assert.equal(parseYear(highSchoolName), 2009);
+    assert.equal(getBuiltInSetInfo(highSchoolName).year, 2009);
+    assert.equal(parseYear('DOE National Science Bowl High School Sample Set 13'), 2019);
+    assert.equal(parseYear('ScienceBowlPrep MIT Invitational High School 2024'), 2024);
+    assert.equal(parseYear('SciBowlDB CSUB Regionals High School'), null);
+    assert.equal(getBuiltInSetInfo('ScienceBowlPrep MIT Invitational High School 2024').source, 'ScienceBowlPrep');
+    assert.equal(getBuiltInSetInfo('SciBowlDB HW High School').source, 'SciBowlDB');
   });
 
   mocha.it('filters random questions and search matches like the database', () => {
@@ -225,7 +243,7 @@ mocha.describe('DOE National Science Bowl sample packets', () => {
         packetNumber: packet.number
       }).tossups.length, 0);
     assert.lengthOf(getBuiltInQueryMatches('tossup', { words: [''], searchType: 'all', setName: 'DOE National Science Bowl High School Sample Set 1' }), setOneTossups);
-    assert.lengthOf(getBuiltInQueryMatches('bonus', { words: [''], searchType: 'all' }), 11759);
+    assert.lengthOf(getBuiltInQueryMatches('bonus', { words: [''], searchType: 'all' }), 17035);
 
     const roundOne = getBuiltInRandomTossups({ rounds: ['Round 1'], number: 5 });
     assert.lengthOf(roundOne, 5);

@@ -129,9 +129,14 @@ the service with `SOURCES_SECRET` and no identity token.
 
 ## Built-in packets
 
-The built-in library ships 33 official sample sets: High School sets 1–17 and Middle School sets 1–16,
-with 503 packets and 11,759 toss-ups and 11,759 bonuses parsed from U.S. Department of Energy Office of
-Science National Science Bowl sample packets. Recovered question blocks and parser fixes are kept in
+The built-in library ships 49 sets: 35 official sets from the U.S. Department of Energy Office of
+Science National Science Bowl and 14 third-party sets, with 713 packets, 17,403 toss-ups and 17,035
+bonuses in total. The official part has High School sets 1–17, Middle School sets 1–16, and the four
+Middle School sample rounds (Round Robin 2/5 and Double Elimination 1/3). The official sets use
+per-set years from the National Science Bowl pages. Third-party sets are 5 MIT Invitational high
+school sets from [ScienceBowlPrep](https://www.sciencebowlprep.com/questions/) and 9 high school sets
+from non-official [SciBowlDB](https://scibowldb.com/browse) sources. Copies of official sets are not
+duplicated. Recovered question blocks, parser fixes, and the mixed source data are kept in
 `data/nsb-sample-packets.json.gz` and covered by `test/nsb-packets.test.js`. More packets come from
 [sciencebowllibrary.org](https://www.sciencebowllibrary.org/).
 

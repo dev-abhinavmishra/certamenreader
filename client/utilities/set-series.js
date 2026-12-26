@@ -23,6 +23,16 @@ const DIFF_LABEL = Object.fromEntries(LEVELS.map(level => [level.value, level.la
 // labelled with their division, set number, and round in packet names.
 const OFFICIAL_SAMPLE_SET = /^DOE National Science Bowl (High School|Middle School|College) Sample Set (\d+)$/;
 const OFFICIAL_SAMPLE_YEAR = 2022;
+const OFFICIAL_SAMPLE_YEARS = {
+  'High School': {
+    1: 2009, 2: 2012, 3: 2007, 4: 2011, 5: 2011, 6: 2012, 7: 2013, 8: 2014, 9: 2015,
+    10: 2016, 11: 2017, 12: 2018, 13: 2019, 14: 2019, 15: 2020, 16: 2021, 17: 2022
+  },
+  'Middle School': {
+    1: 2009, 2: 2008, 3: 2007, 4: 2010, 5: 2011, 6: 2012, 7: 2013, 8: 2014, 9: 2015,
+    10: 2016, 11: 2017, 12: 2018, 13: 2019, 14: 2020, 15: 2021, 16: 2022
+  }
+};
 
 function parseOfficialSampleSet (setName) {
   const match = OFFICIAL_SAMPLE_SET.exec(String(setName ?? '').trim());
@@ -67,7 +77,8 @@ function parseTournament (setName) {
 }
 
 function parseYear (setName) {
-  if (isOfficialSampleSetName(setName)) return OFFICIAL_SAMPLE_YEAR;
+  const official = parseOfficialSampleSet(setName);
+  if (official) return OFFICIAL_SAMPLE_YEARS[official.division]?.[official.setNumber] ?? OFFICIAL_SAMPLE_YEAR;
   const standard = splitStandardName(setName);
   if (standard) return standard.year;
   const parts = String(setName ?? '').trim().split(/\s+/);
