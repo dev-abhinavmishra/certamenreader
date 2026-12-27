@@ -181,9 +181,6 @@
                                 <label class="toggle-row"><span>Science Bowl timers</span>
                                     <input type="checkbox" id="toggle-tossup-timer"><span class="toggle-switch"></span>
                                 </label>
-                                <label class="toggle-row"><span>Standard format only</span>
-                                    <input type="checkbox" id="toggle-standard-only"><span class="toggle-switch"></span>
-                                </label>
                                 <label class="toggle-row" data-on="true"><span>Show question history</span>
                                     <input type="checkbox" id="toggle-show-history" checked><span class="toggle-switch"></span>
                                 </label>
@@ -221,6 +218,18 @@
                                     <span class="timer-field__input"><input id="timer-bonus" type="number" min="5" max="120" step="1" inputmode="numeric"><span>s</span></span>
                                 </label>
                             </div>
+                            <label class="timer-field timer-field--select" for="answer-timing-mode"><span>Typing time</span>
+                                <select id="answer-timing-mode" class="form-select form-select-sm">
+                                    <option value="auto">Automatic by answer length</option>
+                                    <option value="fixed">Fixed answer / bonus window</option>
+                                </select>
+                            </label>
+                            <label class="timer-field timer-field--select" for="grading-mode"><span>Grading</span>
+                                <select id="grading-mode" class="form-select form-select-sm">
+                                    <option value="regular">Regular</option>
+                                    <option value="strict">Strict (official answer only)</option>
+                                </select>
+                            </label>
                             <button type="button" class="btn btn-sm btn-outline-secondary mt-2 w-100" id="timer-reset">Reset to official times (5 / 2 / 20 s)</button>
                         </div>
                     </div>

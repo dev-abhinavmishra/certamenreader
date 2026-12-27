@@ -229,6 +229,8 @@
 .admin-report { padding: 1rem 1.1rem; font-size: 0.9rem; color: var(--ink-dim); }
 .admin-report__head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; margin-bottom: 0.6rem; font-size: 0.82rem; color: var(--ink-muted); }
 .admin-report__head time { margin-left: auto; }
+.admin-report__meta { margin: 0 0 0.45rem; font-size: 0.8rem; color: var(--ink-muted); overflow-wrap: anywhere; }
+.admin-report__meta code { font-size: 0.78rem; }
 .admin-report__note { margin: 0 0 0.6rem; font-weight: 600; color: var(--ink); }
 .admin-report__question { line-height: 1.6; }
 .admin-report__answer { margin-top: 0.5rem; color: var(--ink); }

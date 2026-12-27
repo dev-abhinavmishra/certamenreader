@@ -1,7 +1,7 @@
 import star from '../../auth/star.js';
 import { getBonusPartLabel } from '../../utilities/index.js';
 import { clearLoadingTimer, renderLoadError, renderLoading, showToast } from '../../utilities/motion.js';
-import { formatAnswerline } from '../../utilities/strings.js';
+import { formatAnswerReveal } from '../../utilities/strings.js';
 import { roundLabel } from '../../utilities/rounds.js';
 
 const STAR_FILLED = `
@@ -38,25 +38,33 @@ async function loadStarredBonuses () {
       let cardBody = '';
       for (let i = 0; i < bonus.parts.length; i++) {
         cardBody += `
-          <hr>
-          <p>${getBonusPartLabel(bonus, i)} ${bonus.parts[i]}</p>
-          <div><strong>ANSWER:</strong> ${formatAnswerline(bonus.answers[i])}</div>
+          <div class="hist-bonus-part">
+            <div class="hist-section">
+              <span class="hist-label">Bonus part ${i + 1} ${getBonusPartLabel(bonus, i)}</span>
+              <div class="hist-question-text">${bonus.parts[i]}</div>
+            </div>
+            <div class="hist-section hist-section--correct">
+              <span class="hist-label">Correct answer</span>
+              <div class="hist-answer-text">${formatAnswerReveal(bonus.answers[i], bonus.acceptedAnswers?.[i])}</div>
+            </div>
+          </div>
         `;
       }
 
       return `
-        <div class="card my-2">
+        <div class="card my-2 hist-card hist-card--bonus">
           <div class="card-header d-flex justify-content-between align-items-center gap-2">
-            <b class="clickable" data-bs-toggle="collapse" data-bs-target="#question-${bonus._id}" aria-expanded="true">
-              ${bonus.set.name} | ${bonus.category} | ${bonus.subcategory} ${bonus.alternate_subcategory ? ' (' + bonus.alternate_subcategory + ')' : ''} | ${bonus.difficulty}
+            <b class="clickable hist-card__head" data-bs-toggle="collapse" data-bs-target="#question-${bonus._id}" aria-expanded="true">
+              <span class="hist-kind hist-kind--bonus">Bonus</span>
+              <span class="hist-preview">${bonus.set.name} | ${bonus.category} | ${bonus.subcategory} ${bonus.alternate_subcategory ? ' (' + bonus.alternate_subcategory + ')' : ''} | ${bonus.difficulty}</span>
             </b>
             <button type="button" class="btn btn-link p-1 clickable selected star-toggle-btn" id="star-bonus-${bonus._id}" aria-label="Unstar bonus">
               ${STAR_FILLED}
             </button>
           </div>
           <div class="card-container collapse show" id="question-${bonus._id}">
-            <div class="card-body">
-              ${bonus.leadin ? `<p>${bonus.leadin}</p>` : ''}
+            <div class="card-body hist-card__body">
+              ${bonus.leadin ? `<div class="hist-section"><span class="hist-label">Lead-in</span><div class="hist-question-text">${bonus.leadin}</div></div>` : ''}
               ${cardBody}
             </div>
             <div class="card-footer">

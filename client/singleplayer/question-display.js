@@ -50,12 +50,15 @@ export function stemWordCount (fullText, stemText) {
  * @param {{letter: string, text: string}[]} choices
  * @param {{enabled?: boolean, onPick?: (letter: string, choice: object) => void}} [options]
  */
-export function renderChoiceButtons (container, choices, { enabled = true, onPick } = {}) {
+export function renderChoiceButtons (container, choices, { enabled = true, onPick, visibleCount } = {}) {
   if (!container) return;
   container.replaceChildren();
   const list = Array.isArray(choices) ? choices : [];
-  container.hidden = list.length === 0;
-  for (const choice of list) {
+  const visible = Number.isInteger(visibleCount)
+    ? Math.max(0, Math.min(visibleCount, list.length))
+    : list.length;
+  container.hidden = visible === 0;
+  for (const choice of list.slice(0, visible)) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'buzz-choice mc-choice';
@@ -90,10 +93,12 @@ export function setChoiceButtonsEnabled (container, enabled) {
 export function createChoiceList (container, { onPick } = {}) {
   let choices = [];
   let enabled = false;
+  let visibleCount = 0;
 
   function render () {
     renderChoiceButtons(container, choices, {
       enabled: enabled && choices.length > 0,
+      visibleCount,
       onPick: (letter, choice) => {
         if (enabled) onPick?.(letter, choice);
       }
@@ -101,22 +106,65 @@ export function createChoiceList (container, { onPick } = {}) {
   }
 
   return {
-    set (nextChoices, nextEnabled = enabled) {
+    set (nextChoices, nextEnabled = enabled, { visibleCount: nextVisible } = {}) {
       choices = Array.isArray(nextChoices) ? nextChoices : [];
       enabled = Boolean(nextEnabled);
+      visibleCount = Number.isInteger(nextVisible)
+        ? Math.max(0, Math.min(nextVisible, choices.length))
+        : choices.length;
       render();
     },
     setEnabled (value) {
       enabled = Boolean(value);
-      setChoiceButtonsEnabled(container, enabled && choices.length > 0);
+      setChoiceButtonsEnabled(container, enabled && visibleCount > 0);
+    },
+    setVisibleCount (value) {
+      const next = Number.isInteger(value)
+        ? Math.max(0, Math.min(value, choices.length))
+        : choices.length;
+      if (next === visibleCount) return;
+      visibleCount = next;
+      render();
     },
     clear () {
       choices = [];
       enabled = false;
+      visibleCount = 0;
       render();
     },
     get choices () {
       return choices.slice();
+    },
+    get visibleCount () {
+      return visibleCount;
     }
   };
+}
+
+/**
+ * Word counts (out of the full question) at which each choice finishes being
+ * read. The reader uses these to reveal W/X/Y/Z one by one as it reads, so a
+ * choice is not visible or pickable before its words have been read.
+ * @param {string} fullText
+ * @param {{letter: string, text: string}[]} choices
+ * @returns {number[]}
+ */
+export function choiceRevealWordCounts (fullText, choices) {
+  const text = String(fullText ?? '');
+  const list = Array.isArray(choices) ? choices : [];
+  if (list.length === 0) return [];
+  const markers = [];
+  for (const letter of ['W', 'X', 'Y', 'Z']) {
+    const re = new RegExp(`\\(\\s*${letter}\\.?\\s*\\)|(?<![A-Za-z0-9])${letter}\\)`);
+    const match = re.exec(text);
+    if (match) markers.push({ letter, start: match.index });
+  }
+  markers.sort((a, b) => a.start - b.start);
+  if (markers.length < list.length) return list.map(() => text.split(' ').filter(Boolean).length);
+  // Reveal each choice when its letter marker is read, not before it.
+  const wordCounts = markers.map(marker =>
+    text.slice(0, marker.start).split(' ').filter(Boolean).length + 1
+  );
+  const total = text.split(' ').filter(Boolean).length;
+  return list.map((_, i) => i < wordCounts.length ? Math.min(wordCounts[i], total) : total);
 }

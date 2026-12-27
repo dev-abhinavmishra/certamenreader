@@ -10,7 +10,7 @@ import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { levelLabel } from '../utilities/levels.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { arrayToRange } from '../utilities/index.js';
-import { escapeHTML, formatAnswerList, removeParentheses } from '../utilities/strings.js';
+import { escapeHTML, formatAnswerReveal, removeParentheses } from '../utilities/strings.js';
 import {
   flipLayout,
   nudgeElement,
@@ -625,13 +625,12 @@ function appendHistoryCard (t, verdict) {
   if (!t || Object.keys(t).length === 0) return;
 
   const rawAnswer = t.answer || '';
-  const shortAnswer = stripHtmlToText(removeParentheses(rawAnswer)) || 'Question';
   const questionPreview = stripHtmlToText(t.question);
   const diff = t.set?.difficulty ?? t.difficulty;
   const levelText = levelLabel(diff) || '';
 
   const li = document.createElement('li');
-  li.className = 'mp-hist-card';
+  li.className = 'mp-hist-card mp-hist-card--tossup';
 
   const hdr = document.createElement('div');
   hdr.className = 'mp-hist-card__hdr';
@@ -642,10 +641,10 @@ function appendHistoryCard (t, verdict) {
   toggleBtn.setAttribute('aria-expanded', 'false');
   toggleBtn.innerHTML = `
     <span class="mp-hist-card__title-row">
-      <span class="mp-hist-card__title">${escapeHTML(shortAnswer)}</span>
+      <span class="mp-hist-card__kind">Toss-up</span>
+      <span class="mp-hist-card__title">${escapeHTML(questionPreview || 'Question')}</span>
       <span class="mp-hist-card__chev" aria-hidden="true">▾</span>
     </span>
-    ${questionPreview ? `<span class="mp-hist-card__preview">${escapeHTML(questionPreview)}</span>` : ''}
   `;
   hdr.appendChild(toggleBtn);
 
@@ -695,9 +694,22 @@ function appendHistoryCard (t, verdict) {
 
   const body = document.createElement('div');
   body.className = 'mp-hist-card__body';
+  const yourAnswer = verdict && (verdict.givenAnswer || verdict.username)
+    ? `<div class="mp-hist-section mp-hist-section--yours">
+        <span class="mp-hist-label">Your answer${verdict.username ? ` · ${escapeHTML(verdict.username)}` : ''}</span>
+        <div class="mp-hist-value">${escapeHTML(verdict.givenAnswer || '(no answer)')}${verdict.directive === 'accept' ? ' · Correct' : verdict.directive === 'reject' ? ' · Incorrect' : ''}</div>
+      </div>`
+    : '';
   body.innerHTML = `
-    <div class="mp-hist-card__question">${t.question || ''}</div>
-    <div class="mp-hist-card__answer"><strong>ANSWER:</strong> ${formatAnswerList(rawAnswer, t.acceptedAnswers, t.matchedAnswerIndex)}</div>
+    <div class="mp-hist-section">
+      <span class="mp-hist-label">Question</span>
+      <div class="mp-hist-card__question">${t.question || ''}</div>
+    </div>
+    ${yourAnswer}
+    <div class="mp-hist-section mp-hist-section--correct">
+      <span class="mp-hist-label">Correct answer</span>
+      <div class="mp-hist-card__answer mp-hist-value">${formatAnswerReveal(rawAnswer, t.acceptedAnswers, t.matchedAnswerIndex)}</div>
+    </div>
   `;
 
   if (t._id) {
@@ -997,7 +1009,12 @@ socket.onmessage = function (event) {
           { coalesceKey: `set:${data.username}` }
         );
       }
-      setSelector?.setState({ setName: data.value || '', setNames: names });
+      const nextState = { setName: data.value || '', setNames: names };
+      if (Array.isArray(data.packetNumbers)) {
+        nextState.packetNumbers = data.packetNumbers;
+        nextState.rounds = [];
+      }
+      setSelector?.setState(nextState);
       break;
     }
 
@@ -1103,10 +1120,9 @@ socket.onmessage = function (event) {
       if (barPhase === 'reading') setBarPhase('reading');
       break;
 
-    case 'toggle-standard-only':
-      logEvent(data.username, `${data.standardOnly ? 'enabled' : 'disabled'} standard formats only`);
-      document.getElementById('toggle-standard-only').checked = data.standardOnly;
-      syncToggleVisuals();
+    case 'grading-mode':
+      logEvent(data.username, `set grading to ${data.gradingMode === 'strict' ? 'strict' : 'regular'}`);
+      document.getElementById('grading-mode').value = data.gradingMode === 'strict' ? 'strict' : 'regular';
       break;
 
     case 'toggle-timer':
@@ -1260,7 +1276,7 @@ function socketOnConnectionAcknowledgedQuery (message) {
     minYear: message.minYear,
     maxYear: message.maxYear
   });
-  document.getElementById('toggle-standard-only').checked = Boolean(message.standardOnly);
+  document.getElementById('grading-mode').value = message.gradingMode === 'strict' ? 'strict' : 'regular';
   syncToggleVisuals();
 }
 
@@ -1345,8 +1361,8 @@ function socketOnRevealAnswer (data) {
   clearTimerDisplay();
   activeBuzzer = null;
   ensureQuestionElement().innerHTML = data.question;
-  answerEl.dataset.rawAnswer = data.answer;
-  answerEl.innerHTML = 'ANSWER: ' + formatAnswerList(data.answer, data.acceptedAnswers, data.matchedAnswerIndex);
+        answerEl.dataset.rawAnswer = data.answer;
+      answerEl.innerHTML = 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex);
 
   if (tossup?.set?.name && tossup?.packet?.number) {
     actionRoundLink.href = roundPageUrl(tossup.set.name, tossup.packet.number);
@@ -1547,12 +1563,22 @@ document.getElementById('report-current-question').addEventListener('click', (e)
   window.bootstrap.Modal.getOrCreateInstance(document.getElementById('report-question-modal')).show();
 });
 
-document.getElementById('report-question-submit').addEventListener('click', () => {
-  api.reportQuestion(
-    document.getElementById('report-question-id').value,
-    document.getElementById('report-question-reason').value,
-    document.getElementById('report-question-description').value
-  );
+document.getElementById('report-question-submit').addEventListener('click', async () => {
+  const submitBtn = document.getElementById('report-question-submit');
+  const questionId = document.getElementById('report-question-id').value;
+  const reason = document.getElementById('report-question-reason').value;
+  const description = document.getElementById('report-question-description').value;
+  submitBtn.disabled = true;
+  try {
+    const result = await api.reportQuestion(questionId, reason, description);
+    if (result && result.ok === false) throw new Error(result.error || 'Report failed');
+    window.bootstrap?.Modal.getOrCreateInstance(document.getElementById('report-question-modal')).hide();
+    showToast('Report sent. Thank you — it will be reviewed.', { type: 'success' });
+  } catch (error) {
+    showToast(error?.message || 'Could not send the report — try again.', { type: 'error' });
+  } finally {
+    submitBtn.disabled = false;
+  }
 });
 
 document.getElementById('clear-stats').addEventListener('click', function () {
@@ -1583,9 +1609,8 @@ document.getElementById('toggle-skip').addEventListener('click', function () {
   send({ type: 'toggle-skip', skip: this.checked });
 });
 
-document.getElementById('toggle-standard-only').addEventListener('click', function () {
-  this.blur();
-  send({ type: 'toggle-standard-only', standardOnly: this.checked });
+document.getElementById('grading-mode').addEventListener('change', function () {
+  send({ type: 'grading-mode', gradingMode: this.value === 'strict' ? 'strict' : 'regular' });
 });
 
 document.getElementById('toggle-timer').addEventListener('click', function () {
@@ -1680,15 +1705,7 @@ document.addEventListener('keydown', (event) => {
 // ── Unified Editorial Set Picker Init ───────────────────────────────────────
 async function fetchPacketsForSet (setName) {
   if (!setName) return [];
-  let packets = await api.getPacketList(setName);
-  if (!packets || packets.length === 0) {
-    const numPackets = await api.getNumPackets(setName);
-    packets = [];
-    for (let i = 1; i <= numPackets; i++) {
-      packets.push({ name: `Packet ${i}`, number: i });
-    }
-  }
-  return packets;
+  return await api.getPacketsForSet(setName);
 }
 
 // Sent straight away, without looking up the packets first (the server fills

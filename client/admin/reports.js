@@ -1,10 +1,11 @@
 import { renderLoadError, renderLoading, showToast } from '../utilities/motion.js';
 import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { sanitizeHTML } from '../utilities/strings.js';
-import { esc, renderList, request, shortDate } from './ui.js';
+import { esc, renderList, request } from './ui.js';
 
 const REASONS = {
   'wrong-answer': 'Wrong answer',
+  'answer-checking': 'Incorrect answer checking',
   'wrong-category': 'Wrong category',
   'wrong-difficulty': 'Wrong difficulty',
   'wrong-round': 'Wrong round',
@@ -18,6 +19,15 @@ const list = document.getElementById('reports-list');
 const search = document.getElementById('search-reports');
 const reasonSelect = document.getElementById('reports-reason');
 let reports = [];
+
+function dateTime (raw) {
+  const date = new Date(raw ?? NaN);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleString(undefined, {
+      month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
+    });
+}
 
 // Question text can come from user uploads, so it is sanitized before it goes
 // into this admin page.
@@ -36,18 +46,22 @@ function answerHTML (r) {
 }
 
 function card (r) {
+  const kind = r.kind === 'bonus' ? 'Bonus' : r.kind === 'tossup' ? 'Tossup' : '';
+  const round = r.round || (r.packet?.number ? roundLabel(r.packet) : '');
   const where = [
     r.set?.name,
-    r.packet?.number && roundLabel(r.packet),
-    r.number && `${r.type === 'bonus' ? 'Bonus' : 'Tossup'} ${r.number}`
+    round,
+    r.number ? `${kind || (r.type === 'bonus' ? 'Bonus' : 'Tossup')} ${r.number}` : kind
   ].filter(Boolean).join(' · ');
   const answer = answerHTML(r);
+  const created = dateTime(r.createdAt);
   return `<article class="c-card admin-report" data-report="${r.key}">
     <header class="admin-report__head">
       <span class="c-chip">${esc(reasonLabel(r.reason))}</span>
       <span class="admin-report__where">${esc(where)}</span>
-      <time>${esc(shortDate(r.createdAt))}</time>
+      ${created ? `<time datetime="${esc(r.createdAt)}">${esc(created)}</time>` : ''}
     </header>
+    <p class="admin-report__meta">Reported by ${esc(r.reporter || 'unknown')} · ID <code>${esc(r.questionID)}</code></p>
     ${r.description ? `<p class="admin-report__note">“${esc(r.description)}”</p>` : ''}
     <div class="admin-report__question">${questionHTML(r)}</div>
     ${answer ? `<div class="admin-report__answer"><b>Answer</b> ${answer}</div>` : ''}
@@ -74,7 +88,8 @@ function render () {
   const reason = reasonSelect.value;
   const term = search.value.trim().toLowerCase();
   const matches = reports.filter(r => (!reason || (r.reason ?? 'none') === reason) &&
-    [r.question, r.answer, r.description, r.set?.name, ...(r.parts ?? []), ...(r.answers ?? [])]
+    [r.question, r.answer, r.description, r.set?.name, r.round, r.kind, r.reporter, r.questionID,
+      ...(r.parts ?? []), ...(r.answers ?? [])]
       .some(text => String(text ?? '').toLowerCase().includes(term)));
   renderList(list, matches, { row: card, empty: reports.length ? 'No reports match.' : 'No open reports.', pageSize: 10 });
 }

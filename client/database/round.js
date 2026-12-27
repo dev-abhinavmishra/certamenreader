@@ -7,7 +7,7 @@ import { stringifyBonus, stringifyTossup } from './stringify.js';
 import { getBonusPartLabel } from '../utilities/index.js';
 import { setReveal, renderLoading, clearLoadingTimer, renderLoadError, showToast } from '../utilities/motion.js';
 import { escapeHTML, formatAnswerline } from '../utilities/strings.js';
-import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
+import { roundLabel, roundPageUrl, sortPacketList } from '../utilities/rounds.js';
 
 const params = new URLSearchParams(window.location.search);
 const setName = params.get('set') ?? '';
@@ -168,7 +168,7 @@ function bonusHTML (bonus, number) {
     <div class="round-bonus" data-bonus-id="${bonus._id}">
       ${bonus.leadin ? `<p class="round-bonus-leadin">${bonus.leadin}</p>` : ''}
       ${parts}
-      <button class="round-copy m-pressable" type="button" data-copy="bonus" data-id="${bonus._id}" aria-label="Copy bonus ${number}">Copy boni</button>
+      <button class="round-copy m-pressable" type="button" data-copy="bonus" data-id="${bonus._id}" aria-label="Copy bonus ${number}">Copy bonus</button>
     </div>`;
 }
 
@@ -219,7 +219,7 @@ function applyAnswerMode () {
 
 function applyBoniMode () {
   document.body.classList.toggle('round-boni-hidden', prefs.hideBoni);
-  toggleBoniBtn.textContent = prefs.hideBoni ? 'Show boni' : 'Hide boni';
+  toggleBoniBtn.textContent = prefs.hideBoni ? 'Show bonus' : 'Hide bonus';
   toggleBoniBtn.setAttribute('aria-pressed', String(prefs.hideBoni));
 }
 
@@ -333,7 +333,7 @@ async function loadRound () {
 
   try {
     const packetList = await fetchJson('/api/packet-list?' + new URLSearchParams({ setName }));
-    const packets = packetList?.packets ?? [];
+    const packets = sortPacketList(packetList?.packets ?? []);
     renderRoundList(packets);
 
     const wanted = wholeSet ? packets.map(p => p.number) : [roundNumber];
@@ -357,7 +357,7 @@ async function loadRound () {
     const allBonuses = rounds.flatMap(r => r.packet.bonuses);
     const countText = (tossups, bonuses) => {
       const parts = bonuses.reduce((sum, bonus) => sum + bonus.parts.length, 0);
-      return [`${tossups.length} tossup${tossups.length === 1 ? '' : 's'}`, parts ? `${parts} boni` : null].filter(Boolean).join(' · ');
+      return [`${tossups.length} tossup${tossups.length === 1 ? '' : 's'}`, parts ? `${parts} bonus` : null].filter(Boolean).join(' · ');
     };
     const title = document.getElementById('round-title');
     const em = document.createElement('em');

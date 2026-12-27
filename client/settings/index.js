@@ -121,6 +121,8 @@ const timerFields = {
   answerSeconds: document.getElementById('setting-answer'),
   bonusSeconds: document.getElementById('setting-bonus')
 };
+const timingModeSelect = document.getElementById('setting-answer-timing');
+const gradingModeSelect = document.getElementById('setting-grading-mode');
 const timerSavedEl = document.getElementById('timer-saved');
 let timerSavedTimeout = null;
 function flashTimerSaved () {
@@ -130,10 +132,13 @@ function flashTimerSaved () {
   timerSavedTimeout = window.setTimeout(() => { timerSavedEl.textContent = ''; }, 1800);
 }
 function syncTimerFields () {
-  const t = resolveTimings(getSettings());
+  const saved = getSettings();
+  const t = resolveTimings(saved);
   for (const [key, input] of Object.entries(timerFields)) {
     if (input) input.value = String(t[key]);
   }
+  if (timingModeSelect) timingModeSelect.value = saved.answerTimingMode === 'fixed' ? 'fixed' : 'auto';
+  if (gradingModeSelect) gradingModeSelect.value = saved.gradingMode === 'strict' ? 'strict' : 'regular';
 }
 if (timerFields.lockoutSeconds) {
   syncTimerFields();
@@ -151,6 +156,14 @@ if (timerFields.lockoutSeconds) {
   document.getElementById('setting-timer-reset')?.addEventListener('click', () => {
     for (const [key, value] of Object.entries(DEFAULT_TIMINGS)) setSetting(key, value);
     syncTimerFields();
+    flashTimerSaved();
+  });
+  timingModeSelect?.addEventListener('change', () => {
+    setSetting('answerTimingMode', timingModeSelect.value === 'fixed' ? 'fixed' : 'auto');
+    flashTimerSaved();
+  });
+  gradingModeSelect?.addEventListener('change', () => {
+    setSetting('gradingMode', gradingModeSelect.value === 'strict' ? 'strict' : 'regular');
     flashTimerSaved();
   });
   onSettingsChange(syncTimerFields);

@@ -2,8 +2,8 @@
 // clipping hover popovers), quick Level & Year filter pills, skeleton loading
 // with Retry fallback, and direct "Read set" + "Play in Singleplayer" actions.
 
-import { isRecentlyAdded, isOfficialSampleSetName, parseTournament, parseYear, parseDifficultyValue, setLevel } from '../utilities/set-series.js';
-import { LEVEL_ORDER, levelLabel } from '../utilities/levels.js';
+import { isRecentlyAdded, isOfficialSampleSetName, parseTournament, parseYear, parseDifficultyValue, setLevel, compareSetNames } from '../utilities/set-series.js';
+import { levelLabel } from '../utilities/levels.js';
 import { escapeHTML } from '../utilities/strings.js';
 import { setReveal, renderLoading, clearLoadingTimer, renderLoadError } from '../utilities/motion.js';
 
@@ -141,16 +141,29 @@ function render () {
 
   listEl.innerHTML = [...groups.keys()].sort((a, b) => a.localeCompare(b)).map(tournament => {
     const years = groups.get(tournament);
-    const total = [...years.values()].reduce((n, list) => n + list.length, 0);
-    const yearKeys = [...years.keys()].sort((a, b) => (b ?? -Infinity) - (a ?? -Infinity));
-    const spanText = yearKeys.length > 1 && yearKeys[0] && yearKeys[yearKeys.length - 1]
-      ? `${yearKeys[yearKeys.length - 1]}–${yearKeys[0]}`
-      : (yearKeys[0] ?? '');
+    const allNames = [...years.values()].flat();
+    const total = allNames.length;
+    // Official sample sets stay in one numerical row (Set 1, Set 2, ... Set 17)
+    // instead of being split across year rows in text order.
+    const officialGroup = allNames.length > 0 && allNames.every(isOfficialSampleSetName);
+    const groupYears = allNames.map(parseYear).filter(y => y != null);
+    const officialYearLabel = groupYears.length > 1
+      ? `${Math.min(...groupYears)}–${Math.max(...groupYears)}`
+      : (groupYears[0] ?? '');
+    const yearKeys = officialGroup
+      ? ['__official__']
+      : [...years.keys()].sort((a, b) => (b ?? -Infinity) - (a ?? -Infinity));
+    const spanText = officialGroup
+      ? officialYearLabel
+      : (yearKeys.length > 1 && yearKeys[0] && yearKeys[yearKeys.length - 1]
+        ? `${yearKeys[yearKeys.length - 1]}–${yearKeys[0]}`
+        : (yearKeys[0] ?? ''));
     const isOpen = autoExpand || openTournaments.has(tournament);
 
     const rows = yearKeys.map(year => {
-      const items = years.get(year)
-        .sort((a, b) => (LEVEL_ORDER[levelForSet(a)] ?? 3) - (LEVEL_ORDER[levelForSet(b)] ?? 3) || a.localeCompare(b))
+      const items = (officialGroup ? allNames : years.get(year))
+        .slice()
+        .sort(compareSetNames)
         .map(name => {
           const d = levelForSet(name);
           const newBadge = isSetNew(name) ? '<span class="ed-mini-chip" data-new="true">New</span>' : '';
@@ -167,7 +180,7 @@ function render () {
         }).join('');
       return `
         <div class="sets-year-row">
-          <span class="ed-set-year">${year ?? '—'}</span>
+          <span class="ed-set-year">${officialGroup ? officialYearLabel || 'Sets' : (year ?? '—')}</span>
           <div class="sets-year-items">${items}</div>
         </div>`;
     }).join('');

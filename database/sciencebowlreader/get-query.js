@@ -5,6 +5,7 @@ import { getBuiltInQueryMatches, shuffle } from '../../server/nsb-packets.js';
 import { OKCYAN, ENDC, OKGREEN } from '../../bcolors.js';
 import { DEFAULT_QUERY_RETURN_LENGTH, MAX_QUERY_RETURN_LENGTH } from '../../constants.js';
 import { roundsFilter, sanitizeRounds } from '../../client/utilities/rounds.js';
+import { compareSetNames } from '../../client/utilities/set-series.js';
 // eslint-disable-next-line no-unused-vars
 import * as types from '../../types.js';
 
@@ -14,6 +15,8 @@ import * as types from '../../types.js';
 // A search may contain a user-written regular expression, and a badly written
 // (or hostile) one can keep the database busy for minutes. Give up after this long.
 const SEARCH_OPTIONS = { maxTimeMS: 10000 };
+// Sort set names with numbers as numbers (Set 2 before Set 10) in Mongo too.
+const AGGREGATE_OPTIONS = { ...SEARCH_OPTIONS, collation: { locale: 'en', numericOrdering: true } };
 
 function escapeRegExp (string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // $& means the whole matched string
@@ -214,9 +217,15 @@ async function getQuery (options = {}) {
 }
 
 function compareQuestionDocs (a, b) {
-  if (a.set.name !== b.set.name) return a.set.name < b.set.name ? 1 : -1;
-  if (a.packet.number !== b.packet.number) return a.packet.number - b.packet.number;
-  return a.number - b.number;
+  const bySet = compareSetNames(a.set?.name, b.set?.name);
+  if (bySet !== 0) return bySet;
+  const aPacket = a.packet?.number ?? a.packetNumber ?? 0;
+  const bPacket = b.packet?.number ?? b.packetNumber ?? 0;
+  if (aPacket !== bPacket) return aPacket - bPacket;
+  const aNumber = a.number ?? a.tossupNumber ?? 0;
+  const bNumber = b.number ?? b.tossupNumber ?? 0;
+  if (aNumber !== bNumber) return aNumber - bNumber;
+  return String(a._id ?? '').localeCompare(String(b._id ?? ''));
 }
 
 async function getTossupQuery (options) {
@@ -256,8 +265,8 @@ async function getTossupQuery (options) {
   try {
     [databaseQuestions, databaseCount] = await Promise.all([
       options.randomize
-        ? tossups.aggregate(aggregation, SEARCH_OPTIONS).limit(maxReturnLength).toArray()
-        : tossups.aggregate(aggregation, SEARCH_OPTIONS).limit(needed).toArray(),
+        ? tossups.aggregate(aggregation, AGGREGATE_OPTIONS).limit(maxReturnLength).toArray()
+        : tossups.aggregate(aggregation, AGGREGATE_OPTIONS).limit(needed).toArray(),
       tossups.countDocuments(query, SEARCH_OPTIONS)
     ]);
   } catch (MongoServerError) {
@@ -314,8 +323,8 @@ async function getBonusQuery (options) {
   try {
     [databaseQuestions, databaseCount] = await Promise.all([
       options.randomize
-        ? bonuses.aggregate(aggregation, SEARCH_OPTIONS).limit(maxReturnLength).toArray()
-        : bonuses.aggregate(aggregation, SEARCH_OPTIONS).limit(needed).toArray(),
+        ? bonuses.aggregate(aggregation, AGGREGATE_OPTIONS).limit(maxReturnLength).toArray()
+        : bonuses.aggregate(aggregation, AGGREGATE_OPTIONS).limit(needed).toArray(),
       bonuses.countDocuments(query, SEARCH_OPTIONS)
     ]);
   } catch (MongoServerError) {
@@ -381,7 +390,8 @@ function buildQueryAggregation ({ query, difficulties, categories, subcategories
     { $match: query },
     {
       $sort: {
-        'set.name': -1,
+        'set.year': -1,
+        'set.name': 1,
         'packet.number': 1,
         number: 1
       }

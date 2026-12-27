@@ -4,7 +4,8 @@ import getSetList from '../../database/sciencebowlreader/get-set-list.js';
 import { getVerifiedUsername } from '../../server/authentication.js';
 import { getBuiltInPackets, getBuiltInSetInfo, getBuiltInSetList } from '../../server/nsb-packets.js';
 import { levelValueForSet, sortLevelValues } from '../../client/utilities/levels.js';
-import { canonicalRound, roundLabel } from '../../client/utilities/rounds.js';
+import { compareSetNames } from '../../client/utilities/set-series.js';
+import { canonicalRound, compareRounds, roundLabel } from '../../client/utilities/rounds.js';
 
 import { Router } from 'express';
 
@@ -12,7 +13,7 @@ const router = Router();
 const DB_WAIT_MS = 2000;
 
 function builtInCatalog () {
-  const setList = getBuiltInSetList();
+  const setList = getBuiltInSetList().slice().sort(compareSetNames);
   const setMeta = {};
   const levels = new Set();
   const roundSet = new Set();
@@ -27,11 +28,7 @@ function builtInCatalog () {
       if (round) roundSet.add(round);
     }
   }
-  const rounds = [...roundSet].sort((a, b) => {
-    const na = Number(/^(?:Round|Packet)\s+(\d+)$/.exec(a)?.[1] ?? Number.MAX_SAFE_INTEGER);
-    const nb = Number(/^(?:Round|Packet)\s+(\d+)$/.exec(b)?.[1] ?? Number.MAX_SAFE_INTEGER);
-    return na - nb || a.localeCompare(b);
-  });
+  const rounds = [...roundSet].sort(compareRounds);
   return { setList, setMeta, rounds, levels: sortLevelValues([...levels]) };
 }
 

@@ -115,6 +115,73 @@ function setLevel (setName) {
   return parseDifficultyValue(setName) ?? levelValueFromName(setName);
 }
 
+/** Compare two strings with digit runs treated as numbers (Set 2 before Set 10). */
+function naturalCompare (a, b) {
+  const ax = String(a ?? '').match(/\d+|\D+/g) ?? [];
+  const bx = String(b ?? '').match(/\d+|\D+/g) ?? [];
+  const length = Math.max(ax.length, bx.length);
+  for (let i = 0; i < length; i++) {
+    const ac = ax[i] ?? '';
+    const bc = bx[i] ?? '';
+    if (ac === bc) continue;
+    const an = /^\d+$/.test(ac);
+    const bn = /^\d+$/.test(bc);
+    if (an && bn) {
+      const diff = Number(ac) - Number(bc);
+      if (diff !== 0) return diff;
+      return ac.length - bc.length;
+    }
+    const al = ac.toLowerCase();
+    const bl = bc.toLowerCase();
+    if (al !== bl) return al < bl ? -1 : 1;
+  }
+  return 0;
+}
+
+/** Set number written in a set name (official Sample Set N or "Set N"). */
+function setNumberFromName (setName) {
+  const official = parseOfficialSampleSet(setName);
+  if (official) return official.setNumber;
+  const text = String(setName ?? '');
+  const match = /\b(?:sample\s+)?set\s*(?:#\s*)?(\d+)\b/i.exec(text) ||
+    /\bpacket\s+(\d+)\b/i.exec(text) ||
+    /#\s*(\d+)\b/.exec(text);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+const OFFICIAL_DIVISION_ORDER = { 'High School': 0, 'Middle School': 1, College: 2 };
+
+/**
+ * Display order for set names everywhere: official sample sets by division
+ * then set number (Set 2 before Set 10); third-party sets by year, then set
+ * number, then name. Never plain text order.
+ */
+function compareSetNames (a, b) {
+  const an = String(a ?? '');
+  const bn = String(b ?? '');
+  if (an === bn) return 0;
+
+  const ao = parseOfficialSampleSet(an);
+  const bo = parseOfficialSampleSet(bn);
+  if (ao && bo) {
+    const division = (OFFICIAL_DIVISION_ORDER[ao.division] ?? 9) - (OFFICIAL_DIVISION_ORDER[bo.division] ?? 9);
+    if (division !== 0) return division;
+    if (ao.setNumber !== bo.setNumber) return ao.setNumber - bo.setNumber;
+    return naturalCompare(an, bn);
+  }
+  if (ao) return -1;
+  if (bo) return 1;
+
+  const ya = parseYear(an);
+  const yb = parseYear(bn);
+  if (ya !== yb) return (yb ?? -Infinity) - (ya ?? -Infinity);
+
+  const na = setNumberFromName(an);
+  const nb = setNumberFromName(bn);
+  if (na != null && nb != null && na !== nb) return na - nb;
+  return naturalCompare(an, bn);
+}
+
 /**
  * Reduce difficulties on the 1-10 scale to the canonical levels (High School,
  * Middle School, College), in display order.
@@ -134,7 +201,7 @@ function isRecentlyAdded (addedAt, now = Date.now()) {
 
 /** Every set name belonging to a tournament series. */
 function setsInSeries (setList, series) {
-  return (setList || []).filter(name => parseTournament(name) === series);
+  return (setList || []).filter(name => parseTournament(name) === series).sort(compareSetNames);
 }
 
 export {
@@ -148,6 +215,9 @@ export {
   isStandardSetName,
   levelWord,
   setLevel,
+  setNumberFromName,
+  naturalCompare,
+  compareSetNames,
   setsInSeries,
   toLevels
 };

@@ -981,7 +981,7 @@ function renderLobby () {
     const max = Number(y.maxViolations) || 0;
     el.lobbyRules.replaceChildren(
       li('Press Space or Buzz to interrupt, then type your answer and press Enter. A wrong answer puts your table out of that tossup.'),
-      li('Confer on boni in the team chat; the captain answers or passes to a teammate.'),
+      li('Confer on the bonus in the team chat; the captain answers or passes to a teammate.'),
       li(`Stay in fullscreen and on this tab. Leaving locks you out of the current question.${max ? ` ${max} violation${max === 1 ? '' : 's'} disqualify you from the match.` : ''}`),
       li('Copying, printing and screenshots are blocked or reported.'),
       count > 1 ? li(`After tossup ${count - 1} you can challenge any ruling so far.`) : null
@@ -1646,7 +1646,7 @@ function onResult (m) {
   const challengeNext = total > 1 && Number(state.snap?.questionNumber) === total - 1;
   const afterTossup = last ? 'That was the last tossup' : challengeNext ? 'The challenge window is next' : 'Next tossup in a moment';
   state.nextUp = m.kind !== 'bonus'
-    ? (m.outcome === 'correct' ? 'Boni next' : afterTossup)
+    ? (m.outcome === 'correct' ? 'Bonus next' : afterTossup)
     : (count && Number.isInteger(m.bonusIndex) && m.bonusIndex + 1 < count ? 'Next bonus' : afterTossup);
   let title;
   let detail = '';
@@ -1656,7 +1656,7 @@ function onResult (m) {
     detail = `${teamLabel(m.table)}${points ? `, ${points > 0 ? '+' : ''}${points} points` : ', no points'}.`;
   } else if (m.outcome === 'correct') {
     title = `Table ${m.table} takes it`;
-    detail = `${seatCode(m.table, m.seat)} ${seatName(m.table, m.seat)}${points ? `, +${points} points` : ''}. Boni follow.`;
+    detail = `${seatCode(m.table, m.seat)} ${seatName(m.table, m.seat)}${points ? `, +${points} points` : ''}. Bonus follows.`;
   } else {
     title = 'Dead tossup';
     detail = 'No points.';

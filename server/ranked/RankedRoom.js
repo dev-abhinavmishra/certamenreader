@@ -1,6 +1,7 @@
 import TossupRoom from '../multiplayer/TossupRoom.js';
 import getRandomTossups from '../../database/sciencebowlreader/get-random-tossups.js';
 import { recordRankedResult } from '../../database/account-info/ranked.js';
+import { typingSecondsForAnswer } from '../../client/utilities/science-bowl-rules.js';
 import {
   getRankedMode,
   RANKED_BASE_ANSWER_SECONDS,
@@ -117,7 +118,11 @@ class RankedRoom extends TossupRoom {
     const elapsedTenths = this.rankedBuzzStartedAt
       ? Math.floor((Date.now() - this.rankedBuzzStartedAt) / 100)
       : 0;
-    const targetRemaining = (RANKED_TYPING_ANSWER_SECONDS * 10) - elapsedTenths;
+    const typedSeconds = Math.max(
+      RANKED_TYPING_ANSWER_SECONDS,
+      typingSecondsForAnswer(this.tossup?.answer || '', RANKED_BASE_ANSWER_SECONDS)
+    );
+    const targetRemaining = (typedSeconds * 10) - elapsedTenths;
     const extendedTime = Math.max(this.timeRemaining, targetRemaining);
 
     if (extendedTime <= this.timeRemaining) return;

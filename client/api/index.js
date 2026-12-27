@@ -1,4 +1,5 @@
-import { isRecentlyAdded } from '../utilities/set-series.js';
+import { compareSetNames, isRecentlyAdded } from '../utilities/set-series.js';
+import { sanitizeRounds, sortPacketList } from '../utilities/rounds.js';
 
 export default class api {
   static SET_LIST = [];
@@ -50,7 +51,7 @@ export default class api {
         * directedPrompt: String | null
     * }>}
     */
-  static async checkAnswer (answerline, givenAnswer, { category, question, acceptedAnswers, promptAnswers, rejectAnswers } = {}) {
+  static async checkAnswer (answerline, givenAnswer, { category, question, acceptedAnswers, promptAnswers, rejectAnswers, gradingMode } = {}) {
     if (typeof givenAnswer !== 'string' || givenAnswer.trim() === '') {
       return { directive: 'reject', directedPrompt: null };
     }
@@ -61,6 +62,7 @@ export default class api {
     if (Array.isArray(acceptedAnswers)) params.set('acceptedAnswers', JSON.stringify(acceptedAnswers));
     if (Array.isArray(promptAnswers)) params.set('promptAnswers', JSON.stringify(promptAnswers));
     if (Array.isArray(rejectAnswers)) params.set('rejectAnswers', JSON.stringify(rejectAnswers));
+    if (gradingMode === 'strict' || gradingMode === 'regular') params.set('gradingMode', gradingMode);
     return await fetch('/api/check-answer?' + params)
       .then(response => api.readJson(response));
   }
@@ -80,6 +82,26 @@ export default class api {
   }
 
   /**
+   * The actual packet numbers in a set, in number order. Falls back to 1..count
+   * only for an older server that does not send packetNumbers.
+   * @param {String} setName
+   * @returns {Promise<number[]>}
+   */
+  static async getPacketNumbers (setName) {
+    if (setName === undefined || setName === '') {
+      return [];
+    }
+
+    const data = await fetch('/api/num-packets?' + new URLSearchParams({ setName }))
+      .then(response => api.readJson(response));
+    if (Array.isArray(data?.packetNumbers)) {
+      return data.packetNumbers.map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+    }
+    const count = Math.max(0, Number(data?.numPackets) || 0);
+    return Array.from({ length: count }, (_, i) => i + 1);
+  }
+
+  /**
      * @param {String} setName
      * @returns {Promise<{name: string, number: number}[]>} The list of packets in the set.
      */
@@ -90,7 +112,21 @@ export default class api {
 
     return await fetch('/api/packet-list?' + new URLSearchParams({ setName }))
       .then(response => api.readJson(response))
-      .then(data => data.packets);
+      .then(data => sortPacketList(data.packets));
+  }
+
+  /**
+   * The packet list for a set, with an exact-number fallback when the set has
+   * no stored packet name rows.
+   * @param {String} setName
+   * @returns {Promise<{name: string, number: number}[]>}
+   */
+  static async getPacketsForSet (setName) {
+    if (!setName) return [];
+    const packets = await api.getPacketList(setName);
+    if (packets && packets.length > 0) return sortPacketList(packets);
+    const numbers = await api.getPacketNumbers(setName);
+    return numbers.map(number => ({ name: `Packet ${number}`, number }));
   }
 
   /**
@@ -192,30 +228,31 @@ export default class api {
     });
   }
 
-  static reportQuestion (_id, reason, description) {
-    document.getElementById('report-question-submit').disabled = true;
-    fetch('/api/report-question', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ _id, reason, description })
-    }).then(response => {
-      if (response.status === 200) {
-        const reasonSelect = document.getElementById('report-question-reason');
-        if (reasonSelect) reasonSelect.value = 'wrong-category';
-        document.querySelectorAll('.report-question-reason').forEach(input => {
-          input.checked = false;
-        });
-        document.getElementById('report-question-description').value = '';
-        window.alert('Question has been reported.');
-      } else {
-        window.alert('There was an error reporting the question.');
+  static async reportQuestion (_id, reason, description) {
+    const submit = document.getElementById('report-question-submit');
+    if (submit) submit.disabled = true;
+    try {
+      const response = await fetch('/api/report-question', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ _id, reason, description })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.ok === false) {
+        throw new Error(data.error || 'There was an error reporting the question.');
       }
-    }).catch(_error => {
-      window.alert('There was an error reporting the question.');
-    }).finally(() => {
-      document.getElementById('report-question-close').click();
-      document.getElementById('report-question-submit').disabled = false;
-    });
+      const reasonSelect = document.getElementById('report-question-reason');
+      if (reasonSelect) reasonSelect.value = 'wrong-category';
+      document.querySelectorAll('.report-question-reason').forEach(input => {
+        input.checked = false;
+      });
+      const descriptionInput = document.getElementById('report-question-description');
+      if (descriptionInput) descriptionInput.value = '';
+      document.getElementById('report-question-close')?.click();
+      return data;
+    } finally {
+      if (submit) submit.disabled = false;
+    }
   }
 }
 
@@ -257,9 +294,9 @@ for (let attempt = 0; attempt < 2 && !setListResponse; attempt++) {
 if (setListResponse?.authRequired) {
   api.SET_LIST_ERROR = new Error('Authentication required.');
 } else if (setListResponse) {
-  api.SET_LIST = setListResponse.setList || [];
+  api.SET_LIST = (setListResponse.setList || []).slice().sort(compareSetNames);
   api.SET_META = setListResponse.setMeta || {};
-  api.ROUNDS = Array.isArray(setListResponse.rounds) ? setListResponse.rounds : [];
+  api.ROUNDS = sanitizeRounds(setListResponse.rounds);
   api.LEVELS = Array.isArray(setListResponse.levels) && setListResponse.levels.length ? setListResponse.levels : [5, 1];
   api.SET_LIST_ERROR = null;
 }

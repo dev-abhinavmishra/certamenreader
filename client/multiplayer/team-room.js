@@ -7,7 +7,7 @@ import CategoryManager from '../utilities/category-manager.js';
 import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { levelLabel } from '../utilities/levels.js';
 import { initSetSelector } from '../utilities/set-selector.js';
-import { escapeHTML, formatAnswerList, removeParentheses } from '../utilities/strings.js';
+import { escapeHTML, formatAnswerReveal, removeParentheses } from '../utilities/strings.js';
 import {
   flipLayout,
   nudgeElement,
@@ -472,13 +472,12 @@ function appendHistoryCard (t, verdict) {
   if (!t || Object.keys(t).length === 0) return;
 
   const rawAnswer = t.answer || '';
-  const shortAnswer = stripHtmlToText(removeParentheses(rawAnswer)) || 'Question';
   const questionPreview = stripHtmlToText(t.question);
   const diff = t.set?.difficulty ?? t.difficulty;
   const levelText = levelLabel(diff) || '';
 
   const li = document.createElement('li');
-  li.className = 'mp-hist-card';
+  li.className = 'mp-hist-card mp-hist-card--tossup';
 
   const hdr = document.createElement('div');
   hdr.className = 'mp-hist-card__hdr';
@@ -489,10 +488,10 @@ function appendHistoryCard (t, verdict) {
   toggleBtn.setAttribute('aria-expanded', 'false');
   toggleBtn.innerHTML = `
     <span class="mp-hist-card__title-row">
-      <span class="mp-hist-card__title">${escapeHTML(shortAnswer)}</span>
+      <span class="mp-hist-card__kind">Toss-up</span>
+      <span class="mp-hist-card__title">${escapeHTML(questionPreview || 'Question')}</span>
       <span class="mp-hist-card__chev" aria-hidden="true">▾</span>
     </span>
-    ${questionPreview ? `<span class="mp-hist-card__preview">${escapeHTML(questionPreview)}</span>` : ''}
   `;
   hdr.appendChild(toggleBtn);
 
@@ -506,9 +505,22 @@ function appendHistoryCard (t, verdict) {
 
   const body = document.createElement('div');
   body.className = 'mp-hist-card__body';
+  const yourAnswer = verdict && (verdict.givenAnswer || verdict.username)
+    ? `<div class="mp-hist-section mp-hist-section--yours">
+        <span class="mp-hist-label">Your answer${verdict.username ? ` · ${escapeHTML(verdict.username)}` : ''}</span>
+        <div class="mp-hist-value">${escapeHTML(verdict.givenAnswer || '(no answer)')}${verdict.directive === 'accept' ? ' · Correct' : verdict.directive === 'reject' ? ' · Incorrect' : ''}</div>
+      </div>`
+    : '';
   body.innerHTML = `
-    <div class="mp-hist-card__question">${t.question || ''}</div>
-    <div class="mp-hist-card__answer"><strong>ANSWER:</strong> ${formatAnswerList(rawAnswer, t.acceptedAnswers, t.matchedAnswerIndex)}</div>
+    <div class="mp-hist-section">
+      <span class="mp-hist-label">Question</span>
+      <div class="mp-hist-card__question">${t.question || ''}</div>
+    </div>
+    ${yourAnswer}
+    <div class="mp-hist-section mp-hist-section--correct">
+      <span class="mp-hist-label">Correct answer</span>
+      <div class="mp-hist-card__answer mp-hist-value">${formatAnswerReveal(rawAnswer, t.acceptedAnswers, t.matchedAnswerIndex)}</div>
+    </div>
   `;
 
   bodyInner.appendChild(body);
@@ -741,6 +753,7 @@ socket.addEventListener('message', (event) => {
       clearTimerDisplay();
       document.getElementById('reading-speed').value = data.readingSpeed ?? 50;
       document.getElementById('reading-speed-display').textContent = data.readingSpeed ?? 50;
+      document.getElementById('grading-mode').value = data.gradingMode === 'strict' ? 'strict' : 'regular';
       syncToggleVisuals();
 
       if (data.questionProgress === 0) setBarPhase('idle');
@@ -774,7 +787,7 @@ socket.addEventListener('message', (event) => {
         minYear: data.minYear,
         maxYear: data.maxYear
       });
-      document.getElementById('toggle-standard-only').checked = Boolean(data.standardOnly);
+      document.getElementById('grading-mode').value = data.gradingMode === 'strict' ? 'strict' : 'regular';
       syncToggleVisuals();
       break;
     }
@@ -918,7 +931,7 @@ socket.addEventListener('message', (event) => {
       state.lockedTeams.clear();
       ensureQuestionElement().innerHTML = data.question;
       answerEl.dataset.rawAnswer = data.answer;
-      answerEl.innerHTML = 'ANSWER: ' + formatAnswerList(data.answer, data.acceptedAnswers, data.matchedAnswerIndex);
+      answerEl.innerHTML = 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex);
       setReveal(answerRevealEl, true);
       renderTeams();
       setBarPhase('resolved');
@@ -997,7 +1010,12 @@ socket.addEventListener('message', (event) => {
       if (data.reason === 'private-set-cleared') {
         showToast('Private upload cleared because another player joined.', { type: 'info' });
       }
-      setSelector?.setState({ setName: data.value || '', setNames: names });
+      const nextState = { setName: data.value || '', setNames: names };
+      if (Array.isArray(data.packetNumbers)) {
+        nextState.packetNumbers = data.packetNumbers;
+        nextState.rounds = [];
+      }
+      setSelector?.setState(nextState);
       break;
     }
 
@@ -1025,8 +1043,8 @@ socket.addEventListener('message', (event) => {
       if (state.barPhase === 'reading') setBarPhase('reading');
       break;
 
-    case 'toggle-standard-only':
-      document.getElementById('toggle-standard-only').checked = Boolean(data.standardOnly);
+    case 'grading-mode':
+      document.getElementById('grading-mode').value = data.gradingMode === 'strict' ? 'strict' : 'regular';
       syncToggleVisuals();
       break;
 
@@ -1128,8 +1146,8 @@ document.getElementById('reading-speed').addEventListener('change', function () 
 document.getElementById('toggle-skip').addEventListener('click', function () {
   send({ type: 'toggle-skip', skip: this.checked });
 });
-document.getElementById('toggle-standard-only').addEventListener('click', function () {
-  send({ type: 'toggle-standard-only', standardOnly: this.checked });
+document.getElementById('grading-mode').addEventListener('change', function () {
+  send({ type: 'grading-mode', gradingMode: this.value === 'strict' ? 'strict' : 'regular' });
 });
 document.getElementById('toggle-timer').addEventListener('click', function () {
   send({ type: 'toggle-timer', timer: this.checked });
@@ -1201,13 +1219,7 @@ document.addEventListener('keydown', (e) => {
 // ── Unified Set Picker ──────────────────────────────────────────────────────
 async function fetchPacketsForSet (setName) {
   if (!setName) return [];
-  let packets = await api.getPacketList(setName);
-  if (!packets || packets.length === 0) {
-    const numPackets = await api.getNumPackets(setName);
-    packets = [];
-    for (let i = 1; i <= numPackets; i++) packets.push({ name: `Packet ${i}`, number: i });
-  }
-  return packets;
+  return await api.getPacketsForSet(setName);
 }
 
 setSelector = initSetSelector({

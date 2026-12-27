@@ -2,7 +2,7 @@ import star from '../../auth/star.js';
 import api from '../../api/index.js';
 import { getBonusPartLabel } from '../../utilities/index.js';
 import { clearLoadingTimer, renderLoadError, renderLoading, setReveal, showToast, skeletonMarkup } from '../../utilities/motion.js';
-import { formatAnswerline } from '../../utilities/strings.js';
+import { formatAnswerReveal } from '../../utilities/strings.js';
 import { roundLabel, roundPageUrl } from '../../utilities/rounds.js';
 
 const STAR_FILLED = `
@@ -25,16 +25,24 @@ function renderBonus (bonus) {
   let cardBody = '';
   for (let i = 0; i < bonus.parts.length; i++) {
     cardBody += `
-      <hr>
-      <p>${getBonusPartLabel(bonus, i)} ${bonus.parts[i]}</p>
-      <div><strong>ANSWER:</strong> ${formatAnswerline(bonus.answers[i])}</div>
+      <div class="hist-bonus-part">
+        <div class="hist-section">
+          <span class="hist-label">Bonus part ${i + 1} ${getBonusPartLabel(bonus, i)}</span>
+          <div class="hist-question-text">${bonus.parts[i]}</div>
+        </div>
+        <div class="hist-section hist-section--correct">
+          <span class="hist-label">Correct answer</span>
+          <div class="hist-answer-text">${formatAnswerReveal(bonus.answers[i], bonus.acceptedAnswers?.[i])}</div>
+        </div>
+      </div>
     `;
   }
 
   return `
-    <div class="card">
-      <div class="card-body">
-        ${bonus.leadin ? `<p>${bonus.leadin}</p>` : ''}
+    <div class="card hist-card hist-card--bonus">
+      <div class="card-body hist-card__body">
+        <span class="hist-kind hist-kind--bonus">Bonus</span>
+        ${bonus.leadin ? `<div class="hist-section"><span class="hist-label">Lead-in</span><div class="hist-question-text">${bonus.leadin}</div></div>` : ''}
         ${cardBody}
       </div>
     </div>
@@ -60,22 +68,28 @@ async function loadStarredTossups () {
     }
 
     tossupList.innerHTML = tossups.map(tossup => `
-      <div class="card mb-2">
+      <div class="card mb-2 hist-card hist-card--tossup">
         <div class="card-header d-flex justify-content-between align-items-center gap-2">
-          <b class="clickable" data-bs-toggle="collapse" data-bs-target="#question-${tossup._id}" aria-expanded="true">
-            ${tossup.set.name} | ${tossup.category} | ${tossup.subcategory} ${tossup.alternate_subcategory ? ' (' + tossup.alternate_subcategory + ')' : ''} | ${tossup.difficulty}
+          <b class="clickable hist-card__head" data-bs-toggle="collapse" data-bs-target="#question-${tossup._id}" aria-expanded="true">
+            <span class="hist-kind hist-kind--tossup">Toss-up</span>
+            <span class="hist-preview">${tossup.set.name} | ${tossup.category} | ${tossup.subcategory} ${tossup.alternate_subcategory ? ' (' + tossup.alternate_subcategory + ')' : ''} | ${tossup.difficulty}</span>
           </b>
           <button type="button" class="btn btn-link p-1 clickable selected star-toggle-btn" id="star-tossup-${tossup._id}" aria-label="Unstar tossup">
             ${STAR_FILLED}
           </button>
         </div>
         <div class="card-container collapse show" id="question-${tossup._id}">
-          <div class="card-body">
-            <span>${tossup.question}</span>&nbsp;
-            <hr>
-            <div><b>ANSWER:</b> ${formatAnswerline(tossup.formatted_answer ?? tossup.answer)}</div>
+          <div class="card-body hist-card__body">
+            <div class="hist-section">
+              <span class="hist-label">Question</span>
+              <div class="hist-question-text">${tossup.question}</div>
+            </div>
+            <div class="hist-section hist-section--correct">
+              <span class="hist-label">Correct answer</span>
+              <div class="hist-answer-text">${formatAnswerReveal(tossup.formatted_answer ?? tossup.answer, tossup.acceptedAnswers)}</div>
+            </div>
             <div class="mt-3">
-              <button type="button" class="btn btn-sm btn-outline-secondary m-pressable" id="show-boni-${tossup._id}" aria-expanded="false">Show boni</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary m-pressable" id="show-boni-${tossup._id}" aria-expanded="false">Show bonus</button>
               <div class="m-reveal mt-2" id="bonus-reveal-${tossup._id}" data-open="false" aria-hidden="true">
                 <div class="m-reveal__inner">
                   <div class="pt-1" id="bonus-for-${tossup._id}"></div>
@@ -120,7 +134,7 @@ async function loadStarredTossups () {
         if (loaded) {
           const opening = reveal.dataset.open !== 'true';
           setReveal(reveal, opening);
-          button.textContent = opening ? 'Hide boni' : 'Show boni';
+          button.textContent = opening ? 'Hide bonus' : 'Show bonus';
           button.setAttribute('aria-expanded', opening ? 'true' : 'false');
           return;
         }
@@ -138,7 +152,7 @@ async function loadStarredTossups () {
           );
           container.innerHTML = renderBonus(bonus);
           loaded = true;
-          button.textContent = 'Hide boni';
+          button.textContent = 'Hide bonus';
         } catch (_error) {
           renderLoadError(container, {
             title: 'Could not load linked bonus',
@@ -148,7 +162,7 @@ async function loadStarredTossups () {
               button.click();
             }
           });
-          button.textContent = 'Hide boni';
+          button.textContent = 'Hide bonus';
         } finally {
           button.disabled = false;
         }

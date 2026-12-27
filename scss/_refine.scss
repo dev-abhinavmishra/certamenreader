@@ -1099,3 +1099,226 @@ html body #set-modal .sb-seg--name:focus-within {
   html body .buzz-choice:active,
   html body .toggle-row:active .toggle-switch { transform: none !important; }
 }
+
+/* Question history / review layout: clear labels and spacing between the
+   question, the player's answer, and the correct answer. */
+.hist-card {
+    margin-bottom: 0.75rem;
+}
+.hist-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+.hist-kind {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.hist-kind--tossup {
+    background: rgba(13, 110, 253, 0.14);
+    color: #0a58ca;
+}
+.hist-kind--bonus {
+    background: rgba(25, 135, 84, 0.16);
+    color: #146c43;
+}
+[data-theme="dark"] .hist-kind--tossup { color: #8fb8ff; background: rgba(13, 110, 253, 0.25); }
+[data-theme="dark"] .hist-kind--bonus { color: #8fe0b4; background: rgba(25, 135, 84, 0.25); }
+.hist-preview {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    min-width: 0;
+}
+.hist-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+.hist-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+}
+.hist-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted, #667085);
+}
+.hist-question-text {
+    line-height: 1.55;
+}
+.hist-answer-text {
+    font-weight: 600;
+    line-height: 1.45;
+    word-break: break-word;
+}
+.hist-section--correct {
+    padding: 0.55rem 0.75rem;
+    border-left: 3px solid var(--bs-success, #198754);
+    border-radius: 0.35rem;
+    background: rgba(25, 135, 84, 0.07);
+}
+.hist-bonus-part {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--bs-border-color, rgba(0, 0, 0, 0.12));
+}
+.hist-bonus-part:first-of-type {
+    padding-top: 0;
+    border-top: 0;
+}
+.hist-card .card-body .card-answer-text {
+    margin-top: 0;
+}
+.hist-bonus-part .card-answer-text {
+    margin-top: 0;
+}
+
+/* Multiplayer / team room history cards */
+.mp-hist-card--tossup .mp-hist-card__toggle {
+    width: 100%;
+    text-align: left;
+}
+.mp-hist-card__kind {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(13, 110, 253, 0.14);
+    color: #0a58ca;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    flex: none;
+}
+[data-theme="dark"] .mp-hist-card__kind { color: #8fb8ff; background: rgba(13, 110, 253, 0.25); }
+.mp-hist-card__title {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.mp-hist-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+.mp-hist-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+}
+.mp-hist-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted, #667085);
+}
+.mp-hist-value {
+    line-height: 1.5;
+    word-break: break-word;
+}
+.mp-hist-section--yours {
+    padding: 0.5rem 0.7rem;
+    border-left: 3px solid var(--bs-warning, #ffc107);
+    border-radius: 0.35rem;
+    background: rgba(255, 193, 7, 0.08);
+}
+.mp-hist-section--correct {
+    padding: 0.55rem 0.75rem;
+    border-left: 3px solid var(--bs-success, #198754);
+    border-radius: 0.35rem;
+    background: rgba(25, 135, 84, 0.07);
+}
+.mp-hist-card__body .mp-hist-card__answer {
+    margin-top: 0;
+}
+
+/* Minor history entries in solo reader */
+.hist-buzz {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid var(--bs-border-color, rgba(0, 0, 0, 0.12));
+    border-radius: 0.5rem;
+    margin-bottom: 0.45rem;
+    list-style: none;
+}
+.hist-buzz__head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+.hist-tag {
+    display: inline-flex;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+.hist-tag--correct { background: rgba(25, 135, 84, 0.16); color: #146c43; }
+.hist-tag--incorrect { background: rgba(220, 53, 69, 0.16); color: #b02a37; }
+.hist-buzz__answer { font-weight: 600; word-break: break-word; }
+
+/* Select settings in timer rows */
+.timer-field--select {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.3rem;
+}
+.timer-field--select select {
+    width: 100%;
+}
+
+@media (max-width: 576px) {
+    .hist-card__body,
+    .mp-hist-card__body {
+        gap: 0.8rem;
+    }
+    .hist-section--correct,
+    .mp-hist-section--correct,
+    .mp-hist-section--yours {
+        padding: 0.5rem 0.6rem;
+    }
+    .hist-card .card-footer,
+    .mp-hist-card .card-footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+    }
+    .hist-card .card-footer .float-end,
+    .mp-hist-card .card-footer .float-end {
+        float: none !important;
+    }
+}

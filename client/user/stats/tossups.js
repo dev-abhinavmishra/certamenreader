@@ -1,4 +1,4 @@
-import { formatAnswerline, escapeHTML, sanitizeHTML } from '../../utilities/strings.js';
+import { formatAnswerReveal, escapeHTML, sanitizeHTML } from '../../utilities/strings.js';
 import { roundLabel, roundPageUrl } from '../../utilities/rounds.js';
 import { initBreakdown, percent, percentCell } from './breakdown.js';
 
@@ -21,7 +21,7 @@ function showBestBuzz (buzz) {
       `Read position ${Number(celerity).toFixed(3)}`
     ].join(' · ')}</p>
     <div class="stats-best__question">${sanitizeHTML(tossup.question.slice(0, at))} <span class="text-highlight">(#)</span> ${sanitizeHTML(tossup.question.slice(at))}</div>
-    <div class="stats-best__answer"><b>Answer</b> ${formatAnswerline(tossup.answer)}</div>`;
+    <div class="stats-best__answer"><b>Correct answer</b> ${formatAnswerReveal(tossup.answer, tossup.acceptedAnswers)}</div>`;
 }
 
 initBreakdown({

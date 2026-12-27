@@ -8,6 +8,7 @@ const MAX_QUESTION_LENGTH = 4000;
 
 router.get('/', (req, res) => {
   const { answerline, givenAnswer, category, question } = req.query;
+  const gradingMode = req.query.gradingMode === 'strict' ? 'strict' : 'regular';
   // acceptedAnswers / promptAnswers / rejectAnswers: JSON arrays, when the question's answers are split into a list.
   const list = name => {
     try {
@@ -27,7 +28,8 @@ router.get('/', (req, res) => {
     question: typeof question === 'string' ? question.slice(0, MAX_QUESTION_LENGTH) : undefined,
     acceptedAnswers: list('acceptedAnswers'),
     promptAnswers: list('promptAnswers'),
-    rejectAnswers: list('rejectAnswers')
+    rejectAnswers: list('rejectAnswers'),
+    gradingMode
   });
   res.json({ directive, directedPrompt, matchedIndex });
 });

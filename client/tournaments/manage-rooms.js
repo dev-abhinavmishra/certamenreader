@@ -942,7 +942,7 @@ export function mountRooms (ctx) {
   async function pauseRoom (m) {
     const ok = await confirmDialog({
       title: `Pause Room ${m.room}?`,
-      body: 'It pauses once the current question and its boni are over.',
+      body: 'It pauses once the current question and its bonus are over.',
       confirmLabel: 'Pause'
     });
     if (!ok) return;

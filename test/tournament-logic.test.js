@@ -96,7 +96,7 @@ mocha.describe('tournament rules', () => {
     assert.equal(result.score, 10);
   });
 
-  mocha.it('pairs boni with their tossup, part by part', () => {
+  mocha.it('pairs bonus with its tossup, part by part', () => {
     const questions = buildRoundQuestions(
       [
         { _id: 2, number: 2, question: '<b>Second</b> tossup &amp; more', answer: 'B' },

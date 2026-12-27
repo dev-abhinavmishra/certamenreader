@@ -8,13 +8,14 @@ import { DEFAULT_MIN_YEAR, DEFAULT_MAX_YEAR } from '../../constants.js';
 import getRandomTossups from '../../database/sciencebowlreader/get-random-tossups.js';
 import getSet from '../../database/sciencebowlreader/get-set.js';
 import getSetList from '../../database/sciencebowlreader/get-set-list.js';
-import getNumPackets from '../../database/sciencebowlreader/get-num-packets.js';
+import getNumPackets, { getPacketNumbers } from '../../database/sciencebowlreader/get-num-packets.js';
 import getAvailableLevels from '../../database/sciencebowlreader/get-available-levels.js';
 import { isPrivateSetOwner, privateSetOwner } from '../../database/sciencebowlreader/set-privacy.js';
 
 import { insertTokensIntoHTML } from '../../client/utilities/insert-tokens-into-html.js';
 import { sanitizeRounds } from '../../client/utilities/rounds.js';
 import { expandDifficultyFilter } from '../../client/utilities/levels.js';
+import { typingSecondsForAnswer } from '../../client/utilities/science-bowl-rules.js';
 
 import checkAnswer from '../../lib/answer-checker.js';
 
@@ -142,18 +143,14 @@ export default class TossupRoom {
       difficulties: difficulties ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
       minYear: DEFAULT_MIN_YEAR,
       maxYear: DEFAULT_MAX_YEAR,
-      packetNumbers: [
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-        21, 22, 23, 24
-      ],
+      packetNumbers: [],
       setName: setName ?? '',
       setNames: setName ? [setName] : [],
       alternateSubcategories,
       categories,
       subcategories,
       rounds: [],
-      reverse: true, // used for `database.getSet`
-      standardOnly: false
+      reverse: true // used for `database.getSet`
     };
 
     this.settings = {
@@ -163,7 +160,8 @@ export default class TossupRoom {
       readingSpeed: 50,
       selectBySetName: false,
       skip: false,
-      timer: true
+      timer: true,
+      gradingMode: 'regular'
     };
 
     this.rateLimitExceeded = new Set();
@@ -286,7 +284,8 @@ export default class TossupRoom {
         rebuzz: this.settings.rebuzz,
         selectBySetName: this.settings.selectBySetName,
         skip: this.settings.skip,
-        timer: this.settings.timer
+        timer: this.settings.timer,
+        gradingMode: this.settings.gradingMode
       })
     );
 
@@ -483,16 +482,17 @@ export default class TossupRoom {
 
       case 'packet-number':
         if (!this.query.setName) return;
-        allowedPacketNumbers = await getNumPackets(this.query.setName);
+        allowedPacketNumbers = await getPacketNumbers(this.query.setName);
         if (
+          !Array.isArray(message.value) ||
           message.value.some(
             (value) =>
               typeof value !== 'number' ||
-              value < 1 ||
-              value > allowedPacketNumbers
+              !allowedPacketNumbers.includes(value)
           )
         ) { return; }
 
+        message.value = [...new Set(message.value)].sort((a, b) => a - b);
         this.adjustQuery(['packetNumbers'], [message.value]);
         this.sendSocketMessage({
           type: 'packet-number',
@@ -545,24 +545,31 @@ export default class TossupRoom {
         }
 
         message.value = message.setNames.length === 1 ? message.setNames[0] : '';
-        allowedPacketNumbers = message.value ? await getNumPackets(message.value) : 0;
+        allowedPacketNumbers = message.value ? await getPacketNumbers(message.value) : [];
         if (!message.value) {
           message.packetNumbers = [];
         } else if (!message.packetNumbers?.length) {
-          // No packets named means the whole set.
-          message.packetNumbers = Array.from({ length: allowedPacketNumbers }, (_, i) => i + 1);
+          // No packets named means the whole set: use the real packet numbers,
+          // not 1..count (sparse sets skip rounds).
+          message.packetNumbers = allowedPacketNumbers.slice();
         }
+        message.packetNumbers = [...new Set((Array.isArray(message.packetNumbers) ? message.packetNumbers : []).map(Number))]
+          .sort((a, b) => a - b);
         if (
           message.packetNumbers.some(
-            (num) => num > allowedPacketNumbers || num < 1
+            (num) => !allowedPacketNumbers.includes(num)
           )
         ) { return; }
 
+        // A multi-set round filter must not hide early rounds after one set is
+        // chosen. Single-set rounds are picked with packetNumbers instead.
+        this.query.rounds = [];
         this.sendSocketMessage({
           type: 'set-name',
           username: this.players[userId].username,
           value: message.value,
-          setNames: message.setNames
+          setNames: message.setNames,
+          packetNumbers: message.packetNumbers
         });
         this.adjustQuery(
           ['setName', 'setNames', 'packetNumbers'],
@@ -602,15 +609,15 @@ export default class TossupRoom {
         });
         break;
 
-      case 'toggle-standard-only':
-        this.query.standardOnly = message.standardOnly;
+      case 'grading-mode': {
+        this.settings.gradingMode = message.gradingMode === 'strict' ? 'strict' : 'regular';
         this.sendSocketMessage({
-          type: 'toggle-standard-only',
-          standardOnly: message.standardOnly,
+          type: 'grading-mode',
+          gradingMode: this.settings.gradingMode,
           username: this.players[userId].username
         });
-        this.adjustQuery(['standardOnly'], [message.standardOnly]);
         break;
+      }
 
       case 'toggle-timer':
         if (this.settings.public) {
@@ -787,9 +794,6 @@ export default class TossupRoom {
       } else {
         this.tossup = this.setCache.pop();
         this.questionNumber = this.tossup.number;
-        this.query.packetNumbers = this.query.packetNumbers.filter(
-          (packetNumber) => packetNumber >= this.tossup.packet.number
-        );
       }
     } else {
       if (this.randomQuestionCache.length === 0) {
@@ -851,9 +855,13 @@ export default class TossupRoom {
       word: '(#)'
     });
 
-    this.startServerTimer(this.ANSWER_TIME_LIMIT * 10, () => {
+    this.startServerTimer(this.answerTimeTenths(), () => {
       this.giveAnswer(userId, this.liveAnswer);
     }, 'answer');
+  }
+
+  answerTimeTenths () {
+    return typingSecondsForAnswer(this.tossup?.answer || '', this.ANSWER_TIME_LIMIT) * 10;
   }
 
   createPlayer (userId) {
@@ -895,7 +903,8 @@ export default class TossupRoom {
         question: this.tossup.question,
         acceptedAnswers: this.tossup.acceptedAnswers,
         promptAnswers: this.tossup.promptAnswers,
-        rejectAnswers: this.tossup.rejectAnswers
+        rejectAnswers: this.tossup.rejectAnswers,
+        gradingMode: this.settings.gradingMode
       })
       : { directive: 'reject', directedPrompt: undefined };
     // Which listed answer was matched, so the reveal can show the others.
@@ -930,7 +939,7 @@ export default class TossupRoom {
         }
         break;
       case 'prompt':
-        this.startServerTimer(this.ANSWER_TIME_LIMIT * 10, () => {
+        this.startServerTimer(this.answerTimeTenths(), () => {
           this.giveAnswer(userId, this.liveAnswer);
         }, 'answer');
     }
@@ -1134,6 +1143,7 @@ export default class TossupRoom {
           username: 'Room',
           value: '',
           setNames: [],
+          packetNumbers: [],
           reason: 'private-set-cleared'
         });
         return true;

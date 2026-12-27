@@ -1,6 +1,7 @@
 import { sets } from './collections.js';
 import { getBuiltInSetInfo, getBuiltInSetList } from '../../server/nsb-packets.js';
 import { levelValueForSet } from '../../client/utilities/levels.js';
+import { compareSetNames } from '../../client/utilities/set-series.js';
 
 /**
  * @param {string | null} [username] - the verified username of the requester.
@@ -63,7 +64,8 @@ async function getSetList (username = null) {
       setMeta[name] = { ...(setMeta[name] || {}), level };
     }
   }
-  return { setList, setMeta };
+  const orderedSetList = setList.slice().sort(compareSetNames);
+  return { setList: orderedSetList, setMeta };
 }
 
 export default getSetList;

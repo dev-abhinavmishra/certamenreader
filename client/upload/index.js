@@ -189,7 +189,7 @@ document.getElementById('preview-btn').addEventListener('click', async () => {
 
     if (data.questions && data.questions.length > 0) {
       html += '<div class="table-responsive"><table class="table table-sm table-striped">';
-      html += '<thead><tr><th>#</th><th>Round</th><th>Question</th><th>Answer</th><th>Category</th><th>Boni</th></tr></thead><tbody>';
+      html += '<thead><tr><th>#</th><th>Round</th><th>Question</th><th>Answer</th><th>Category</th><th>Bonus</th></tr></thead><tbody>';
       for (const q of data.questions) {
         const truncQ = q.question.length > 200
           ? q.question.substring(0, 200) + '...'

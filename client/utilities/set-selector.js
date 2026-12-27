@@ -11,7 +11,7 @@
 //   - Clean "Your Private Uploads" grouping & multiplayer solo-only guardrails
 //   - Keyboard ergonomics: `/` search, `Escape` closes active dropdown first then bubble, `Enter` applies
 
-import { roundLabel, sanitizeRounds } from './rounds.js';
+import { roundLabel, sanitizeRounds, sortPacketList } from './rounds.js';
 import { LEVEL_ORDER, levelLabel, levelShort, levelValue } from './levels.js';
 import {
   parseTournament,
@@ -22,6 +22,7 @@ import {
   isStandardSetName,
   levelWord,
   setLevel,
+  compareSetNames,
   toLevels
 } from './set-series.js';
 import {
@@ -102,6 +103,7 @@ export function initSetSelector (opts = {}) {
   };
 
   const allowGenericRounds = Boolean(showRoundsFilter ?? showGenericRounds ?? false);
+  const orderedRoundLabels = sanitizeRounds(availableRoundLabels);
   const modal = document.getElementById('set-modal');
   if (!modal) {
     return {
@@ -449,8 +451,17 @@ export function initSetSelector (opts = {}) {
   }
 
   function setSelectedSetNames (names) {
-    state.setNames = normalizeSetNames(names);
+    state.setNames = normalizeSetNames(names).sort(compareSetNames);
     state.setName = state.setNames.length === 1 ? state.setNames[0] : '';
+  }
+
+  // A single set uses its own packet/round picker; a leftover multi-set round
+  // filter would hide the other rounds when the player starts that set.
+  function clearRoundsForSingleSet ({ emit = true } = {}) {
+    if (selectedSetNames().length !== 1 || !Array.isArray(state.rounds) || state.rounds.length === 0) return false;
+    state.rounds = [];
+    if (emit) callbacks.onRoundsChange?.([]);
+    return true;
   }
 
   function selectionSummary (noneLabel = noneSelectedText) {
@@ -494,12 +505,13 @@ export function initSetSelector (opts = {}) {
   }
 
   setSelectedSetNames(state.setNames || state.setName);
+  clearRoundsForSingleSet();
 
   // ── Bounds, Summary Readouts & Sliding Segment Highlight ──────────────────
   function rebuildBounds () {
     renderLevelOptions();
-    if (availableRoundLabels.length) {
-      state.rounds = sanitizeRounds(state.rounds).filter(round => availableRoundLabels.includes(round));
+    if (orderedRoundLabels.length) {
+      state.rounds = sanitizeRounds(state.rounds).filter(round => orderedRoundLabels.includes(round));
     }
     const years = allSets.map(parseYear).filter(y => y != null);
     minYearBound = years.length ? Math.min(...years) : 2010;
@@ -719,9 +731,7 @@ export function initSetSelector (opts = {}) {
     const day = name => String(addedAt?.(name) ?? '').slice(0, 10);
     return names.slice().sort((a, b) =>
       day(b).localeCompare(day(a)) ||
-      (parseYear(b) ?? 0) - (parseYear(a) ?? 0) ||
-      parseTournament(a).localeCompare(parseTournament(b)) ||
-      (LEVEL_ORDER[levelOfSet(a)] ?? 9) - (LEVEL_ORDER[levelOfSet(b)] ?? 9));
+      compareSetNames(a, b));
   }
 
   function makeNewSection (newSets) {
@@ -928,7 +938,7 @@ export function initSetSelector (opts = {}) {
       `;
       const grid = document.createElement('div');
       grid.className = 'sb-sets-grid';
-      for (const name of privateSets.sort((a, b) => a.localeCompare(b))) {
+      for (const name of privateSets.sort(compareSetNames)) {
         grid.appendChild(makeSetPill(name));
       }
       privSec.appendChild(grid);
@@ -958,15 +968,7 @@ export function initSetSelector (opts = {}) {
       const found = [...standardSets, ...officialSets, ...nonStandardPublic];
       const sortedSets = activeScope === 'new'
         ? sortNewSets(found)
-        : found.sort((a, b) => {
-          const yb = parseYear(b) ?? -Infinity;
-          const ya = parseYear(a) ?? -Infinity;
-          if (yb !== ya) return yb - ya;
-          const da = LEVEL_ORDER[levelOfSet(a)] ?? 9;
-          const db = LEVEL_ORDER[levelOfSet(b)] ?? 9;
-          if (da !== db) return da - db;
-          return a.localeCompare(b);
-        });
+        : found.slice().sort(compareSetNames);
 
       if (sortedSets.length > 0) {
         const sec = document.createElement('div');
@@ -1015,11 +1017,7 @@ export function initSetSelector (opts = {}) {
       officialSec.innerHTML = `<div class="sb-section__hdr"><span class="sb-section__title">DOE National Science Bowl sample packets</span><span class="sb-panel-meta">${officialSets.length}</span></div>`;
       const grid = document.createElement('div');
       grid.className = 'sb-sets-grid';
-      for (const name of officialSets.slice().sort((a, b) => {
-        const sa = parseOfficialSampleSet(a);
-        const sb = parseOfficialSampleSet(b);
-        return (sa?.division || '').localeCompare(sb?.division || '') || (sa?.setNumber || 0) - (sb?.setNumber || 0);
-      })) {
+      for (const name of officialSets.slice().sort(compareSetNames)) {
         grid.appendChild(makeSetPill(name));
       }
       const note = document.createElement('p');
@@ -1036,7 +1034,7 @@ export function initSetSelector (opts = {}) {
       otherSec.innerHTML = `<div class="sb-section__hdr"><span class="sb-section__title">Other Sets</span><span class="sb-panel-meta">${nonStandardPublic.length}</span></div>`;
       const grid = document.createElement('div');
       grid.className = 'sb-sets-grid';
-      for (const name of nonStandardPublic.sort((a, b) => a.localeCompare(b))) {
+      for (const name of nonStandardPublic.sort(compareSetNames)) {
         grid.appendChild(makeSetPill(name));
       }
       otherSec.appendChild(grid);
@@ -1330,14 +1328,7 @@ export function initSetSelector (opts = {}) {
     const sorted = filtered.slice().sort((a, b) => {
       const pa = isPrivate?.(a) ? 0 : 1;
       const pb = isPrivate?.(b) ? 0 : 1;
-      if (pa !== pb) return pa - pb;
-      const yb = parseYear(b) ?? -Infinity;
-      const ya = parseYear(a) ?? -Infinity;
-      if (yb !== ya) return yb - ya;
-      const da = LEVEL_ORDER[levelOfSet(a)] ?? 9;
-      const db = LEVEL_ORDER[levelOfSet(b)] ?? 9;
-      if (da !== db) return da - db;
-      return a.localeCompare(b);
+      return (pa - pb) || compareSetNames(a, b);
     });
 
     const grid = document.createElement('div');
@@ -1388,6 +1379,7 @@ export function initSetSelector (opts = {}) {
     const next = selectedSetNames().filter(n => !target.includes(n));
     if (selected) next.push(...target);
     setSelectedSetNames(next);
+    clearRoundsForSingleSet();
     state.packetNumbers = [];
     renderAllViews();
     refreshCurrent();
@@ -1412,7 +1404,7 @@ export function initSetSelector (opts = {}) {
       try {
         const list = (await fetchPackets(setName, { forceRetry })) || [];
         if (reqId !== packetRequestId) return;
-        cachedPackets = list;
+        cachedPackets = sortPacketList(list);
         clearLoadingTimer(packetsEl);
         renderPackets();
       } catch {
@@ -1431,8 +1423,8 @@ export function initSetSelector (opts = {}) {
     // Case B: 0 or 2+ sets selected + caller enables the data-driven round strip
     packetRequestId++;
     cachedPackets = [];
-    if (allowGenericRounds && availableRoundLabels.length > 0) {
-      state.rounds = sanitizeRounds(state.rounds).filter(round => availableRoundLabels.includes(round));
+    if (allowGenericRounds && orderedRoundLabels.length > 0) {
+      state.rounds = sanitizeRounds(state.rounds).filter(round => orderedRoundLabels.includes(round));
       roundsTitleEl.textContent = 'Rounds';
       packetsAllBtn.dataset.mode = 'rounds';
       setReveal(roundsRevealEl, true);
@@ -1479,7 +1471,9 @@ export function initSetSelector (opts = {}) {
         const isOn = chip.dataset.on === 'true';
         chip.dataset.on = isOn ? 'false' : 'true';
         const numbers = Array.from(packetsEl.querySelectorAll('.sb-round-chip[data-on="true"]'))
-          .map(el => parseInt(el.dataset.packetNumber, 10));
+          .map(el => parseInt(el.dataset.packetNumber, 10))
+          .filter(Number.isFinite)
+          .sort((x, y) => x - y);
         state.packetNumbers = numbers;
         updatePacketsToggleLabel();
         refreshOpener();
@@ -1494,7 +1488,7 @@ export function initSetSelector (opts = {}) {
   function renderGenericRounds () {
     packetsEl.innerHTML = '';
     const active = new Set(state.rounds || []);
-    for (const round of availableRoundLabels) {
+    for (const round of orderedRoundLabels) {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'sb-round-chip m-pressable';
@@ -1504,8 +1498,8 @@ export function initSetSelector (opts = {}) {
       chip.addEventListener('click', () => {
         const isOn = chip.dataset.on === 'true';
         chip.dataset.on = isOn ? 'false' : 'true';
-        const rounds = Array.from(packetsEl.querySelectorAll('.sb-round-chip[data-on="true"]'))
-          .map(el => el.dataset.round);
+        const rounds = sanitizeRounds(Array.from(packetsEl.querySelectorAll('.sb-round-chip[data-on="true"]'))
+          .map(el => el.dataset.round));
         state.rounds = rounds;
         updatePacketsToggleLabel();
         refreshSidebar();
@@ -1521,7 +1515,7 @@ export function initSetSelector (opts = {}) {
       const allOn = cachedPackets.length > 0 &&
         Array.from(packetsEl.querySelectorAll('.sb-round-chip'))
           .every(c => c.dataset.on === 'true');
-      const next = allOn ? [] : cachedPackets.map(p => p.number);
+      const next = allOn ? [] : cachedPackets.map(p => Number(p.number)).sort((a, b) => a - b);
       packetsEl.querySelectorAll('.sb-round-chip').forEach(c => {
         const n = parseInt(c.dataset.packetNumber, 10);
         c.dataset.on = next.includes(n) ? 'true' : 'false';
@@ -1834,6 +1828,7 @@ export function initSetSelector (opts = {}) {
       if (Array.isArray(next.rounds)) {
         state.rounds = next.rounds.slice();
       }
+      clearRoundsForSingleSet();
       syncYearSliderUI();
       renderAllViews();
       refreshCurrent();
@@ -1853,6 +1848,7 @@ export function initSetSelector (opts = {}) {
     },
     setSelectedSets (names) {
       setSelectedSetNames(names);
+      clearRoundsForSingleSet();
       state.packetNumbers = [];
       renderAllViews();
       refreshCurrent();

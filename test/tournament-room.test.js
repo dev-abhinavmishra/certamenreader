@@ -309,7 +309,7 @@ mocha.describe('team room rules', () => {
     assert.isFalse(shouldStart(ROUND, START + 60 * 60 * 1000, [0, 0, 0]));
   });
 
-  mocha.it('scores tossups, boni of standing tossups and adjustments', () => {
+  mocha.it('scores tossups, bonus of standing tossups and adjustments', () => {
     const match = {
       teams: [{ teamId: 'A' }, { teamId: 'B' }, { teamId: 'C' }],
       questions: [
@@ -588,7 +588,7 @@ mocha.describe('team room session', () => {
     });
   });
 
-  mocha.describe('boni', () => {
+  mocha.describe('bonus', () => {
     async function wonTossup (join = ['a1', 'a2', 'a3', 'a4', 'a5', 'ac', 'b1', 'c1', STAFF]) {
       const ctx = await setup({ join });
       await started(ctx);
@@ -950,7 +950,7 @@ mocha.describe('team room session', () => {
     assert.isTrue(ctx.ws.a1.last('room').pausePending);
     ctx.send('a1', { type: 'buzz' });
     ctx.send('a1', { type: 'answer', text: 'romulus' });
-    assert.equal(ctx.room.phase, 'bonus-reading', 'the boni are still read');
+    assert.equal(ctx.room.phase, 'bonus-reading', 'the bonus are still read');
     await ctx.clock.until(() => ctx.room.phase === 'paused');
     assert.lengthOf(ctx.ws.b1.of('paused'), 1);
     await ctx.clock.tick(60 * 1000);

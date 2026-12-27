@@ -536,7 +536,7 @@ mocha.describe('tournament resume', () => {
     assert.deepInclude(ws.last('question-start'), { questionNumber: 2, kind: 'tossup' });
   });
 
-  mocha.it('forfeits the unplayed boni of a correct tossup', async () => {
+  mocha.it('forfeits the unplayed bonus of a correct tossup', async () => {
     const { store, make, questions } = setup();
     const attempt = {
       _id: 'attempt9',

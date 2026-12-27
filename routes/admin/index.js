@@ -43,6 +43,11 @@ router.get('/category-reports', (_req, res) => {
   res.redirect('/admin#reports');
 });
 
+// Friendly URL for the question-report list in the admin console.
+router.get('/reports', (_req, res) => {
+  res.redirect('/admin#reports');
+});
+
 router.use('/api/users', usersRouter);
 router.use('/api/schools', schoolsRouter);
 

@@ -205,6 +205,21 @@
                             <span class="timer-field__input"><input id="setting-bonus" type="number" min="5" max="120" step="1" inputmode="numeric"><span>s</span></span>
                         </label>
                     </div>
+                    <div class="timer-settings">
+                        <label class="timer-field" for="setting-answer-timing"><span>Typing time</span>
+                            <select id="setting-answer-timing" class="form-select form-select-sm">
+                                <option value="auto">Automatic by answer length</option>
+                                <option value="fixed">Fixed answer / bonus window</option>
+                            </select>
+                        </label>
+                        <label class="timer-field" for="setting-grading-mode"><span>Answer grading</span>
+                            <select id="setting-grading-mode" class="form-select form-select-sm">
+                                <option value="regular">Regular</option>
+                                <option value="strict">Strict (official answer only)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="c-field__hint">Automatic typing time starts at the answer window and adds 1 second for every 3 extra typed characters. Strict grading accepts the official answer line and ALSO ACCEPT forms, ignores capitalization, and allows one wrong letter.</p>
                     <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
                         <button class="btn btn-sm btn-outline-secondary" id="setting-timer-reset" type="button">Reset to official times (5 / 2 / 20 s)</button>
                         <span class="small text-success" id="timer-saved" role="status"></span>

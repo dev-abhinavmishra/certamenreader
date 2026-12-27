@@ -503,3 +503,64 @@ export function choiceLetter (value) {
 }
 
 export { CHOICE_LETTERS };
+
+// ── Typed answer time ───────────────────────────────────────────────────────
+// A typed answer takes longer than a spoken one. The base answer window stays
+// the same for short answers; long answers get extra seconds at a steady
+// typing pace. The official answer line is used for the length so prompts,
+// alternate directives and markup do not inflate the clock.
+
+export const TYPING_CHARS_PER_SECOND = 3;
+
+/** Plain main answer text used to measure how long an answer takes to type. */
+export function answerTextForTyping (answerline) {
+  const raw = String(answerline ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/^\s*ANSWER\s*:\s*/i, '');
+  let main = raw.replace(/[[(][^\])]*(?:also\s+accept|accept)\b[^\])]*[\])]/gi, ' ');
+  main = main.replace(/(?:^|\s)(?:also\s+accept|accept)\s*:?\s+[\s\S]*$/i, ' ');
+  main = main.replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' ');
+  main = main.replace(/\s+/g, ' ').trim();
+  return main || raw.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Seconds for a typed answer. The base window already covers a short answer
+ * (base seconds × 3 typed characters per second). Longer answers add one
+ * second for every extra 3 non-space characters.
+ * @param {number} baseSeconds
+ * @param {string} answerline
+ * @returns {number}
+ */
+export function typingSecondsForAnswer (answerline, baseSeconds = TIMING.ANSWER_SECONDS) {
+  const base = Math.max(1, Number(baseSeconds) || TIMING.ANSWER_SECONDS);
+  const chars = answerTextForTyping(answerline).replace(/\s+/g, '').length;
+  const covered = base * TYPING_CHARS_PER_SECOND;
+  const extra = chars > covered
+    ? Math.ceil((chars - covered) / TYPING_CHARS_PER_SECOND)
+    : 0;
+  return base + extra;
+}
+
+/** True when solo typed answers should scale with the answer length. */
+export function autoTypingEnabled (settings = {}) {
+  return settings.answerTimingMode !== 'fixed' && settings.typeToAnswer !== false;
+}
+
+/** Toss-up answer window in seconds for solo practice. */
+export function soloAnswerSeconds (settings = {}, answerline = '') {
+  const base = resolveTimings(settings).answerSeconds;
+  return autoTypingEnabled(settings) ? typingSecondsForAnswer(answerline, base) : base;
+}
+
+/** Bonus part answer window in seconds for solo practice. */
+export function soloBonusSeconds (settings = {}, answerline = '') {
+  const base = resolveTimings(settings).bonusSeconds;
+  return autoTypingEnabled(settings) ? typingSecondsForAnswer(answerline, base) : base;
+}

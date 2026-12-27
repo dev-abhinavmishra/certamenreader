@@ -288,9 +288,6 @@
                     <a class="link" href="/settings">Account</a>
                 </div>
                 <div class="toggles" id="room-toggles-list">
-                    <label class="toggle-row"><span>Standard formats only</span>
-                        <input type="checkbox" id="toggle-standard-only"><span class="toggle-switch"></span>
-                    </label>
                     <label class="toggle-row"><span>Allow skips</span>
                         <input type="checkbox" id="toggle-skip"><span class="toggle-switch"></span>
                     </label>
@@ -307,6 +304,12 @@
                         <input type="checkbox" id="toggle-lock" disabled><span class="toggle-switch"></span>
                     </label>
                 </div>
+                <label class="timer-field timer-field--select mt-2" for="grading-mode"><span>Answer grading</span>
+                    <select id="grading-mode" class="form-select form-select-sm">
+                        <option value="regular">Regular</option>
+                        <option value="strict">Strict (official answer only)</option>
+                    </select>
+                </label>
                 <div class="mp-readonly-chips" id="rules-readonly" hidden></div>
                 <p class="mb-0 mt-1 text-muted" style="font-family: var(--font-mono); font-size: 0.7rem;"><i id="private-chat-warning">Chat is filtered: inappropriate words are starred out.</i></p>
             </div>

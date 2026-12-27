@@ -8,7 +8,7 @@ import { insertTokensIntoHTML } from '../utilities/insert-tokens-into-html.js';
 import { initSegmented, showToast } from '../utilities/motion.js';
 import { roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js';
 import { levelLabel, levelValue, sortLevelValues } from '../utilities/levels.js';
-import { setsInSeries } from '../utilities/set-series.js';
+import { compareSetNames, setsInSeries } from '../utilities/set-series.js';
 import { formatAnswerline } from '../utilities/strings.js';
 const paginationShiftLength = window.screen.width > 992 ? 10 : 5;
 const CATEGORIES = ['Biology', 'Chemistry', 'Physics', 'Mathematics', 'Earth and Space Science', 'Energy'];
@@ -133,6 +133,7 @@ function parseStateFromUrl(search) {
   } else if (params.get('setName')) {
     setNames = [params.get('setName')];
   }
+  setNames = [...new Set(setNames)].sort(compareSetNames);
   const minYear = params.get('minYear') ?? '';
   const maxYear = params.get('maxYear') ?? '';
   const strictAnswer = params.get('strictAnswer') === 'true';
@@ -346,6 +347,19 @@ function selectionLabel(setNames) {
   if (setNames.length === 1) return setNames[0];
   if (setNames.length <= 2) return setNames.join(', ');
   return `${setNames.length} sets`;
+}
+
+// Same order as the server: sets numerically, then packet and question number.
+function compareQuestionResults(a, b) {
+  const bySet = compareSetNames(a.set?.name, b.set?.name);
+  if (bySet !== 0) return bySet;
+  const aPacket = a.packet?.number ?? a.packetNumber ?? 0;
+  const bPacket = b.packet?.number ?? b.packetNumber ?? 0;
+  if (aPacket !== bPacket) return aPacket - bPacket;
+  const aNumber = a.number ?? a.tossupNumber ?? 0;
+  const bNumber = b.number ?? b.tossupNumber ?? 0;
+  if (aNumber !== bNumber) return aNumber - bNumber;
+  return String(a._id ?? '').localeCompare(String(b._id ?? ''));
 }
 function unifiedSetFilterSummary(setNames, difficulties, minYear, maxYear) {
   const parts = [];
@@ -769,7 +783,7 @@ function TossupCard({
       const b = await api.getBonusForTossup(tossup.set?.name, tossup.packet?.number, tossup.questionNumber ?? tossup.number);
       setLinkedBonus(b || null);
     } catch (err) {
-      setBoniError('Could not load linked boni.');
+      setBoniError('Could not load linked bonus.');
     } finally {
       setBoniLoading(false);
     }
@@ -870,7 +884,7 @@ function TossupCard({
     className: "db-boni-toggle m-pressable",
     onClick: handleToggleBoni,
     "aria-expanded": boniOpen ? 'true' : 'false'
-  }, /*#__PURE__*/React.createElement("span", null, boniOpen ? 'Hide linked boni' : 'Show linked boni'), /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", null, boniOpen ? 'Hide linked bonus' : 'Show linked bonus'), /*#__PURE__*/React.createElement("span", {
     className: "db-boni-toggle__kbd"
   }, /*#__PURE__*/React.createElement("kbd", null, "B"))), /*#__PURE__*/React.createElement("a", {
     className: "db-card__round-cta",
@@ -916,7 +930,7 @@ function TossupCard({
     }
   }, "Retry")), !boniLoading && !boniError && linkedBonus === null && /*#__PURE__*/React.createElement("div", {
     className: "db-linked-boni__empty"
-  }, "No linked boni stored for this tossup."), !boniLoading && !boniError && linkedBonus && /*#__PURE__*/React.createElement("div", {
+  }, "No linked bonus stored for this tossup."), !boniLoading && !boniError && linkedBonus && /*#__PURE__*/React.createElement("div", {
     className: "db-linked-boni__parts",
     style: {
       fontSize: `${Math.max(13, fontSize - 1)}px`
@@ -1265,7 +1279,7 @@ function ShortcutsDialog({
   onClose
 }) {
   if (!open) return null;
-  const rows = [['/', 'Focus search bar'], ['J / K', 'Move to next / previous card'], ['A', 'Reveal answer (or toggle alternates) on focused card'], ['B', 'Show / hide linked boni on focused tossup'], ['S', 'Star / unstar focused question'], ['C', 'Copy focused question to clipboard'], ['Shift + H', 'Toggle Quiz / Hide-answers mode'], ['?', 'Toggle this shortcuts guide'], ['Esc', 'Close guide or unfocus search']];
+  const rows = [['/', 'Focus search bar'], ['J / K', 'Move to next / previous card'], ['A', 'Reveal answer (or toggle alternates) on focused card'], ['B', 'Show / hide linked bonus on focused tossup'], ['S', 'Star / unstar focused question'], ['C', 'Copy focused question to clipboard'], ['Shift + H', 'Toggle Quiz / Hide-answers mode'], ['?', 'Toggle this shortcuts guide'], ['Esc', 'Close guide or unfocus search']];
   return /*#__PURE__*/React.createElement("div", {
     className: "db-shortcuts-backdrop",
     role: "dialog",
@@ -1452,7 +1466,7 @@ function QueryForm() {
       let nextHighlightedTossups = null;
       let nextTossupCount = null;
       if (target === 'both' || target === 'tossups') {
-        const tuArr = tuData?.questionArray || [];
+        const tuArr = (tuData?.questionArray || []).slice().sort(compareQuestionResults);
         const tuCnt = tuData?.count || 0;
         nextTossups = tuArr;
         nextTossupCount = tuCnt;
@@ -1472,7 +1486,7 @@ function QueryForm() {
       let nextHighlightedBonuses = null;
       let nextBonusCount = null;
       if (target === 'both' || target === 'bonuses') {
-        const bArr = bData?.questionArray || [];
+        const bArr = (bData?.questionArray || []).slice().sort(compareQuestionResults);
         const bCnt = bData?.count || 0;
         nextBonuses = bArr;
         nextBonusCount = bCnt;
@@ -1673,8 +1687,13 @@ function QueryForm() {
 
     // Wire report modal submit once
     const reportSubmit = document.getElementById('report-question-submit');
-    const onReportSubmit = () => {
-      api.reportQuestion(document.getElementById('report-question-id').value, document.getElementById('report-question-reason').value, document.getElementById('report-question-description').value);
+    const onReportSubmit = async () => {
+      try {
+        await api.reportQuestion(document.getElementById('report-question-id').value, document.getElementById('report-question-reason').value, document.getElementById('report-question-description').value);
+        window.alert('Question has been reported.');
+      } catch (error) {
+        window.alert(error?.message || 'There was an error reporting the question.');
+      }
     };
     reportSubmit?.addEventListener('click', onReportSubmit);
 
@@ -2450,7 +2469,7 @@ function QueryForm() {
     "aria-hidden": "true"
   }, "\u2192"))))), /*#__PURE__*/React.createElement("div", {
     className: "db-kbd-strip"
-  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "/"), " Search"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "J"), " / ", /*#__PURE__*/React.createElement("kbd", null, "K"), " Navigate"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "A"), " Reveal answer"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "B"), " Linked boni"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "S"), " Star"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "/"), " Search"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "J"), " / ", /*#__PURE__*/React.createElement("kbd", null, "K"), " Navigate"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "A"), " Reveal answer"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "B"), " Linked bonus"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "S"), " Star"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "ed-link",
     onClick: () => setShortcutsOpen(true)

@@ -39,6 +39,7 @@
 
 import { MongoClient, ObjectId } from 'mongodb';
 import { GoogleGenAI } from '@google/genai';
+import { getBuiltInBonusById, getBuiltInTossupById } from '../../server/nsb-packets.js';
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 
@@ -313,6 +314,14 @@ async function main () {
     const byId = new Map();
     for (const t of tossupDocs) byId.set(String(t._id), { type: 'tossup', doc: t });
     for (const b of bonusDocs) byId.set(String(b._id), { type: 'bonus', doc: b });
+    // Built-in DOE sample questions live in the bundled data, not MongoDB.
+    for (const id of rawIds) {
+      if (byId.has(id)) continue;
+      const tossup = getBuiltInTossupById(id);
+      if (tossup) { byId.set(id, { type: 'tossup', doc: tossup }); continue; }
+      const bonus = getBuiltInBonusById(id);
+      if (bonus) byId.set(id, { type: 'bonus', doc: bonus });
+    }
 
     const items = rows.map((r, i) => {
       const ref = byId.get(String(r.questionID));

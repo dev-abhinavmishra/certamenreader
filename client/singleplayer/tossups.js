@@ -8,9 +8,9 @@ import CategoryManager from '../utilities/category-manager.js';
 import { insertTokensIntoHTML } from '../utilities/insert-tokens-into-html.js';
 import { roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js';
 import { levelLabel, levelValue } from '../utilities/levels.js';
-import { presentQuestion, stemWordCount, createChoiceList } from './question-display.js';
+import { presentQuestion, stemWordCount, choiceRevealWordCounts, createChoiceList } from './question-display.js';
 import { initSetSelector } from '../utilities/set-selector.js';
-import { formatAnswerline, formatAnswerList } from '../utilities/strings.js';
+import { formatAnswerline, formatAnswerReveal } from '../utilities/strings.js';
 import {
   scoreTossup,
   scoreBonus,
@@ -18,6 +18,8 @@ import {
   awardScore,
   awardDelta,
   resolveTimings,
+  soloAnswerSeconds,
+  soloBonusSeconds,
   isBonusWarningDue,
   DEFAULT_TIMINGS,
   TIMING_LIMITS,
@@ -164,6 +166,7 @@ let started = false;
 let useSetMode = false;
 let setSelectionDirty = false;
 let maxPacketNumber = 24;
+let availablePacketNumbers = [];
 let paused = false;
 let questionNumber = 0; // 1-indexed within current packet
 let randomTossups = [];
@@ -190,6 +193,7 @@ let tossupTotalWords = 0;
 let tossupDisplayWords = 0;
 let tossupWordsShifted = 0;
 let currentTossupDisplay = { stem: '', stemText: '', choices: [] };
+let currentTossupChoiceReveals = [];
 
 // Science Bowl timers: lockout (5 s to buzz after the question is read),
 // answer window (2 s natural pause after buzzing) and bonus clock (20 s).
@@ -205,6 +209,8 @@ let bonusTimerInterval = null;
 let bonusTimerTenths = 0;
 let bonusTimerMax = 0;
 let bonusScrollTimer = null;
+let bonusChoiceRevealTimer = null;
+let bonusChoiceRevealToken = 0;
 
 // Bonus state
 let currentBonus = null;
@@ -292,7 +298,6 @@ const defaults = {
   rounds: [],
   setName: '',
   setNames: [],
-  standardOnly: false,
   subcategories: [],
   version: '04-26-2026'
 };
@@ -388,7 +393,9 @@ const settings = (() => {
     hideOptions: false,
     lockoutSeconds: DEFAULT_TIMINGS.lockoutSeconds,
     answerSeconds: DEFAULT_TIMINGS.answerSeconds,
-    bonusSeconds: DEFAULT_TIMINGS.bonusSeconds
+    bonusSeconds: DEFAULT_TIMINGS.bonusSeconds,
+    answerTimingMode: 'auto',
+    gradingMode: 'regular'
   };
   try {
     const saved = window.localStorage.getItem('singleplayer-tossup-settings');
@@ -420,7 +427,10 @@ document.getElementById('type-to-answer').checked = Boolean(settings.typeToAnswe
 document.getElementById('toggle-rebuzz').disabled = !settings.typeToAnswer;
 document.getElementById('toggle-read-boni').checked = Boolean(settings.readBoni);
 document.getElementById('toggle-boni-on-drop').checked = Boolean(settings.boniOnDrop);
-document.getElementById('toggle-standard-only').checked = Boolean(query.standardOnly);
+const timingModeInput = document.getElementById('answer-timing-mode');
+if (timingModeInput) timingModeInput.value = settings.answerTimingMode === 'fixed' ? 'fixed' : 'auto';
+const gradingModeInput = document.getElementById('grading-mode');
+if (gradingModeInput) gradingModeInput.value = settings.gradingMode === 'strict' ? 'strict' : 'regular';
 
 // Science Bowl timer inputs in the sidebar.
 const timerInputs = {
@@ -451,6 +461,14 @@ document.getElementById('timer-reset')?.addEventListener('click', () => {
   syncTimerInputs();
   saveReaderSettings();
   showToast('Timers reset to the official Science Bowl times: 5 s lockout, 2 s answer, 20 s bonus.', { type: 'info' });
+});
+timingModeInput?.addEventListener('change', () => {
+  settings.answerTimingMode = timingModeInput.value === 'fixed' ? 'fixed' : 'auto';
+  saveReaderSettings();
+});
+gradingModeInput?.addEventListener('change', () => {
+  settings.gradingMode = gradingModeInput.value === 'strict' ? 'strict' : 'regular';
+  saveReaderSettings();
 });
 // Sync editorial toggle-row visual states after programmatic hydration
 document.querySelectorAll('.toggle-row input[type="checkbox"]').forEach(cb => {
@@ -521,23 +539,24 @@ function selectedSetNames () {
   return Array.isArray(query.setNames) ? query.setNames.filter(Boolean) : (query.setName ? [query.setName] : []);
 }
 
+async function loadAvailablePacketNumbers (setName) {
+  if (!setName) {
+    availablePacketNumbers = [];
+    maxPacketNumber = 0;
+    return [];
+  }
+  availablePacketNumbers = await api.getPacketNumbers(setName).catch(() => []);
+  maxPacketNumber = availablePacketNumbers.length ? Math.max(...availablePacketNumbers) : 0;
+  return availablePacketNumbers;
+}
+
 if (query.setName) {
-  api.getNumPackets(query.setName).then(numPackets => {
-    maxPacketNumber = numPackets;
-  }).catch(() => {});
+  loadAvailablePacketNumbers(query.setName).catch(() => {});
 }
 
 async function fetchPacketsForSet (setName) {
   if (!setName) return [];
-  let packets = await api.getPacketList(setName);
-  if (!packets || packets.length === 0) {
-    const numPackets = await api.getNumPackets(setName);
-    packets = [];
-    for (let i = 1; i <= numPackets; i++) {
-      packets.push({ name: `Packet ${i}`, number: i });
-    }
-  }
-  return packets;
+  return await api.getPacketsForSet(setName);
 }
 
 // ── Signature Morphing Action Bar Controller ────────────────────────────────
@@ -646,6 +665,14 @@ function setBarPhase (nextPhase, opts = {}) {
         secondaryLabel = 'Reveal';
         secondaryKbd = 'R';
         focusInput = true;
+        break;
+
+      case 'bonus-reveal-choices':
+        dataBarState = 'reading';
+        primaryLabel = `Reading B${currentBonusPart + 1} choices`;
+        primaryKbd = '';
+        primaryDisabled = true;
+        setPromptBanner('');
         break;
 
       case 'bonus-reveal-wait':
@@ -813,6 +840,16 @@ function timings () {
   return resolveTimings(settings);
 }
 
+function answerSecondsForCurrentTossup () {
+  const tossup = tossups[questionNumber - 1];
+  return soloAnswerSeconds(settings, tossup?.answer || '');
+}
+
+function bonusSecondsForCurrentPart () {
+  const answer = currentBonus?.answers?.[currentBonusPart] || '';
+  return soloBonusSeconds(settings, answer);
+}
+
 function paintTimerColor (el, tenths, max) {
   el.classList.remove('timer-green', 'timer-yellow', 'timer-red');
   if (tenths > max * 0.5) el.classList.add('timer-green');
@@ -930,7 +967,7 @@ function maybeStartLockout () {
 
 function startAnswerTimer () {
   if (!settings.tossupTimer) return;
-  startCountdown('answer', timings().answerSeconds);
+  startCountdown('answer', answerSecondsForCurrentTossup());
 }
 
 // Bonus clock (20 s by default, with a 5 SECONDS warning after 15 s).
@@ -959,7 +996,7 @@ function stopBonusTimer () {
 function startBonusTimer () {
   stopBonusTimer();
   if (!settings.tossupTimer || !bonusTimerEl) return;
-  bonusTimerMax = Math.max(50, Math.round(timings().bonusSeconds * 10));
+  bonusTimerMax = Math.max(50, Math.round(bonusSecondsForCurrentPart() * 10));
   bonusTimerTenths = bonusTimerMax;
   bonusTimerEl.classList.remove('d-none');
   updateBonusTimerDisplay();
@@ -989,24 +1026,26 @@ function onBonusTimeExpired () {
 // ── History & Loading Stage Helpers ─────────────────────────────────────────
 function logBuzzResult (givenAnswer, directive) {
   const buzzBadge = document.createElement('span');
-  buzzBadge.textContent = 'Buzz';
-  buzzBadge.className = directive === 'accept'
-    ? 'badge text-dark bg-success'
-    : 'badge text-light bg-danger';
+  buzzBadge.textContent = 'Toss-up buzz';
+  buzzBadge.className = 'hist-tag ' + (directive === 'accept' ? 'hist-tag--correct' : 'hist-tag--incorrect');
 
   const resultBadge = document.createElement('span');
   resultBadge.className = buzzBadge.className;
   resultBadge.textContent = directive === 'accept' ? 'Correct' : 'Incorrect';
 
   const answerSpan = document.createElement('span');
-  answerSpan.textContent = givenAnswer;
+  answerSpan.className = 'hist-buzz__answer';
+  answerSpan.textContent = givenAnswer || '(no answer)';
 
   const li = document.createElement('li');
-  li.appendChild(buzzBadge);
-  li.appendChild(document.createTextNode(' '));
-  li.appendChild(answerSpan);
-  li.appendChild(document.createTextNode(' '));
-  li.appendChild(resultBadge);
+  li.className = 'hist-buzz';
+  const head = document.createElement('div');
+  head.className = 'hist-buzz__head';
+  head.append(buzzBadge, resultBadge);
+  const label = document.createElement('span');
+  label.className = 'hist-label';
+  label.textContent = 'Your answer';
+  li.append(head, label, answerSpan);
 
   document.getElementById('room-history').prepend(li);
 }
@@ -1073,12 +1112,11 @@ async function prepareModeFromQuery () {
       showToast('Selected set was not found in the library.', { type: 'error' });
       return false;
     }
-    if (!maxPacketNumber) {
-      maxPacketNumber = await api.getNumPackets(query.setName);
-    }
-    activePacketQueue = query.packetNumbers.length > 0
-      ? query.packetNumbers.slice()
-      : Array.from({ length: maxPacketNumber }, (_, i) => i + 1);
+    const packetNumbers = await loadAvailablePacketNumbers(query.setName);
+    const saved = Array.isArray(query.packetNumbers)
+      ? [...new Set(query.packetNumbers.map(Number).filter(n => packetNumbers.includes(n)))].sort((a, b) => a - b)
+      : [];
+    activePacketQueue = saved.length > 0 ? saved : packetNumbers.slice();
     questionNumber = 0;
     tossups = [];
     if (activePacketQueue.length === 0) {
@@ -1185,6 +1223,11 @@ function isTossupChoicePickable () {
     barPhase === 'answering' || barPhase === 'self-grade-await';
 }
 
+function isTossupChoiceRevealed (letter) {
+  const index = currentTossupDisplay.choices.findIndex(choice => choice.letter === letter);
+  return index >= 0 && index < tossupChoiceList.visibleCount;
+}
+
 function isBonusChoicePickable () {
   return Boolean(currentBonus) && (barPhase === 'bonus-input' || barPhase === 'bonus-reveal-wait');
 }
@@ -1195,6 +1238,8 @@ function syncChoiceButtons () {
 }
 
 function pickTossupChoice (letter) {
+  // A choice cannot be picked before it has appeared in the reading.
+  if (!isTossupChoiceRevealed(letter)) return;
   if (currentlyBuzzing) {
     if (barPhase === 'answering' || barPhase === 'self-grade-await') giveAnswer(letter);
     return;
@@ -1219,11 +1264,22 @@ function tossupPresentation (tossup) {
   return presentQuestion(tossup.question, tossup.question_sanitized);
 }
 
+function revealTossupChoicesThrough (wordsRead) {
+  if (currentTossupDisplay.choices.length === 0) return;
+  const visible = currentTossupChoiceReveals.filter(count => count <= wordsRead).length;
+  if (visible === tossupChoiceList.visibleCount) return;
+  tossupChoiceList.setVisibleCount(visible);
+  syncChoiceButtons();
+}
+
 function loadTossupDisplay (tossup) {
   currentTossupDisplay = tossupPresentation(tossup);
   const fullText = tossup?.question_sanitized || tossup?.question || '';
   setTossupText(fullText, { displayWords: stemWordCount(fullText, currentTossupDisplay.stemText) });
-  tossupChoiceList.set(currentTossupDisplay.choices, isTossupChoicePickable());
+  currentTossupChoiceReveals = choiceRevealWordCounts(fullText, currentTossupDisplay.choices);
+  // Choices appear one by one while the question is read; none are visible
+  // or pickable before their words are reached.
+  tossupChoiceList.set(currentTossupDisplay.choices, isTossupChoicePickable(), { visibleCount: 0 });
 }
 
 // True when the next item is a follow-on problem in the same set (math sets
@@ -1374,7 +1430,8 @@ async function giveAnswer (givenAnswer) {
       question: tossup.question,
       acceptedAnswers: tossup.acceptedAnswers,
       promptAnswers: tossup.promptAnswers,
-      rejectAnswers: tossup.rejectAnswers
+      rejectAnswers: tossup.rejectAnswers,
+      gradingMode: settings.gradingMode === 'strict' ? 'strict' : 'regular'
     });
   } catch {
     showToast('Could not check answer — try submitting again.', { type: 'error' });
@@ -1390,7 +1447,9 @@ async function giveAnswer (givenAnswer) {
   let { directive, directedPrompt, matchedIndex } = result;
   tossup.matchedAnswerIndex = matchedIndex;
 
-  if (directive === 'reject' && givenAnswer.trim()) {
+  // Strict grading uses only the official answer line and its accepted forms.
+  // Regular grading keeps the old lenient similarity fallback.
+  if (settings.gradingMode !== 'strict' && directive === 'reject' && givenAnswer.trim()) {
     const mainAnswer = stripHtml(tossup.answer).split(/[[(]/)[0].trim();
     if (stringSimilarity(mainAnswer, givenAnswer) >= 0.9) {
       directive = 'accept';
@@ -1453,26 +1512,26 @@ async function finishSelfGradedTossup (wasCorrect) {
 }
 
 // ── Random Tossup Batch Loader ──────────────────────────────────────────────
-async function loadRandomTossups ({ alternateSubcategories, categories, difficulties, maxYear, minYear, number = 1, rounds, setNames, standardOnly, subcategories } = {}) {
+async function loadRandomTossups ({ alternateSubcategories, categories, difficulties, maxYear, minYear, number = 1, rounds, setNames, subcategories } = {}) {
   if (isGuest) return;
   const requestId = ++randomTossupsRequestId;
   randomTossups = [];
-  const tossupBatch = await api.getRandomTossup({ alternateSubcategories, categories, difficulties, maxYear, minYear, number, rounds, setNames, standardOnly, subcategories });
+  const tossupBatch = await api.getRandomTossup({ alternateSubcategories, categories, difficulties, maxYear, minYear, number, rounds, setNames, subcategories });
   if (requestId === randomTossupsRequestId) {
     randomTossups = tossupBatch;
   }
 }
 
-async function getRandomTossup ({ alternateSubcategories, categories, difficulties, minYear, maxYear, rounds, setNames, subcategories, standardOnly } = {}) {
+async function getRandomTossup ({ alternateSubcategories, categories, difficulties, minYear, maxYear, rounds, setNames, subcategories } = {}) {
   if (isGuest) return await nextGuestTossup();
   if (randomTossups.length === 0) {
-    await loadRandomTossups({ alternateSubcategories, categories, difficulties, maxYear, minYear, number: 20, rounds, setNames, subcategories, standardOnly });
+    await loadRandomTossups({ alternateSubcategories, categories, difficulties, maxYear, minYear, number: 20, rounds, setNames, subcategories });
   }
 
   const randomQuestion = randomTossups.pop();
 
   if (randomTossups.length === 0) {
-    loadRandomTossups({ alternateSubcategories, categories, difficulties, maxYear, minYear, number: 20, rounds, setNames, subcategories, standardOnly }).catch(() => {});
+    loadRandomTossups({ alternateSubcategories, categories, difficulties, maxYear, minYear, number: 20, rounds, setNames, subcategories }).catch(() => {});
   }
 
   return randomQuestion;
@@ -1611,6 +1670,7 @@ function readQuestion () {
     const word = tossupTextSplit.shift();
     const showWord = tossupWordsShifted < tossupDisplayWords;
     tossupWordsShifted++;
+    revealTossupChoicesThrough(tossupWordsShifted);
     updateCelerity();
     typing = { word, chars: (word + ' ').split(''), index: 0, showWord };
   }
@@ -1746,7 +1806,9 @@ async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade 
     : display.stem;
   questionEl.innerHTML = renderedHtml;
 
-  answerEl.innerHTML = 'ANSWER: ' + formatAnswerList(t.answer, t.acceptedAnswers, t.matchedAnswerIndex);
+  tossupChoiceList.setVisibleCount(currentTossupDisplay.choices.length);
+  syncChoiceButtons();
+  answerEl.innerHTML = 'ANSWER: ' + formatAnswerReveal(t.answer, t.acceptedAnswers, t.matchedAnswerIndex);
   answerCardEl.dataset.verdict = verdict;
   ppSlotEl.innerHTML = '';
 
@@ -1801,6 +1863,9 @@ function scrollAnswerIntoView () {
 // ── Bonus Handling (Dynamic Part Chips + Unified Morph Bar) ─────────────────
 function hideBonusSection () {
   stopBonusTimer();
+  clearTimeout(bonusChoiceRevealTimer);
+  bonusChoiceRevealTimer = null;
+  bonusChoiceRevealToken++;
   setReveal(bonusRevealWrapEl, false);
   setReveal(bonusAnswerRevealEl, false);
   bonusAnswerEl.textContent = '';
@@ -1923,23 +1988,55 @@ function showBonusPart () {
   const partChoices = partDisplay.choices.length > 0
     ? partDisplay.choices
     : (currentBonus.parts.length === 1 && Array.isArray(currentBonus.choices) ? currentBonus.choices : []);
-  bonusChoiceList.set(partChoices, isBonusChoicePickable());
   const placeholder = answerPlaceholderFor(partText, currentBonus.category, { bonus: true, partNum });
 
-  if (settings.typeToAnswer) {
-    setBarPhase('bonus-input', {
-      clearInput: true,
-      promptText: '',
-      placeholder
-    });
-  } else {
-    setBarPhase('bonus-reveal-wait');
+  clearTimeout(bonusChoiceRevealTimer);
+  bonusChoiceRevealTimer = null;
+  const revealToken = ++bonusChoiceRevealToken;
+
+  function beginAnswering () {
+    if (revealToken !== bonusChoiceRevealToken || !currentBonus) return;
+    if (settings.typeToAnswer) {
+      setBarPhase('bonus-input', {
+        clearInput: true,
+        promptText: '',
+        placeholder
+      });
+    } else {
+      setBarPhase('bonus-reveal-wait');
+    }
+    // The answer clock starts only after all choices are shown.
+    startBonusTimer();
+    scrollBonusIntoView();
   }
 
-  // Start the 20-second clock when the bonus part appears.
-  startBonusTimer();
+  if (partChoices.length === 0) {
+    bonusChoiceList.clear();
+    beginAnswering();
+    return;
+  }
 
+  // Multiple-choice bonus: show choices one by one as part of reading the
+  // question. No choice is pickable and the clock does not start until all
+  // choices have appeared.
+  bonusChoiceList.set(partChoices, false, { visibleCount: 0 });
+  setBarPhase('bonus-reveal-choices');
   scrollBonusIntoView();
+  let shown = 0;
+  const revealNext = () => {
+    if (revealToken !== bonusChoiceRevealToken || !currentBonus) return;
+    shown++;
+    bonusChoiceList.setVisibleCount(shown);
+    if (shown >= partChoices.length) {
+      bonusChoiceRevealTimer = null;
+      beginAnswering();
+      return;
+    }
+    const choice = partChoices[shown - 1];
+    const delay = Math.max(350, Math.min(900, 250 + String(choice.text || '').length * 20));
+    bonusChoiceRevealTimer = window.setTimeout(revealNext, delay);
+  };
+  bonusChoiceRevealTimer = window.setTimeout(revealNext, 300);
 }
 
 async function giveBonusAnswer (givenAnswer) {
@@ -1956,7 +2053,8 @@ async function giveBonusAnswer (givenAnswer) {
       question: currentBonus.parts[currentBonusPart],
       acceptedAnswers: currentBonus.acceptedAnswers?.[currentBonusPart],
       promptAnswers: currentBonus.promptAnswers?.[currentBonusPart],
-      rejectAnswers: currentBonus.rejectAnswers?.[currentBonusPart]
+      rejectAnswers: currentBonus.rejectAnswers?.[currentBonusPart],
+      gradingMode: settings.gradingMode === 'strict' ? 'strict' : 'regular'
     });
   } catch {
     showToast('Could not check bonus answer — try again.', { type: 'error' });
@@ -1968,7 +2066,7 @@ async function giveBonusAnswer (givenAnswer) {
   let { directive, directedPrompt, matchedIndex } = result;
   (currentBonus.matchedAnswerIndex ??= [])[currentBonusPart] = matchedIndex;
 
-  if (directive === 'reject' && givenAnswer.trim()) {
+  if (settings.gradingMode !== 'strict' && directive === 'reject' && givenAnswer.trim()) {
     const mainAnswer = stripHtml(correctAnswer).split(/[[(]/)[0].trim();
     if (stringSimilarity(mainAnswer, givenAnswer) >= 0.9) {
       directive = 'accept';
@@ -2003,7 +2101,7 @@ async function giveBonusAnswer (givenAnswer) {
 }
 
 function bonusPartAnswer (answer) {
-  return formatAnswerList(answer, currentBonus.acceptedAnswers?.[currentBonusPart],
+  return formatAnswerReveal(answer, currentBonus.acceptedAnswers?.[currentBonusPart],
     currentBonus.matchedAnswerIndex?.[currentBonusPart]);
 }
 
@@ -2268,7 +2366,7 @@ function enterEditMode (tossup) {
         questionEl.innerHTML = buzzpointIndex >= 0
           ? insertTokensIntoHTML(currentTossupDisplay.stem, currentTossupDisplay.stemText, [[buzzpointIndex]], [` ${buzzChip} `])
           : currentTossupDisplay.stem;
-        answerEl.innerHTML = 'ANSWER: ' + formatAnswerline(tossup.answer);
+        answerEl.innerHTML = 'ANSWER: ' + formatAnswerReveal(tossup.answer, tossup.acceptedAnswers, tossup.matchedAnswerIndex);
 
         exitEdit();
         showAdminToast('Question saved');
@@ -2566,17 +2664,23 @@ document.getElementById('report-current-question').addEventListener('click', fun
   bootstrap.Modal.getOrCreateInstance(document.getElementById('report-question-modal')).show();
 });
 
-document.getElementById('report-question-submit').addEventListener('click', function () {
+document.getElementById('report-question-submit').addEventListener('click', async function () {
   const reasons = Array.from(document.querySelectorAll('#report-question-modal .report-question-reason:checked')).map(input => input.value);
   if (reasons.length === 0) {
     showToast('Please select at least one issue.', { type: 'error' });
     return;
   }
-  api.reportQuestion(
-    document.getElementById('report-question-id').value,
-    reasons,
-    document.getElementById('report-question-description').value
-  );
+  try {
+    await api.reportQuestion(
+      document.getElementById('report-question-id').value,
+      reasons,
+      document.getElementById('report-question-description').value
+    );
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('report-question-modal')).hide();
+    showToast('Report sent. Thank you — it will be reviewed.', { type: 'success' });
+  } catch (error) {
+    showToast(error?.message || 'Could not send the report — try again.', { type: 'error' });
+  }
 });
 
 document.getElementById('report-question-modal').addEventListener('hidden.bs.modal', function () {
@@ -2589,13 +2693,6 @@ document.getElementById('toggle-show-history').addEventListener('click', functio
   settings.showHistory = this.checked;
   document.getElementById('room-history').classList.toggle('d-none', !this.checked);
   saveReaderSettings();
-});
-
-document.getElementById('toggle-standard-only').addEventListener('click', function () {
-  this.blur();
-  query.standardOnly = this.checked;
-  loadRandomTossups(query).catch(() => {});
-  window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));
 });
 
 document.getElementById('type-to-answer').addEventListener('click', function () {
@@ -2801,9 +2898,10 @@ async function applySetNames (setNames) {
   query.setName = query.setNames.length === 1 ? query.setNames[0] : '';
   query.packetNumbers = [];
   if (query.setName) {
-    maxPacketNumber = await api.getNumPackets(query.setName).catch(() => 24);
+    await loadAvailablePacketNumbers(query.setName);
   } else {
-    maxPacketNumber = 24;
+    availablePacketNumbers = [];
+    maxPacketNumber = 0;
   }
   randomTossups = [];
   window.localStorage.setItem('singleplayer-tossup-query', JSON.stringify(query));

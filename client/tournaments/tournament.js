@@ -838,7 +838,7 @@ function renderMyTeam (team) {
 
   let you;
   if (team.myRole === 'coach') you = "You're a coach of this team. You can watch its rooms and file challenges.";
-  else if (team.isCaptain) you = "You're the captain: you answer the boni after your team confers, and you can defer one to a teammate.";
+  else if (team.isCaptain) you = "You're the captain: you answer the bonus after your team confers, and you can defer one to a teammate.";
   else you = "You're a player on this team.";
   const role = team.myRole === 'coach' ? 'Coach' : team.isCaptain ? 'Captain' : 'Player';
 
@@ -862,7 +862,7 @@ function renderMyTeam (team) {
       : h('p', { class: 'tn-hint', text: 'No players yet.' }),
     coaches.length > 0 && h('h3', { class: 'tl-team-sub' }, 'Coaches ', h('b', { text: String(coaches.length) })),
     coaches.length > 0 && h('ul', { class: 'tl-members' }, coaches.map(memberRow)),
-    !players.some(m => m.captain) && players.length > 0 && h('p', { class: 'tn-hint', text: 'No captain is set. In each match the player in the lineup\'s captain seat answers the boni.' }));
+    !players.some(m => m.captain) && players.length > 0 && h('p', { class: 'tn-hint', text: 'No captain is set. In each match the player in the lineup\'s captain seat answers the bonus.' }));
 }
 
 function renderTeamStandings () {
@@ -964,7 +964,7 @@ function renderTeamRules () {
     h('ul', null,
       h('li', null, h('b', { text: 'Live rooms of up to three teams. ' }), `Four players per team. Rooms open ${JOIN_EARLY_MINUTES} minutes before the start time.`),
       h('li', null, h('b', { text: 'First buzz answers alone. ' }), 'No conferring. A wrong answer puts your team out of that tossup.'),
-      h('li', null, h('b', { text: 'The captain answers the boni. ' }), 'Confer in the team chat; the captain answers or passes it to a teammate.'),
+      h('li', null, h('b', { text: 'The captain answers the bonus. ' }), 'Confer in the team chat; the captain answers or passes it to a teammate.'),
       h('li', null, h('b', { text: 'Challenges. ' }), 'File them in the window after the second-to-last tossup, about any question so far.'),
       h('li', null, h('b', { text: 'Stay on the page. ' }), 'Leaving the tab, window or fullscreen locks you out of the current question. ' + removal),
       h('li', null, h('b', { text: 'Substitutions before the round only. ' }), 'Lineups lock when the match starts.'),

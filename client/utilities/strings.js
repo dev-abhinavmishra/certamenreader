@@ -98,10 +98,75 @@ function sanitizeHTML (html) {
   return template.innerHTML;
 }
 
+// Split an official answerline into the main answer and the forms after
+// ALSO ACCEPT / ACCEPT directives. The alternates are part of the official
+// answer, but they are not part of the main answer shown in gameplay.
+function splitOfficialAnswerline (answerline) {
+  const raw = String(answerline ?? '');
+  const alternates = [];
+  const addForms = (text) => {
+    for (const piece of String(text ?? '').split(/\s*;\s*|\s+or\s+|\s*\/\s*/i)) {
+      const cleaned = piece.trim().replace(/^[:\s]+/, '').replace(/\s+/g, ' ');
+      if (cleaned && !alternates.includes(cleaned)) alternates.push(cleaned);
+    }
+  };
+  let main = raw.replace(/[\[(]\s*(?:also\s+accept|accept)\b[^\])]*[\])]/gi, (_, offset, whole) => {
+    const inner = whole.slice(offset, offset + _?.length);
+    const body = inner.replace(/^[\[(]\s*(?:also\s+accept|accept)\b\s*:?\s*/i, '').replace(/[\])]\s*$/, '');
+    addForms(body);
+    return ' ';
+  });
+  // A bare trailing "ALSO ACCEPT: …" / "ACCEPT: …" outside brackets.
+  const tail = main.match(/(?:^|[;\s])(?:also\s+accept|accept)\s*:?\s+([\s\S]+)$/i);
+  if (tail) {
+    addForms(tail[1]);
+    main = main.slice(0, tail.index);
+  }
+  main = main.replace(/\s+/g, ' ').trim();
+  return { main: main || raw.trim(), alternates };
+}
+
+/** Format a gameplay reveal: main answer first, accepted alternates separately. */
+function formatAnswerReveal (answerline, acceptedAnswers, matchedIndex) {
+  const official = splitOfficialAnswerline(answerline);
+  const answers = (Array.isArray(acceptedAnswers) ? acceptedAnswers : []).filter(a => typeof a === 'string' && a.trim());
+  const extra = [];
+  const addExtra = (value) => {
+    const cleaned = String(value ?? '').trim();
+    if (cleaned && !extra.includes(cleaned)) extra.push(cleaned);
+  };
+  for (const alt of official.alternates) addExtra(alt);
+
+  let mainHtml;
+  if (answers.length > 1) {
+    const shown = Number.isInteger(matchedIndex) && answers[matchedIndex] ? matchedIndex : 0;
+    const chosen = splitOfficialAnswerline(answers[shown]);
+    for (const alt of chosen.alternates) addExtra(alt);
+    const others = answers.filter((_, i) => i !== shown).map(splitOfficialAnswerline);
+    for (const other of others) {
+      for (const alt of other.alternates) addExtra(alt);
+      addExtra(other.main);
+    }
+    mainHtml = formatAnswerline(chosen.main);
+    if (extra.length > 0) {
+      mainHtml += `<div class="answer-also-accepted small text-muted fw-normal">Other acceptable answers: ${extra.map(formatAnswerline).join('; ')}</div>`;
+    }
+    return mainHtml;
+  }
+
+  mainHtml = formatAnswerline(official.main);
+  if (extra.length > 0) {
+    mainHtml += `<div class="answer-also-accepted small text-muted fw-normal">Also accepted: ${extra.map(formatAnswerline).join('; ')}</div>`;
+  }
+  return mainHtml;
+}
+
 export {
   escapeHTML,
   formatAnswerline,
   formatAnswerList,
+  formatAnswerReveal,
+  splitOfficialAnswerline,
   removeParentheses,
   sanitizeHTML,
   titleCase

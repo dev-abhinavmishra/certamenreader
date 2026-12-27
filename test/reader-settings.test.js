@@ -81,14 +81,22 @@ mocha.describe('reader settings', () => {
     assert.doesNotThrow(() => setSetting('lockoutSeconds', 4));
   });
 
-  mocha.it('keeps toggling query filters when storage refuses writes', () => {
+  mocha.it('removes the standard-format toggle and defaults to regular grading with automatic typing time', () => {
+    useWindow();
+    const settings = getSettings();
+    assert.equal(settings.gradingMode, 'regular');
+    assert.equal(settings.answerTimingMode, 'auto');
+    assert.isUndefined(READER_TOGGLES.find(t => t.key === 'standardOnly'));
+  });
+
+  mocha.it('keeps changing query-filter style toggles when storage refuses writes', () => {
     const storage = new FakeStorage({ failWrites: true });
     useWindow(storage);
     const changes = [];
     onSettingsChange(event => changes.push(event.detail));
-    const standardOnly = READER_TOGGLES.find(t => t.key === 'standardOnly');
-    assert.isFalse(getToggle(standardOnly));
-    assert.doesNotThrow(() => setToggle(standardOnly, true));
-    assert.deepEqual(changes, [{ key: 'standardOnly', value: true }]);
+    const showHistory = READER_TOGGLES.find(t => t.key === 'showHistory');
+    assert.isTrue(getToggle(showHistory));
+    assert.doesNotThrow(() => setToggle(showHistory, false));
+    assert.deepEqual(changes, [{ key: 'showHistory', value: false }]);
   });
 });

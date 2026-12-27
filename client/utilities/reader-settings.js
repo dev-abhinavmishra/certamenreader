@@ -25,16 +25,19 @@ const SETTINGS_DEFAULTS = {
   // Science Bowl timings, in seconds. Defaults are the official rulebook times.
   lockoutSeconds: DEFAULT_TIMINGS.lockoutSeconds,
   answerSeconds: DEFAULT_TIMINGS.answerSeconds,
-  bonusSeconds: DEFAULT_TIMINGS.bonusSeconds
+  bonusSeconds: DEFAULT_TIMINGS.bonusSeconds,
+  // Typed answers scale with answer length unless the player picks a fixed window.
+  answerTimingMode: 'auto',
+  // Answer grading: regular keeps the current lenient matching; strict accepts
+  // only the official answer line (plus one wrong letter, ignoring case).
+  gradingMode: 'regular'
 };
 
 // One description of every toggle, so the home card and the settings page
 // render the same list in the same order instead of drifting apart.
-// `store` says which localStorage object the flag lives in — "Standard format
-// only" is a query filter, not a setting, which is easy to get wrong.
+// `store` says which localStorage object the flag lives in.
 const READER_TOGGLES = [
-  { key: 'tossupTimer', store: 'settings', label: 'Science Bowl timers', hint: 'Show the 5-second lockout, up-to-2-second answer pause and 20-second bonus clock.' },
-  { key: 'standardOnly', store: 'query', label: 'Standard format only', hint: 'Skip questions that do not follow the standard toss-up / bonus format.' },
+  { key: 'tossupTimer', store: 'settings', label: 'Science Bowl timers', hint: 'Show the 5-second lockout, answer pause and bonus clock.' },
   { key: 'showHistory', store: 'settings', label: 'Show question history' },
   { key: 'typeToAnswer', store: 'settings', label: 'Type to answer', hint: 'Type your answer after buzzing instead of self-grading.' },
   { key: 'rebuzz', store: 'settings', label: 'Allow rebuzzes (practice)', hint: 'Buzz again on the same toss-up after a wrong answer. A real match gives the toss-up to the other team.' },

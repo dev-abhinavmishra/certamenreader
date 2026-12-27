@@ -13,6 +13,7 @@ import zlib from 'node:zlib';
 
 import { parseMultipleChoice } from '../client/utilities/science-bowl-rules.js';
 import { packetMatchesRounds, roundsFilter } from '../client/utilities/rounds.js';
+import { compareSetNames } from '../client/utilities/set-series.js';
 
 export const NSB_SAMPLE_YEAR = 2022;
 export const NSB_SOURCE = Object.freeze({
@@ -427,14 +428,15 @@ export function mergeRandomQuestionSample (databaseQuestions, databaseCount, bui
 }
 
 function compareForQuery (a, b) {
-  if (a.set.name !== b.set.name) return a.set.name < b.set.name ? 1 : -1;
-  if (a.packet.number !== b.packet.number) return a.packet.number - b.packet.number;
-  return a.number - b.number;
+  const bySet = compareSetNames(a.set?.name, b.set?.name);
+  if (bySet !== 0) return bySet;
+  if (a.packet?.number !== b.packet?.number) return (a.packet?.number ?? 0) - (b.packet?.number ?? 0);
+  return (a.number ?? a.tossupNumber ?? 0) - (b.number ?? b.tossupNumber ?? 0);
 }
 
 /**
  * Every built-in tossup or bonus matching the validated getQuery options, in
- * database order (`set.name` descending, then packet and question number).
+ * display order (sets in numerical/year order, then packet and question number).
  */
 export function getBuiltInQueryMatches (kind, options = {}) {
   return builtInMatches(kind, options).slice().sort(compareForQuery);

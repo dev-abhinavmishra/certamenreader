@@ -112,7 +112,7 @@ function sanitizeRounds (rounds) {
   if (typeof rounds === 'string') rounds = rounds.split(',');
   if (!Array.isArray(rounds)) return [];
   const normalized = rounds.map(canonicalRound).filter(Boolean);
-  return [...new Set(normalized)];
+  return [...new Set(normalized)].sort(compareRounds);
 }
 
 /**
@@ -203,6 +203,53 @@ function roundLabel (packet) {
   return packet?.number ? `Packet ${packet.number}` : 'Packet';
 }
 
+function roundSortKey (label) {
+  const text = String(label ?? '').trim();
+  const extras = /\s+Extras$/i.test(text) ? 1 : 0;
+  const base = text.replace(/\s+Extras$/i, '');
+  const numbered = /^(Round|Packet)\s+(\d+)$/i.exec(base);
+  if (numbered) {
+    return [numbered[1].toLowerCase() === 'round' ? 0 : 1, Number(numbered[2]), extras];
+  }
+  const order = { Quarterfinals: 2, Semifinals: 3, Finals: 4, Tiebreakers: 5 };
+  return [order[base] ?? 6, 0, extras];
+}
+
+/** Play order for round labels: Round 1..N, Packet 1..N, then named rounds. */
+function compareRounds (a, b) {
+  const ka = roundSortKey(a);
+  const kb = roundSortKey(b);
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i]) return ka[i] - kb[i];
+  }
+  const as = String(a ?? '');
+  const bs = String(b ?? '');
+  return as.localeCompare(bs, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/** Packets in numerical order (packet.number), then by round label. */
+function comparePackets (a, b) {
+  const an = Number(a?.number);
+  const bn = Number(b?.number);
+  if (Number.isFinite(an) && Number.isFinite(bn) && an !== bn) return an - bn;
+  const byRound = compareRounds(roundLabel(a), roundLabel(b));
+  if (byRound !== 0) return byRound;
+  return String(a?.name ?? '').localeCompare(String(b?.name ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/** Return a sorted copy of a packet list; never mutates the input. */
+function sortPacketList (packets) {
+  return (Array.isArray(packets) ? packets : []).slice().sort(comparePackets);
+}
+
+/** Unique packet numbers in numeric order. */
+function normalizePacketNumbers (numbers) {
+  return [...new Set((Array.isArray(numbers) ? numbers : [])
+    .map(Number)
+    .filter(Number.isFinite))]
+    .sort((a, b) => a - b);
+}
+
 /**
  * @param {string} setName
  * @param {number} packetNumber
@@ -212,4 +259,4 @@ function roundPageUrl (setName, packetNumber) {
   return '/db/round?' + new URLSearchParams({ set: setName, round: packetNumber });
 }
 
-export { canonicalRound, sanitizeRounds, roundsFilter, packetMatchesRounds, roundOf, roundLabel, roundPageUrl };
+export { canonicalRound, sanitizeRounds, roundsFilter, packetMatchesRounds, roundOf, roundLabel, roundPageUrl, compareRounds, comparePackets, sortPacketList, normalizePacketNumbers };

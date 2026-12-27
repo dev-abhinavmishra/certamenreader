@@ -2,6 +2,7 @@
 // question, and the choices live in a separate pickable list below it.
 
 import {
+  choiceRevealWordCounts,
   createChoiceList,
   presentQuestion,
   stemWordCount
@@ -142,6 +143,38 @@ mocha.describe('reader multiple-choice presentation', () => {
     assert.isTrue(list.hidden);
     assert.lengthOf(list.querySelectorAll('.mc-choice'), 0);
     assert.isEmpty(choiceList.choices);
+  });
+
+  mocha.it('reveals choices one by one during reading and blocks unseen choices', () => {
+    const dom = new JSDOM('<div id="question-choices" hidden></div>', { url: 'http://localhost/' });
+    global.window = dom.window;
+    global.document = dom.window.document;
+    const listEl = dom.window.document.getElementById('question-choices');
+    const picks = [];
+    const choiceList = createChoiceList(listEl, { onPick: letter => picks.push(letter) });
+    const display = presentQuestion(TOSSED, TOSSED);
+    const counts = choiceRevealWordCounts(TOSSED, display.choices);
+
+    assert.lengthOf(counts, 4);
+    assert.isAtLeast(counts[0], 7);
+    assert.isBelow(counts[0], counts[1]);
+    assert.isBelow(counts[3], TOSSED.split(' ').filter(Boolean).length);
+
+    choiceList.set(display.choices, true, { visibleCount: 0 });
+    assert.equal(choiceList.visibleCount, 0);
+    assert.lengthOf(listEl.querySelectorAll('.mc-choice'), 0);
+
+    choiceList.setVisibleCount(1);
+    assert.equal(choiceList.visibleCount, 1);
+    assert.deepEqual([...listEl.querySelectorAll('.mc-choice')].map(b => b.dataset.letter), ['W']);
+    choiceList.setVisibleCount(4);
+    assert.lengthOf(listEl.querySelectorAll('.mc-choice'), 4);
+
+    choiceList.set(display.choices, true, { visibleCount: 2 });
+    assert.equal(choiceList.visibleCount, 2);
+    assert.lengthOf(listEl.querySelectorAll('.mc-choice'), 2);
+    assert.isEmpty(picks);
+    delete global.window;
   });
 
   mocha.it('puts a buzz marker in the stem only and keeps the full question for answer checking', () => {

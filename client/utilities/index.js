@@ -1,6 +1,6 @@
 import star from '../auth/star.js';
 import api from '../api/index.js';
-import { formatAnswerline, formatAnswerList, removeParentheses } from './strings.js';
+import { escapeHTML, formatAnswerline, formatAnswerReveal, removeParentheses } from './strings.js';
 import { roundLabel, roundPageUrl } from './rounds.js';
 
 const SCIENCE_BOWL_CATEGORIES = ['Biology', 'Chemistry', 'Physics', 'Mathematics', 'Earth and Space Science', 'Energy'];
@@ -52,30 +52,34 @@ const createBonusCard = (function () {
 
     const bonusLength = bonus.parts.length;
 
-    let cardHeader = '';
-    for (let i = 0; i < bonusLength; i++) {
-      cardHeader += removeParentheses(answers[i]);
-
-      if (i !== bonusLength - 1) { cardHeader += ' / '; }
-    }
+    const previewSource = String(leadin || parts[0] || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const cardHeader = escapeHTML(previewSource.slice(0, 120)) || 'Bonus';
 
     let cardBody = '';
     for (let i = 0; i < bonusLength; i++) {
-      cardBody += `<hr></hr>
-            <p>
-                ${getBonusPartLabel(bonus, i)} ${parts[i]}
-                ${i + 1 === bonusLength ? `<a class="user-select-none" href="#" id="report-question-${_id}" data-bs-toggle="modal" data-bs-target="#report-question-modal">Report Question</a>` : ''}
-            </p>
-            <div>ANSWER: ${formatAnswerList(answers[i], acceptedAnswers?.[i])}</div>`;
+      cardBody += `
+        <div class="hist-bonus-part">
+          <div class="hist-section">
+            <span class="hist-label">Bonus part ${i + 1} ${getBonusPartLabel(bonus, i)}</span>
+            <div class="hist-question-text">${parts[i]}
+              ${i + 1 === bonusLength ? `<a class="user-select-none" href="#" id="report-question-${_id}" data-bs-toggle="modal" data-bs-target="#report-question-modal">Report Question</a>` : ''}
+            </div>
+          </div>
+          <div class="hist-section hist-section--correct">
+            <span class="hist-label">Correct answer</span>
+            <div class="hist-answer-text">${formatAnswerReveal(answers[i], acceptedAnswers?.[i])}</div>
+          </div>
+        </div>`;
     }
 
     // append a card containing the question to the history element
     const card = document.createElement('div');
-    card.className = 'card my-2';
+    card.className = 'card my-2 hist-card hist-card--bonus';
     card.innerHTML = `
             <div class="card-header d-flex justify-content-between">
-                <span class="card-header-clickable clickable" data-bs-toggle="collapse" data-bs-target="#question-${questionCounter}" aria-expanded="true">
-                    ${cardHeader}
+                <span class="card-header-clickable clickable hist-card__head" data-bs-toggle="collapse" data-bs-target="#question-${questionCounter}" aria-expanded="true">
+                    <span class="hist-kind hist-kind--bonus">Bonus</span>
+                    <span class="hist-preview">${cardHeader}</span>
                 </span>
                 <a href="#" class="star-bonus" id="star-bonus-${questionCounter}" role="button" aria-pressed="false" aria-label="Star this bonus" title="Star this bonus">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-star" viewBox="0 0 16 16">
@@ -84,8 +88,11 @@ const createBonusCard = (function () {
                 </a>
             </div>
             <div class="card-container collapse" id="question-${questionCounter}">
-                <div class="card-body">
-                    <p>${leadin}</p>
+                <div class="card-body hist-card__body">
+                    <div class="hist-section">
+                        <span class="hist-label">Lead-in</span>
+                        <div class="hist-question-text">${leadin}</div>
+                    </div>
                     ${cardBody}
                 </div>
                 <div class="card-footer">
@@ -306,14 +313,16 @@ const createTossupCard = (function () {
     questionCounter++;
 
     const { question, answer, acceptedAnswers, category, subcategory, alternate_subcategory: alternateSubcategory, set, packet, number, _id } = tossup;
+    const questionPreview = String(question || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
     // append a card containing the question to the history element
     const card = document.createElement('div');
-    card.className = 'card my-2';
+    card.className = 'card my-2 hist-card hist-card--tossup';
     card.innerHTML = `
             <div class="card-header d-flex justify-content-between">
-                <span class="card-header-clickable clickable" data-bs-toggle="collapse" data-bs-target="#question-${questionCounter}" aria-expanded="true">
-                    ${removeParentheses(answer)}
+                <span class="card-header-clickable clickable hist-card__head" data-bs-toggle="collapse" data-bs-target="#question-${questionCounter}" aria-expanded="true">
+                    <span class="hist-kind hist-kind--tossup">Toss-up</span>
+                    <span class="hist-preview">${escapeHTML(questionPreview.slice(0, 120))}</span>
                 </span>
                 <a href="#" class="star-tossup" id="star-tossup-${questionCounter}" role="button" aria-pressed="false" aria-label="Star this tossup" title="Star this tossup">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-star" viewBox="0 0 16 16">
@@ -322,11 +331,16 @@ const createTossupCard = (function () {
                 </a>
             </div>
             <div class="card-container collapse" id="question-${questionCounter}">
-                <div class="card-body">
-                    <span class="card-question-text">${question}</span>
-                    <a class="user-select-none" href="#" id="report-question-${_id}" data-bs-toggle="modal" data-bs-target="#report-question-modal">Report Question</a>
-                    <hr></hr>
-                    <div class="card-answer-text">ANSWER: ${formatAnswerList(answer, acceptedAnswers)}</div>
+                <div class="card-body hist-card__body">
+                    <div class="hist-section">
+                        <span class="hist-label">Question</span>
+                        <div class="card-question-text hist-question-text">${question}</div>
+                        <a class="user-select-none" href="#" id="report-question-${_id}" data-bs-toggle="modal" data-bs-target="#report-question-modal">Report Question</a>
+                    </div>
+                    <div class="hist-section hist-section--correct">
+                        <span class="hist-label">Correct answer</span>
+                        <div class="card-answer-text hist-answer-text">${formatAnswerReveal(answer, acceptedAnswers)}</div>
+                    </div>
                 </div>
                 <div class="card-footer">
                     <small class="text-muted">${set.name} / ${category} / ${subcategory} ${alternateSubcategory ? '(' + alternateSubcategory + ')' : ''}</small>

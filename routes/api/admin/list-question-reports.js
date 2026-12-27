@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { ObjectId } from 'mongodb';
 
 import { bonuses, questionReports, tossups } from '../../../database/sciencebowlreader/collections.js';
+import { getBuiltInBonusById, getBuiltInTossupById } from '../../../server/nsb-packets.js';
+import { roundLabel } from '../../../client/utilities/rounds.js';
 
 const router = Router();
 
@@ -17,6 +19,31 @@ function projectQuestion (type, doc) {
     number: doc?.number ?? null,
     category: doc?.category ?? null,
     subcategory: doc?.subcategory ?? null
+  };
+}
+
+function builtInRef (id) {
+  const tossup = getBuiltInTossupById(id);
+  if (tossup) return { type: 'tossup', doc: tossup };
+  const bonus = getBuiltInBonusById(id);
+  if (bonus) return { type: 'bonus', doc: bonus };
+  return null;
+}
+
+// Metadata saved on the report (new reports) or read from the question
+// (old reports and legacy inline copies).
+function reportFields (r, ref) {
+  const doc = ref?.doc ?? null;
+  const set = doc?.set ?? (r.setName ? { name: r.setName } : null);
+  const packet = doc?.packet ?? (r.packetNumber != null ? { number: r.packetNumber } : null);
+  const round = r.round || (packet ? roundLabel(packet) : null);
+  return {
+    ...projectQuestion(ref?.type ?? r.kind ?? 'unknown', doc),
+    kind: r.kind || ref?.type || 'unknown',
+    set,
+    packet,
+    round,
+    reporter: r.reporter || 'unknown'
   };
 }
 
@@ -58,7 +85,8 @@ router.get('/', async (req, res) => {
   for (const b of bonusDocsById) byId.set(String(b._id), { type: 'bonus', doc: b });
 
   const fromCollection = reportRows.map(r => {
-    const ref = byId.get(String(r.questionID));
+    const id = String(r.questionID);
+    const ref = byId.get(id) ?? builtInRef(id);
     return {
       _id: r._id,
       source: 'collection',
@@ -66,7 +94,9 @@ router.get('/', async (req, res) => {
       reason: r.reason,
       description: r.description,
       createdAt: r.createdAt,
-      ...projectQuestion(ref?.type ?? 'unknown', ref?.doc)
+      aiReviewedAt: r.aiReviewedAt ?? null,
+      aiReview: r.aiReview ?? null,
+      ...reportFields(r, ref)
     };
   });
 
@@ -104,7 +134,7 @@ router.get('/', async (req, res) => {
         reason: r.reason,
         description: r.description,
         createdAt: r.createdAt ?? null,
-        ...projectQuestion('tossup', t)
+        ...reportFields(r, { type: 'tossup', doc: t })
       });
     }
   }
@@ -121,7 +151,7 @@ router.get('/', async (req, res) => {
         reason: r.reason,
         description: r.description,
         createdAt: r.createdAt ?? null,
-        ...projectQuestion('bonus', b)
+        ...reportFields(r, { type: 'bonus', doc: b })
       });
     }
   }
