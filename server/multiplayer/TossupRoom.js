@@ -924,7 +924,7 @@ export default class TossupRoom {
     this.bonusOwnerName = this.players[ownerId]?.username || '';
     this.bonusResult = null;
     this.bonusSplit = String(question).split(' ').filter((word) => word !== '');
-    this.bonusWordIndex = 0;
+    this.bonusWordIndex = this.bonusSplit.length;
     clearTimeout(this.timeoutID);
     this.bonusReadGeneration++;
     this.sendSocketMessage({
@@ -932,50 +932,41 @@ export default class TossupRoom {
       ownerId,
       ownerName: this.bonusOwnerName,
       team: this.bonusTeam,
+      fullQuestion: this.bonusSplit.join(' '),
       bonus: this.bonusMeta()
     });
-    this.readBonusQuestion(Date.now());
+    const delay = this.bonusReadingMs();
+    const generation = this.bonusReadGeneration;
+    if (delay > 0) {
+      this.timeoutID = setTimeout(() => {
+        if (generation !== this.bonusReadGeneration) return;
+        this.beginBonusAnswering();
+      }, delay);
+    } else {
+      this.beginBonusAnswering();
+    }
     return true;
   }
 
-  readBonusQuestion (expectedReadTime) {
-    if (this.bonusPhase !== 'reading' || !this.currentBonus) return;
-    if (this.bonusWordIndex >= this.bonusSplit.length) {
-      this.beginBonusAnswering();
-      return;
+  bonusReadingMs () {
+    let total = 0;
+    for (const word of this.bonusSplit) {
+      let time = Math.log(Math.max(1, word.length)) + 1;
+      if (
+        (word.endsWith('.') &&
+          word.charCodeAt(word.length - 2) > 96 &&
+          word.charCodeAt(word.length - 2) < 123) ||
+        word.slice(-2) === '.\u201d' ||
+        word.slice(-2) === '!\u201d' ||
+        word.slice(-2) === '?\u201d'
+      ) {
+        time += 2;
+      } else if (word.endsWith(',') || word.slice(-2) === ',\u201d') {
+        time += 0.75;
+      }
+      total += time * 0.9 * (125 - this.settings.readingSpeed);
     }
-
-    const word = this.bonusSplit[this.bonusWordIndex];
-    this.bonusWordIndex++;
-
-    this.sendSocketMessage({
-      type: 'bonus-word',
-      word
-    });
-
-    let time = Math.log(word.length) + 1;
-    if (
-      (word.endsWith('.') &&
-        word.charCodeAt(word.length - 2) > 96 &&
-        word.charCodeAt(word.length - 2) < 123) ||
-      word.slice(-2) === '.\u201d' ||
-      word.slice(-2) === '!\u201d' ||
-      word.slice(-2) === '?\u201d'
-    ) {
-      time += 2;
-    } else if (word.endsWith(',') || word.slice(-2) === ',\u201d') {
-      time += 0.75;
-    }
-
-    time = time * 0.9 * (125 - this.settings.readingSpeed);
-    const delay = time - Date.now() + expectedReadTime;
-
-    const generation = this.bonusReadGeneration;
-    clearTimeout(this.timeoutID);
-    this.timeoutID = setTimeout(() => {
-      if (generation !== this.bonusReadGeneration) return;
-      this.readBonusQuestion(time + expectedReadTime);
-    }, delay);
+    return Math.max(0, total);
   }
 
   beginBonusAnswering () {

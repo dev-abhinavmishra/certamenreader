@@ -191,8 +191,10 @@ export class RoundSession {
     if (!QUESTION_PHASES.includes(this.phase)) return;
     const bonus = this.phase === 'bonus-reading' || this.phase === 'bonus-answering';
     this.send(this.questionStartMessage(bonus));
-    for (let i = 0; i < this.wordIndex; i++) {
-      this.send({ type: 'word', word: this.words[i], index: i, instant: true });
+    if (!bonus) {
+      for (let i = 0; i < this.wordIndex; i++) {
+        this.send({ type: 'word', word: this.words[i], index: i, instant: true });
+      }
     }
     const seconds = this.secondsLeft();
     if (this.phase === 'buzz-window') this.send({ type: 'reading-done', kind: 'tossup', seconds });
@@ -208,6 +210,7 @@ export class RoundSession {
     if (bonus) {
       message.bonusIndex = this.bonusIndex;
       message.bonusCount = this.questions[this.index].boni.length;
+      message.fullQuestion = this.words.join(' ');
     }
     message.totalWords = this.words.length;
     message.readingSpeed = this.settings.readingSpeed;
@@ -395,11 +398,18 @@ export class RoundSession {
     this.promptAnswer = null;
     this.directedPrompt = null;
     this.words = bonus.words;
-    this.wordIndex = 0;
+    this.wordIndex = this.words.length;
     this.phase = 'bonus-reading';
     this.send(this.questionStartMessage(true));
     this.nextWordAt = this.clock.now();
-    this.readNext();
+    this.afterBonusReading();
+  }
+
+  /** Bonus text is sent whole; wait the same reading time before answers open. */
+  afterBonusReading () {
+    const delay = this.words.reduce((sum, word) => sum + wordDelayMs(word, this.settings.readingSpeed), 0);
+    if (delay > 0) this.after(delay, () => this.readingDone());
+    else this.readingDone();
   }
 
   /** Sends the next word, or ends the reading. */

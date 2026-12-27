@@ -255,7 +255,11 @@ mocha.describe('tournament round session', () => {
 
     // Bonus 1
     assert.deepInclude(ws.last('question-start'), { questionNumber: 1, kind: 'bonus', bonusIndex: 0 });
+    assert.equal(ws.last('question-start').fullQuestion, 'Name the brother he killed.', 'bonus text is sent whole at start');
     assert.equal(session.phase, 'bonus-reading');
+    const wordsAtBonusStart = ws.of('word').length;
+    await clock.tick(1);
+    assert.equal(ws.of('word').length, wordsAtBonusStart, 'bonus text is not sent word by word');
     await send({ type: 'answer', text: 'remus' });
     assert.equal(ws.of('result').length, 1, 'answers while a bonus is read are ignored');
     await clock.until(() => ws.of('reading-done').length === 1);

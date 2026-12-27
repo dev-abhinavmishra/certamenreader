@@ -1507,6 +1507,9 @@ function onQuestionStart (m) {
   state.qKey = key;
   state.buzzPending = false;
   presenter.begin(m.totalWords, m.readingSpeed, m.kind === 'bonus' ? TEXT_REVEAL_KINDS.BONUS_QUESTION : TEXT_REVEAL_KINDS.TOSSUP_QUESTION);
+  if (m.kind === 'bonus' && typeof m.fullQuestion === 'string') {
+    m.fullQuestion.split(/\s+/).filter(Boolean).forEach((word, index) => presenter.addWord(word, index));
+  }
   if (!replay) {
     stopCountdown();
     if (m.kind === 'bonus') {

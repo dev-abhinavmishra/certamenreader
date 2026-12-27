@@ -495,6 +495,7 @@ export class RoomSession {
       message.bonusIndex = this.bonusIndex;
       message.bonusCount = this.questions[this.index].boni.length;
       message.table = this.bonusTable()?.table ?? null;
+      message.fullQuestion = this.words.join(' ');
     }
     message.totalWords = this.words.length;
     message.readingSpeed = this.settings.readingSpeed;
@@ -507,7 +508,9 @@ export class RoomSession {
     const ws = client.ws;
     const bonus = BONUS_PHASES.includes(this.phase);
     this.sendTo(ws, this.questionStartMessage(bonus));
-    for (let i = 0; i < this.wordIndex; i++) this.sendTo(ws, { type: 'word', word: this.words[i], index: i, instant: true });
+    if (!bonus) {
+      for (let i = 0; i < this.wordIndex; i++) this.sendTo(ws, { type: 'word', word: this.words[i], index: i, instant: true });
+    }
     const seconds = this.secondsLeft();
     if (this.phase === 'buzz-window') this.sendTo(ws, { type: 'reading-done', kind: 'tossup', seconds });
     if (this.phase === 'answering' && this.buzz) {
@@ -928,14 +931,21 @@ export class RoomSession {
     this.promptAnswer = null;
     this.directedPrompt = null;
     this.words = bonus.words;
-    this.wordIndex = 0;
+    this.wordIndex = this.words.length;
     this.phase = 'bonus-reading';
     // Each bonus starts with the acting captain answering.
     this.answererSeat = actingCaptainSeat(this.bonusTable(), this.ruleState());
     this.broadcast(this.questionStartMessage(true));
     this.broadcastRoom();
     this.nextWordAt = this.clock.now();
-    this.readNext();
+    this.afterBonusReading();
+  }
+
+  /** Bonus text is sent whole; wait the same reading time before answers open. */
+  afterBonusReading () {
+    const delay = this.words.reduce((sum, word) => sum + wordDelayMs(word, this.settings.readingSpeed), 0);
+    if (delay > 0) this.after(delay, () => this.readingDone());
+    else this.readingDone();
   }
 
   /**

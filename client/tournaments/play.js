@@ -754,6 +754,9 @@ function onQuestionStart (m) {
   game.canBuzz = game.kind === 'tossup';
   game.buzzPending = false;
   presenter.begin(m.totalWords, m.readingSpeed, revealKind(game.kind));
+  if (game.kind === 'bonus' && typeof m.fullQuestion === 'string') {
+    m.fullQuestion.split(/\s+/).filter(Boolean).forEach((word, index) => presenter.addWord(word, index));
+  }
   const label = questionLabel(game.kind, game.questionNumber, m.bonusIndex, m.bonusCount);
   el.qLabel.textContent = label;
   setPhaseText(game.kind === 'bonus' ? 'Reading bonus…' : 'Reading…');

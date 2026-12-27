@@ -601,9 +601,12 @@ mocha.describe('team room session', () => {
       const ctx = await wonTossup();
       const { ws, send, room, clock } = ctx;
       assert.deepInclude(ws.b1.last('question-start'), { questionNumber: 1, kind: 'bonus', bonusIndex: 0, bonusCount: 2, table: 'A' });
+      assert.equal(ws.b1.last('question-start').fullQuestion, 'Name the brother he killed.', 'bonus text is sent whole at start');
       assert.deepInclude(ws.b1.last('room'), { phase: 'bonus-reading', kind: 'bonus', bonusTable: 'A', answerer: { table: 'A', seat: 1 } });
+      const bonusStartAt = ws.b1.sent.length;
       send('b1', { type: 'buzz' });
       await clock.until(() => room.phase === 'bonus-answering');
+      assert.equal(words(ws.b1, bonusStartAt).length, 0, 'bonus text is not sent word by word');
       assert.deepInclude(ws.c1.last('reading-done'), { kind: 'bonus', seconds: 15, answerer: { table: 'A', seat: 1 } });
       send('b1', { type: 'answer', text: 'remus' });
       send('a2', { type: 'answer', text: 'remus' });

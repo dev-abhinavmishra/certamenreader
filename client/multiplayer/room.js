@@ -1159,7 +1159,7 @@ socket.onmessage = function (event) {
       break;
 
     case 'bonus-word':
-      typeWord(data.word, TEXT_REVEAL_KINDS.BONUS_QUESTION);
+      // Bonus text is sent and shown whole at bonus start.
       break;
 
     case 'bonus-answering':
@@ -1583,7 +1583,7 @@ function socketOnBonusStart (data) {
     ownerName: data.ownerName || players[data.ownerId]?.username || 'Player',
     team: data.team ?? null,
     bonus: b,
-    question: b.question || '',
+    question: data.fullQuestion || data.question || b.question || '',
     phase: 'reading',
     result: null
   };
@@ -1592,7 +1592,7 @@ function socketOnBonusStart (data) {
   resetTypewriter();
   cancelAnswerReveal();
   clearTimerDisplay();
-  ensureQuestionElement().innerHTML = '';
+  ensureQuestionElement().textContent = bonusState.question;
   setPromptBanner('');
   verdictPillEl.hidden = true;
   updateQuestionHeader({ ...(tossup || {}), ...b });

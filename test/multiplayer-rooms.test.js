@@ -156,6 +156,31 @@ describe('Solo rooms', () => {
       delete tossupRooms[privateName];
     }
   });
+
+  it('sends the whole bonus text at once, then opens answering after the reading time', async function () {
+    this.timeout(8000);
+    const name = `test-bonus-${suffix()}`;
+    const a = fakeSocket();
+    const room = createAndReturnRoom(name, true);
+    try {
+      room.connection(a, 'bonus-a', 'Alice', 'alice');
+      room.settings.readingSpeed = 100;
+      room.settings.timer = false;
+      room.currentBonus = {
+        parts: ['What is two plus two?'],
+        parts_sanitized: ['What is two plus two?'],
+        answers: ['4']
+      };
+      assert.isTrue(room.startBonus('bonus-a'));
+      assert.equal(a.of('bonus-start')[0].fullQuestion, 'What is two plus two?');
+      assert.lengthOf(a.of('bonus-word'), 0, 'bonus text is not sent word by word');
+      await waitFor(() => a.of('bonus-answering').length === 1, 'bonus answering did not start');
+      assert.lengthOf(a.of('bonus-word'), 0, 'no bonus words arrive after the start');
+    } finally {
+      a.close();
+      delete tossupRooms[name];
+    }
+  });
 });
 
 describe('Team rooms', () => {
