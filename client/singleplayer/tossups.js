@@ -13,7 +13,7 @@ import { AI_LEVEL_HINTS, normalizeAiLevel, createAiPlan, aiStealDecision, mainAn
 import { opponentIsOn, scoringIsOn, playerTossupAward, opponentTossupAward, bonusPointsFor } from './play-options.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { formatAnswerline, formatAnswerReveal } from '../utilities/strings.js';
-import { prefersReducedMotion, revealDurationMs, revealPlainText, revealHTML } from '../utilities/text-reveal.js';
+import { revealPlainText, revealHTML, shouldAnimateText, TEXT_REVEAL_KINDS } from '../utilities/text-reveal.js';
 import {
   scoreTossup,
   scoreBonus,
@@ -1341,27 +1341,16 @@ function tossupPresentation (tossup) {
   return presentQuestion(tossup.question, tossup.question_sanitized);
 }
 
-function revealTossupChoicesThrough (wordsRead, now = performance.now()) {
+function revealTossupChoicesThrough (wordsRead) {
   if (currentTossupDisplay.choices.length === 0) return;
   const visible = currentTossupChoiceReveals.filter(count => count <= wordsRead).length;
   const previousVisible = tossupChoiceList.visibleCount;
   if (visible === previousVisible) return;
-  const reduced = prefersReducedMotion();
   for (let index = previousVisible; index < visible; index++) {
     const choice = currentTossupDisplay.choices[index];
     if (!choice) continue;
-    if (reduced) {
-      tossupChoiceList.setChoiceChars(index, choice.text.length);
-    } else {
-      tossupChoiceList.setChoiceChars(index, 0);
-      tossupChoiceTyping.push({
-        index,
-        start: now,
-        base: letterDelayMs(),
-        length: choice.text.length,
-        shown: 0
-      });
-    }
+    // MCQ choice text is answer text: show it whole, never letter by letter.
+    tossupChoiceList.setChoiceChars(index, choice.text.length);
   }
   tossupChoiceList.setVisibleCount(visible);
   syncChoiceButtons();
@@ -2026,7 +2015,7 @@ function readQuestion () {
       gapEnd: 0,
       textNode: null,
       stoppedAt: 0,
-      reduced: prefersReducedMotion(),
+      reduced: !shouldAnimateText(TEXT_REVEAL_KINDS.TOSSUP_QUESTION),
       prefilled: false,
       pendingStart: 0,
       complete: false
@@ -2244,7 +2233,7 @@ async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade 
   tossupChoiceList.setVisibleCount(currentTossupDisplay.choices.length);
   syncChoiceButtons();
   cancelTossupAnswerReveal();
-  tossupAnswerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(t.answer, t.acceptedAnswers, t.matchedAnswerIndex));
+  tossupAnswerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(t.answer, t.acceptedAnswers, t.matchedAnswerIndex), { kind: TEXT_REVEAL_KINDS.ANSWER });
   answerCardEl.dataset.verdict = verdict;
   ppSlotEl.innerHTML = '';
 
@@ -2312,7 +2301,7 @@ function cancelBonusTextReveals () {
 
 function revealBonusAnswerHTML (html) {
   bonusAnswerReveal?.cancel();
-  bonusAnswerReveal = revealHTML(bonusAnswerEl, html);
+  bonusAnswerReveal = revealHTML(bonusAnswerEl, html, { kind: TEXT_REVEAL_KINDS.ANSWER });
 }
 
 function hideBonusSection () {
@@ -2440,7 +2429,7 @@ function showBonusPart () {
   stopBonusChoiceReveal();
   cancelBonusTextReveals();
   bonusQuestionReveal = revealPlainText(bonusQuestionEl, `B${partNum}: ${partDisplay.stem}`, {
-    durationMs: revealDurationMs(String(partDisplay.stem || '').length + 6, { perChar: 10, max: 900 })
+    kind: TEXT_REVEAL_KINDS.BONUS_QUESTION
   });
   bonusAnswerEl.textContent = '';
   setReveal(bonusAnswerRevealEl, false);
@@ -2461,7 +2450,7 @@ function showBonusPart () {
     } else {
       setBarPhase('bonus-reveal-wait');
     }
-    // The answer clock starts only after all choices are shown.
+    // Choices are shown at once, so the answer clock starts immediately.
     startBonusTimer();
     scrollBonusIntoView();
   }
@@ -2472,64 +2461,10 @@ function showBonusPart () {
     return;
   }
 
-  // Multiple-choice bonus: type the choices in order at a steady character
-  // rate that ends at the same moment the old one-by-one reveal did. No choice
-  // is pickable and the answer clock still starts only after all are shown.
-  bonusChoiceList.set(partChoices, false, { visibleCount: 0 });
-  const choiceDelayMs = (choice) => Math.max(350, Math.min(900, 250 + String(choice.text || '').length * 20));
-  const totalMs = 300 + partChoices.slice(0, -1).reduce((sum, choice) => sum + choiceDelayMs(choice), 0);
-  const totalChars = partChoices.reduce((sum, choice) => sum + String(choice.text || '').length, 0);
-  const startAt = performance.now();
-  const reduced = prefersReducedMotion();
-  let shownChoices = 0;
-  setBarPhase('bonus-reveal-choices');
-  scrollBonusIntoView();
-
-  function showAllChoices () {
-    for (let i = 0; i < partChoices.length; i++) {
-      bonusChoiceList.setChoiceChars(i, String(partChoices[i].text || '').length);
-    }
-    if (shownChoices < partChoices.length) {
-      shownChoices = partChoices.length;
-      bonusChoiceList.setVisibleCount(shownChoices);
-    }
-  }
-
-  function tickChoices (now) {
-    bonusChoiceRevealFrame = 0;
-    if (revealToken !== bonusChoiceRevealToken || !currentBonus) return;
-    const elapsed = now - startAt;
-    if (reduced) {
-      if (shownChoices < partChoices.length) showAllChoices();
-      if (elapsed >= totalMs) beginAnswering();
-      else bonusChoiceRevealFrame = window.requestAnimationFrame(tickChoices);
-      return;
-    }
-    const due = Math.min(totalChars, Math.max(0, Math.floor((elapsed / totalMs) * totalChars)));
-    let remaining = due;
-    for (let i = 0; i < partChoices.length; i++) {
-      const length = String(partChoices[i].text || '').length;
-      const chars = Math.min(length, remaining);
-      remaining -= chars;
-      if (chars > 0) {
-        if (i >= shownChoices) {
-          for (let k = shownChoices; k <= i; k++) bonusChoiceList.setChoiceChars(k, 0);
-          shownChoices = i + 1;
-          bonusChoiceList.setVisibleCount(shownChoices);
-        }
-        bonusChoiceList.setChoiceChars(i, chars);
-      }
-      if (remaining <= 0) break;
-    }
-    if (elapsed >= totalMs) {
-      showAllChoices();
-      beginAnswering();
-      return;
-    }
-    bonusChoiceRevealFrame = window.requestAnimationFrame(tickChoices);
-  }
-
-  bonusChoiceRevealFrame = window.requestAnimationFrame(tickChoices);
+  // MCQ bonus choices are answer text: show them whole and pickable at once,
+  // with no typing animation and no delay before the answer clock starts.
+  bonusChoiceList.set(partChoices, false);
+  beginAnswering();
 }
 
 async function giveBonusAnswer (givenAnswer) {

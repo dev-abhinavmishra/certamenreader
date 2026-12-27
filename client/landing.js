@@ -1,6 +1,6 @@
 /* global IntersectionObserver */
 import { setReveal } from './utilities/motion.js';
-import { revealHTML } from './utilities/text-reveal.js';
+import { revealHTML, shouldAnimateText, TEXT_REVEAL_KINDS } from './utilities/text-reveal.js';
 
 // Signed-out landing page: the streaming reader demo, and the stat strip.
 
@@ -69,8 +69,11 @@ if (textEl && pctEl && fillEl) {
   const run = () => {
     stop();
     resetBuzzUi();
-    // Someone who asked for reduced motion gets the finished question, held.
-    if (reduced.matches) { paint(totalChars); return; }
+    // Only the toss-up question animates; reduced motion gets it finished, held.
+    if (!shouldAnimateText(TEXT_REVEAL_KINDS.TOSSUP_QUESTION, { reducedMotion: reduced.matches })) {
+      paint(totalChars);
+      return;
+    }
 
     paint(0);
     // Same start delay and finish time as the old 340 wpm word steps.
@@ -107,7 +110,7 @@ if (textEl && pctEl && fillEl) {
       if (caretEl) caretEl.style.visibility = 'hidden';
       if (answerEl) {
         answerReveal?.cancel();
-        answerReveal = revealHTML(answerEl, `<strong>Buzzed with ${Math.max(0, 100 - pctRead)}% left</strong> · Answer: <em>${DEMO_ANSWER}</em>`);
+        answerReveal = revealHTML(answerEl, `<strong>Buzzed with ${Math.max(0, 100 - pctRead)}% left</strong> · Answer: <em>${DEMO_ANSWER}</em>`, { kind: TEXT_REVEAL_KINDS.ANSWER });
       }
       if (answerWrap) setReveal(answerWrap, true);
       buzzBtn.textContent = 'Replay demo';

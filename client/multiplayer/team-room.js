@@ -10,7 +10,7 @@ import { levelLabel } from '../utilities/levels.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { escapeHTML, formatAnswerReveal } from '../utilities/strings.js';
 import { buzzPointHtmlHTML, buzzPointNoteHTML, hasBuzzPoint } from '../utilities/buzz-point.js';
-import { createStreamTyper, wordDelayMs, revealHTML } from '../utilities/text-reveal.js';
+import { createStreamTyper, wordDelayMs, revealHTML, TEXT_REVEAL_KINDS } from '../utilities/text-reveal.js';
 import {
   flipLayout,
   nudgeElement,
@@ -210,19 +210,19 @@ function readingSpeedValue () {
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 50;
 }
 
-function typeWord (word) {
+function typeWord (word, kind = TEXT_REVEAL_KINDS.ANSWER) {
   const value = String(word ?? '');
   if (value === '(#)') {
     typewriter.flush();
-    typewriter.enqueue('(#) ', { instant: true });
+    typewriter.enqueue('(#) ', { instant: true, kind });
     return;
   }
   if (value.includes(' ')) {
     // A reconnected client gets every word already read in one message.
-    typewriter.enqueue(value + ' ', { instant: true });
+    typewriter.enqueue(value + ' ', { instant: true, kind });
     return;
   }
-  typewriter.enqueue(value + ' ', { durationMs: wordDelayMs(value, readingSpeedValue()) });
+  typewriter.enqueue(value + ' ', { durationMs: wordDelayMs(value, readingSpeedValue()), kind });
 }
 
 function resetTypewriter () {
@@ -818,7 +818,7 @@ function socketOnBonusAnswer (data, opts = {}) {
   renderTeams();
   answerEl.dataset.rawAnswer = data.answer || '';
   cancelAnswerReveal();
-  answerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex));
+  answerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex), { kind: TEXT_REVEAL_KINDS.ANSWER });
   setReveal(answerRevealEl, true);
   answerCardEl.dataset.verdict = data.directive === 'accept' ? 'correct' : 'incorrect';
   verdictPillEl.hidden = false;
@@ -1216,7 +1216,7 @@ socket.addEventListener('message', (event) => {
       break;
 
     case 'bonus-word':
-      if (typeof data.word === 'string') typeWord(data.word);
+      if (typeof data.word === 'string') typeWord(data.word, TEXT_REVEAL_KINDS.BONUS_QUESTION);
       break;
 
     case 'bonus-answering':
@@ -1256,7 +1256,7 @@ socket.addEventListener('message', (event) => {
       ensureQuestionElement().innerHTML = data.question;
       answerEl.dataset.rawAnswer = data.answer;
       cancelAnswerReveal();
-      answerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex));
+      answerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex), { kind: TEXT_REVEAL_KINDS.REVEAL_ANSWER });
       setReveal(answerRevealEl, true);
       renderTeams();
       setBarPhase('resolved');
@@ -1264,7 +1264,7 @@ socket.addEventListener('message', (event) => {
     }
 
     case 'update-question': {
-      if (typeof data.word === 'string') typeWord(data.word);
+      if (typeof data.word === 'string') typeWord(data.word, TEXT_REVEAL_KINDS.TOSSUP_QUESTION);
       break;
     }
 

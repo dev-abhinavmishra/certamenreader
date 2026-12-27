@@ -5,8 +5,29 @@
 // slow machines. Text is changed through a text node (appendData) or existing
 // text nodes; no per-character elements and no layout reads are needed.
 
+export const TEXT_REVEAL_KINDS = Object.freeze({
+  TOSSUP_QUESTION: 'tossup-question',
+  BONUS_QUESTION: 'bonus-question',
+  ANSWER: 'answer',
+  REVEAL_ANSWER: 'reveal-answer',
+  MCQ_ANSWER: 'mcq-answer',
+  HISTORY: 'history'
+});
+
+/**
+ * The one rule for the smooth letter-by-letter reveal: only toss-up question
+ * text animates. Bonus text, answers, MCQ choices and history text render
+ * instantly. Reduced motion always renders instantly.
+ * @param {string} kind one of TEXT_REVEAL_KINDS
+ * @param {{ reducedMotion?: boolean }} [options]
+ * @returns {boolean}
+ */
+export function shouldAnimateText (kind, { reducedMotion = prefersReducedMotion() } = {}) {
+  return !reducedMotion && kind === TEXT_REVEAL_KINDS.TOSSUP_QUESTION;
+}
+
 export function prefersReducedMotion () {
-  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 }
 
 /** A readable default pace for answer and one-shot text reveals. */
@@ -103,10 +124,10 @@ export function createStreamTyper (getElement, { reducedMotion = prefersReducedM
     else lastEnd = 0;
   }
 
-  function enqueue (text, { durationMs = 0, instant = false } = {}) {
+  function enqueue (text, { durationMs = 0, instant = false, kind = TEXT_REVEAL_KINDS.ANSWER } = {}) {
     const value = String(text ?? '');
     if (!value) return;
-    if (instant || !(durationMs > 0) || reducedMotion()) {
+    if (instant || !(durationMs > 0) || !shouldAnimateText(kind, { reducedMotion: reducedMotion() })) {
       flush();
       append(value);
       return;
@@ -178,17 +199,18 @@ function startSingleReveal (total, durationMs, onFrame, onDone) {
 }
 
 /**
- * Reveal plain text in one element, character by character.
+ * Reveal plain text in one element. Animates only when the shared helper
+ * allows it for this kind of text; otherwise the full text appears at once.
  * @param {HTMLElement|null} element
  * @param {string} text
- * @param {{ durationMs?: number, reducedMotion?: boolean, onDone?: () => void }} [options]
+ * @param {{ durationMs?: number, reducedMotion?: boolean, kind?: string, onDone?: () => void }} [options]
  */
-export function revealPlainText (element, text, { durationMs, reducedMotion = prefersReducedMotion(), onDone } = {}) {
+export function revealPlainText (element, text, { durationMs, reducedMotion = prefersReducedMotion(), kind = TEXT_REVEAL_KINDS.ANSWER, onDone } = {}) {
   if (!element) return NOOP_CONTROLLER;
   const value = String(text ?? '');
   const total = value.length;
   const ms = durationMs ?? revealDurationMs(total);
-  if (reducedMotion || !(ms > 0) || total === 0) {
+  if (!shouldAnimateText(kind, { reducedMotion }) || !(ms > 0) || total === 0) {
     element.textContent = value;
     onDone?.();
     return NOOP_CONTROLLER;
@@ -204,17 +226,17 @@ export function revealPlainText (element, text, { durationMs, reducedMotion = pr
 }
 
 /**
- * Reveal already-formatted HTML in one element, character by character across
- * its text nodes. The markup is built once; only text node data changes.
+ * Reveal already-formatted HTML in one element. Animates only when the shared
+ * helper allows it for this kind of text; otherwise the markup appears at once.
  * @param {HTMLElement|null} element
  * @param {string} html
- * @param {{ durationMs?: number, reducedMotion?: boolean, onDone?: () => void }} [options]
+ * @param {{ durationMs?: number, reducedMotion?: boolean, kind?: string, onDone?: () => void }} [options]
  */
-export function revealHTML (element, html, { durationMs, reducedMotion = prefersReducedMotion(), onDone } = {}) {
+export function revealHTML (element, html, { durationMs, reducedMotion = prefersReducedMotion(), kind = TEXT_REVEAL_KINDS.ANSWER, onDone } = {}) {
   if (!element) return NOOP_CONTROLLER;
   const value = String(html ?? '');
   element.innerHTML = value;
-  if (reducedMotion) {
+  if (!shouldAnimateText(kind, { reducedMotion })) {
     onDone?.();
     return NOOP_CONTROLLER;
   }

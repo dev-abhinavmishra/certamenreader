@@ -28,7 +28,7 @@ import { createLockdown, fullscreenSupported } from './lockdown.js';
 import { createCanvasPresenter, keepPresenterFresh } from './question-canvas.js';
 import { createTables } from './tables.js';
 import { syncClock, serverNow, formatCountdown, formatDateTime } from './shared.js';
-import { revealPlainText } from '../utilities/text-reveal.js';
+import { revealPlainText, TEXT_REVEAL_KINDS } from '../utilities/text-reveal.js';
 
 const PATH = window.location.pathname.match(/^\/tournaments\/([^/]+)\/room\/([^/]+)\/?$/);
 const TOURNAMENT_ID = PATH ? decodeURIComponent(PATH[1]) : '';
@@ -1506,7 +1506,7 @@ function onQuestionStart (m) {
   if (state.answer && !replay) closeAnswer();
   state.qKey = key;
   state.buzzPending = false;
-  presenter.begin(m.totalWords, m.readingSpeed);
+  presenter.begin(m.totalWords, m.readingSpeed, m.kind === 'bonus' ? TEXT_REVEAL_KINDS.BONUS_QUESTION : TEXT_REVEAL_KINDS.TOSSUP_QUESTION);
   if (!replay) {
     stopCountdown();
     if (m.kind === 'bonus') {
@@ -1671,7 +1671,7 @@ function onResult (m) {
   el.verdictDetail.textContent = detail;
   el.reveal.hidden = !m.answer;
   answerReveal?.cancel();
-  answerReveal = m.answer ? revealPlainText(el.revealText, String(m.answer)) : null;
+  answerReveal = m.answer ? revealPlainText(el.revealText, String(m.answer), { kind: TEXT_REVEAL_KINDS.REVEAL_ANSWER }) : null;
   if (!m.answer) el.revealText.textContent = '';
   setVerdictVisible(true);
   el.qPhase.textContent = '';

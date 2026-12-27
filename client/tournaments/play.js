@@ -16,6 +16,11 @@ import audio from '../audio/index.js';
 import { flipLayout, nudgeElement, setReveal } from '../utilities/motion.js';
 import { createLockdown, fullscreenSupported } from './lockdown.js';
 import { createCanvasPresenter, keepPresenterFresh } from './question-canvas.js';
+import { TEXT_REVEAL_KINDS } from '../utilities/text-reveal.js';
+
+function revealKind (kind) {
+  return kind === 'bonus' ? TEXT_REVEAL_KINDS.BONUS_QUESTION : TEXT_REVEAL_KINDS.TOSSUP_QUESTION;
+}
 
 const PATH = window.location.pathname.match(/^\/tournaments\/([^/]+)\/play\/([^/]+)\/?$/);
 const TOURNAMENT_ID = PATH ? decodeURIComponent(PATH[1]) : '';
@@ -701,7 +706,7 @@ function resync (m, previousQuestion) {
   game.kind = kind;
   syncBuzzVisibility();
   if (!sameQuestion) {
-    presenter.begin(0);
+    presenter.begin(0, undefined, revealKind(kind));
     setFeedbackVisible(false);
     el.qLabel.textContent = questionLabel(kind, game.questionNumber, null);
   }
@@ -748,7 +753,7 @@ function onQuestionStart (m) {
   if (m.questionNumber) game.questionNumber = m.questionNumber;
   game.canBuzz = game.kind === 'tossup';
   game.buzzPending = false;
-  presenter.begin(m.totalWords, m.readingSpeed);
+  presenter.begin(m.totalWords, m.readingSpeed, revealKind(game.kind));
   const label = questionLabel(game.kind, game.questionNumber, m.bonusIndex, m.bonusCount);
   el.qLabel.textContent = label;
   setPhaseText(game.kind === 'bonus' ? 'Reading bonus…' : 'Reading…');

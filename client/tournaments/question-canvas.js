@@ -26,7 +26,7 @@
 // Mode seam: the pages talk to the question only through this presenter
 // would supply a presenter that plays the server's audio instead.
 
-import { prefersReducedMotion, wordDelayMs } from '../utilities/text-reveal.js';
+import { prefersReducedMotion, wordDelayMs, shouldAnimateText, TEXT_REVEAL_KINDS } from '../utilities/text-reveal.js';
 
 /**
  * @param {object} options
@@ -45,6 +45,7 @@ export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
   let fontRequested = '';
   let readingSpeed = 50;
   let reduced = prefersReducedMotion();
+  let kind = TEXT_REVEAL_KINDS.ANSWER;
 
   function readStyle () {
     const cs = window.getComputedStyle(canvas);
@@ -151,13 +152,14 @@ export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
   }
 
   return {
-    begin (totalWords, speed) {
+    begin (totalWords, speed, nextKind = TEXT_REVEAL_KINDS.ANSWER) {
       if (frame) window.cancelAnimationFrame(frame);
       frame = 0;
       words = [];
       expected = 0;
       total = Number(totalWords) || 0;
       reading = true;
+      kind = nextKind;
       reduced = prefersReducedMotion();
       if (speed !== undefined && speed !== null && Number.isFinite(Number(speed))) {
         readingSpeed = Math.max(0, Math.min(100, Number(speed)));
@@ -173,7 +175,7 @@ export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
         expected += 1;
       }
       const text = String(word ?? '');
-      if (instant || reduced) {
+      if (instant || !shouldAnimateText(kind, { reducedMotion: reduced })) {
         words.push({ word: text, start: 0, end: 0, shown: text.length, instant: true });
       } else {
         const now = performance.now();
