@@ -131,6 +131,10 @@ function isAuthExempt (path) {
     path === '/api/set-list' ||
     path === '/api/levels' ||
     path === '/api/sources/status' ||
+    // Team-app player links authenticate with a bearer token or the player's
+    // password, not a browser session; the router checks both itself.
+    path === '/api/player-links' ||
+    path.startsWith('/api/player-links/') ||
     // Google Forms sign-ups for team tournaments, posted by the organizer's
     // Apps Script with no session; the import key in the body is checked there.
     /^\/api\/tournaments\/[0-9a-f]{24}\/import\/form-response$/.test(path) ||

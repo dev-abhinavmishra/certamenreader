@@ -108,6 +108,28 @@ Useful commands:
 The app expects a MongoDB database named `sciencebowlreader` by default (see `database/databases.js`
 and environment variables).
 
+## Player link API (for team apps)
+
+A separate team study app can link a Science Bowl Reader account without building a login UI in
+the reader. The other app's server calls these endpoints; browsers do not need CORS.
+
+- `POST /api/player-links` with JSON `{ "username", "password" }` checks the normal username and
+  password sign-in. On success it returns `{ "token", "username", "displayName" }`. Only the
+  SHA-256 hash of `token` is stored on the player's record. A new link replaces the old token.
+  Wrong credentials and disabled or banned accounts get the same `401 { "error": "Wrong username or password." }`.
+- `GET /api/player-links/stats` with `Authorization: Bearer <token>` returns
+  `{ "username", "displayName", "pp", "categoryPp", "questionsAnswered", "correct", "accuracy", "lastPlayedAt" }`.
+  `pp` and `categoryPp` use the same PP formula as the player's profile and category leaderboards;
+  `accuracy` is a fraction from 0 to 1; `lastPlayedAt` is an ISO date or `null`. A missing or bad
+  token gets `401 { "error": "A valid link token is required." }`.
+- `DELETE /api/player-links` with the same bearer token revokes it and returns `204`. Calling it
+  again with the same token also returns `204`.
+
+The link endpoints accept JSON and send JSON (except `204`). `POST` is limited to 20 attempts per
+IP and 5 failed attempts per username in 10 minutes; over the limit returns `429` with
+`{ "error": "Too many link attempts..." }`. Responses use `Cache-Control: no-store`. A player can
+see the link date and revoke it from `/settings` ("Linked to a team app").
+
 ## Source Finder setup
 
 Source Finder is optional. It forwards signed-in users' questions to a separate

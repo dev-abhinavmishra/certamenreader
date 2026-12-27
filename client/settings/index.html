@@ -237,6 +237,16 @@
 
             </section>
 
+            <section class="c-card d-none" id="player-link-card">
+                <div class="c-row">
+                    <span class="c-row__label">Linked to a team app
+                        <span class="c-row__hint" id="player-link-date"></span>
+                    </span>
+                    <button class="btn btn-sm btn-outline-danger" id="player-link-revoke" type="button">Revoke</button>
+                </div>
+                <div class="small text-danger mt-2 d-none" id="player-link-message" role="alert"></div>
+            </section>
+
             <section class="c-card c-card--danger d-none" id="delete-account-card">
                 <h2 class="c-head">Delete account</h2>
                 <p class="c-field__hint">
@@ -268,6 +278,7 @@
     <script type="module" src="/settings/profile-card.js"></script>
     <script type="module" src="/settings/school.js"></script>
     <script type="module" src="/settings/delete-account.js"></script>
+    <script type="module" src="/settings/player-link.js"></script>
     <script type="module" src="/settings/username.js"></script>
 
     <script>

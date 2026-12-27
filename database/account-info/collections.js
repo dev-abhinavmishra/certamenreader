@@ -24,6 +24,7 @@ tossupStars.createIndex({ user_id: 1, tossup_id: 1 }).catch(() => {});
 bonusStars.createIndex({ user_id: 1, bonus_id: 1 }).catch(() => {});
 users.createIndex({ username: 1 }, { unique: true }).catch(() => {});
 users.createIndex({ googleId: 1 }, { unique: true, sparse: true }).catch(() => {});
+users.createIndex({ 'playerLink.tokenHash': 1 }, { unique: true, sparse: true }).catch(() => {});
 rankedRatings.createIndex({ username: 1, mode: 1 }, { unique: true }).catch(() => {});
 rankedRatings.createIndex({ mode: 1, rating: -1 }).catch(() => {});
 rankedMatches.createIndex({ mode: 1, createdAt: -1 }).catch(() => {});
