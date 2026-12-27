@@ -101,8 +101,7 @@ function isoTimestamp (value) {
  * Correct number matches the profile's "Correct buzzes" tile. Accuracy is
  * correct / questionsAnswered as a fraction from 0 to 1.
  */
-export async function getPlayerLinkStats (user) {
-  const rows = await tossupData.find({ user_id: user._id }).toArray();
+export function buildPlayerLinkStats (user, rows) {
   const ppRows = rows.filter(row => Number.isFinite(row.pp) && row.pp > 0);
   const pp = totalPP(ppRows.map(row => row.pp), ppRows.length);
 
@@ -131,4 +130,10 @@ export async function getPlayerLinkStats (user) {
     accuracy: questionsAnswered ? Math.round((correct / questionsAnswered) * 10000) / 10000 : 0,
     lastPlayedAt
   };
+}
+
+/** Stats for a linked player. */
+export async function getPlayerLinkStats (user) {
+  const rows = await tossupData.find({ user_id: user._id }).toArray();
+  return buildPlayerLinkStats(user, rows);
 }

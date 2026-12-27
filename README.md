@@ -122,12 +122,191 @@ the reader. The other app's server calls these endpoints; browsers do not need C
   `pp` and `categoryPp` use the same PP formula as the player's profile and category leaderboards;
   `accuracy` is a fraction from 0 to 1; `lastPlayedAt` is an ISO date or `null`. A missing or bad
   token gets `401 { "error": "A valid link token is required." }`.
+- `GET /api/player-links/activity` with `Authorization: Bearer <token>` returns the player's own
+  activity using the same token checks as `/stats`. It returns the same `username`, `displayName`,
+  `pp`, `categoryPp`, `questionsAnswered`, `correct`, `accuracy` and `lastPlayedAt` totals as
+  `/stats`, plus `byDifficulty`, `stars`, `misses`, `sessions` and `textShortened`:
+  - `byDifficulty` has keys `High School` (difficulty 4-6), `Middle School` (difficulty 1-3) and
+    `College` (difficulty 7-10), always present. Each is `{ "answered", "correct" }`: `answered` counts all of the
+    player's tossup-data rows at that level; `correct` counts rows with `isCorrect: true`. (The
+    top-level `correct` and `accuracy` stay exactly the `/stats` values: PP-bearing rows with
+    `pp > 0`.)
+  - `stars` is `{ "tossups": [...], "bonuses": [...] }`, newest first by the star's `_id`
+    timestamp, capped at 200 per list. Each item has `id`, `questionText`, `answerText`, `category`,
+    `setName`, `round`, `starredAt` (ISO date from the star `_id`). Bonus text joins `leadin` and
+    numbered `parts`/`answers` as `"Lead in (1) ... (2) ..."`; removed questions are skipped.
+  - `misses` is up to 100 of the player's tossup-data rows with `isCorrect: false`, newest first.
+    Each item has `id`, `questionText`, `answerText`, `givenAnswer` (the stored wrong answer, or
+    `null` when none was stored), `category`, `setName`, `round`, `answeredAt`, `multiplayer` and
+    `mode`. `mode` is `"room"` when `multiplayer: true` and `"solo"` otherwise. Both solo and room
+    misses are included; the stored data cannot separate a solo room from a team room. Unanswered
+    solo plays that the app recorded as incorrect are included with `givenAnswer: null`.
+  - `sessions` is up to 30 sessions, newest first. Each item has `mode`, `format`, `startedAt`,
+    `endedAt`, `questionsAnswered`, `correct`, `ppGained`, `score`, `setName`, `round`, `roundId`,
+    `tournamentName` and `status`.
+    - `mode: "solo"` or `mode: "room"` sessions are built from the player's tossup-data rows, because
+      the app does not store practice-session documents. A new session starts after a gap of more
+      than 30 minutes or a change between solo (`multiplayer` false/missing) and room (`multiplayer`
+      true). `room` covers both live solo rooms and live team rooms. `startedAt`/`endedAt` are the
+      first/last `recordedAt`; `questionsAnswered` counts rows; `correct` counts `isCorrect: true`;
+      `ppGained` is the sum of stored `pp`; `score` is the sum of stored `pointValue` (toss-up
+      points only: bonus points and room interrupt penalties are not in that field); `setName` and
+      `round` are non-null only when every row in the session agrees; `format`, `roundId`,
+      `tournamentName` and `status` are `null`.
+    - `mode: "tournament"` sessions come from stored tournament records. Individual attempts
+      (`tournamentAttempts`) use `format: "individual"`; team matches (`tournamentMatches`) where
+      the player's linked roster row is on a playing team use `format: "team"` and count only the
+      player's own non-void buzzes and bonus points. `questionsAnswered` counts resolved toss-ups
+      (excludes started-only and forfeited questions); `correct` counts correct toss-ups;
+      `ppGained` is `0`; `score` is the stored attempt `score`, or for a team match the player's own
+      stored buzz/bonus `points`; `setName`/`round`/`roundId` come from the tournament round;
+      `status` is the stored attempt/match status. Ranked-room matches are not listed because their
+      stored records contain opponent data and no per-question correct count.
+  - `textShortened` is `false` normally. If the JSON would exceed 300 KiB, question/answer text on
+    the oldest starred and missed items is shortened (progressively to 280, 80, 20 or 0 characters
+    plus `…`) until it fits, and `textShortened` becomes `true`. Ids, dates, counts and sessions do
+    not change. There is no pagination; the caps keep the response under about 300 KB.
 - `DELETE /api/player-links` with the same bearer token revokes it and returns `204`. Calling it
   again with the same token also returns `204`.
 
+Example `GET /api/player-links/activity` response (all fields are real field names; the player's
+other totals and `categoryPp` are the normal `/stats` values):
+
+```json
+{
+  "username": "henry",
+  "displayName": "Henry Reader",
+  "pp": 148,
+  "categoryPp": {
+    "Biology": 100,
+    "Chemistry": 0,
+    "Physics": 50,
+    "Mathematics": 0,
+    "Earth and Space Science": 0,
+    "Energy": 0
+  },
+  "questionsAnswered": 4,
+  "correct": 2,
+  "accuracy": 0.5,
+  "lastPlayedAt": "2026-03-01T12:05:00.000Z",
+  "byDifficulty": {
+    "High School": { "answered": 2, "correct": 0 },
+    "Middle School": { "answered": 1, "correct": 1 },
+    "College": { "answered": 1, "correct": 1 }
+  },
+  "stars": {
+    "tossups": [
+      {
+        "id": "67a1b2c3d4e5f6a7b8c9d0e1",
+        "questionText": "Two?",
+        "answerText": "Two",
+        "category": "Chemistry",
+        "setName": "Set A",
+        "round": "Round 2",
+        "starredAt": "2023-11-14T22:16:40.000Z"
+      }
+    ],
+    "bonuses": [
+      {
+        "id": "67a1b2c3d4e5f6a7b8c9d0e2",
+        "questionText": "Lead in (1) Part one (2) Part two",
+        "answerText": "(1) Ans one (2) Ans two",
+        "category": "Physics",
+        "setName": "Set A",
+        "round": "Round 3",
+        "starredAt": "2023-11-14T22:15:50.000Z"
+      }
+    ]
+  },
+  "misses": [
+    {
+      "id": "67a1b2c3d4e5f6a7b8c9d0e3",
+      "questionText": "Tossup four?",
+      "answerText": "Four",
+      "givenAnswer": "bad room",
+      "category": "Mathematics",
+      "setName": "Set B",
+      "round": "Semifinals",
+      "answeredAt": "2026-03-01T12:05:00.000Z",
+      "multiplayer": true,
+      "mode": "room"
+    }
+  ],
+  "sessions": [
+    {
+      "mode": "tournament",
+      "format": "team",
+      "startedAt": "2026-03-03T16:00:00.000Z",
+      "endedAt": "2026-03-03T16:30:00.000Z",
+      "questionsAnswered": 2,
+      "correct": 1,
+      "ppGained": 0,
+      "score": 15,
+      "setName": "Tourney Set",
+      "round": "Round 1",
+      "roundId": "r1",
+      "tournamentName": "Spring Invitational",
+      "status": "finished"
+    },
+    {
+      "mode": "tournament",
+      "format": "individual",
+      "startedAt": "2026-03-02T15:00:00.000Z",
+      "endedAt": "2026-03-02T15:20:00.000Z",
+      "questionsAnswered": 3,
+      "correct": 1,
+      "ppGained": 0,
+      "score": 15,
+      "setName": "Tourney Set",
+      "round": "Round 1",
+      "roundId": "r1",
+      "tournamentName": "Spring Invitational",
+      "status": "finished"
+    },
+    {
+      "mode": "room",
+      "format": null,
+      "startedAt": "2026-03-01T12:00:00.000Z",
+      "endedAt": "2026-03-01T12:05:00.000Z",
+      "questionsAnswered": 2,
+      "correct": 1,
+      "ppGained": 50,
+      "score": 4,
+      "setName": "Set B",
+      "round": null,
+      "roundId": null,
+      "tournamentName": null,
+      "status": null
+    },
+    {
+      "mode": "solo",
+      "format": null,
+      "startedAt": "2026-03-01T10:00:00.000Z",
+      "endedAt": "2026-03-01T10:10:00.000Z",
+      "questionsAnswered": 2,
+      "correct": 1,
+      "ppGained": 100,
+      "score": 4,
+      "setName": "Set A",
+      "round": null,
+      "roundId": null,
+      "tournamentName": null,
+      "status": null
+    }
+  ],
+  "textShortened": false
+}
+```
+
+A missing or bad token gets `401 { "error": "A valid link token is required." }`, the same as
+`/stats`; disabled and banned linked players also get `401`. The activity endpoint reads only the
+linked player's own rows and records, and never returns a password hash, email, token, token hash,
+or another player's data.
+
 The link endpoints accept JSON and send JSON (except `204`). `POST` is limited to 20 attempts per
 IP and 5 failed attempts per username in 10 minutes; over the limit returns `429` with
-`{ "error": "Too many link attempts..." }`. Responses use `Cache-Control: no-store`. A player can
+`{ "error": "Too many link attempts..." }`. Responses use `Cache-Control: no-store`. The `GET`
+endpoints have no extra per-token rate limit (nothing stricter than `/stats`). A player can
 see the link date and revoke it from `/settings` ("Linked to a team app").
 
 ## Source Finder setup

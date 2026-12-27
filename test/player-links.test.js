@@ -5,6 +5,7 @@ import { assert } from 'chai';
 import crypto from 'crypto';
 import express from 'express';
 import mocha from 'mocha';
+import { ObjectId } from 'mongodb';
 
 // Imported after use-fake-database.js so they get the in-memory database.
 const { createEmailAccount } = await import('../server/accounts.js');
@@ -12,6 +13,10 @@ const { generateToken } = await import('../server/authentication.js');
 const { totalPP } = await import('../lib/performance-points.js');
 const { default: playerLinksRouter, createPlayerLinksRouter, IP_LIMIT_MESSAGE, TOKEN_ERROR, USER_LIMIT_MESSAGE } = await import('../routes/api/player-links.js');
 const { default: playerLinkRouter } = await import('../routes/auth/player-link.js');
+const { tossupStars, bonusStars } = await import('../database/account-info/collections.js');
+const { tossups, bonuses } = await import('../database/sciencebowlreader/collections.js');
+const { tournaments, tournamentAttempts, tournamentMatches, tournamentRoster } = await import('../database/tournaments/collections.js');
+const { ACTIVITY_CAPS, ACTIVITY_MAX_BYTES } = await import('../database/account-info/player-activity.js');
 
 const users = accountInfo.collection('users');
 const tossupData = accountInfo.collection('tossup-data');
@@ -51,6 +56,12 @@ async function getStats (base, token) {
   return { res, body: await res.json() };
 }
 
+async function getActivity (base, token) {
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const res = await fetch(`${base}/api/player-links/activity`, { headers });
+  return { res, body: await res.json() };
+}
+
 const hashOf = token => crypto.createHash('sha256').update(token).digest('hex');
 
 describe('player link API', () => {
@@ -82,6 +93,14 @@ describe('player link API', () => {
   beforeEach(async () => {
     await users.deleteMany({});
     await tossupData.deleteMany({});
+    await tossupStars.deleteMany({});
+    await bonusStars.deleteMany({});
+    await tossups.deleteMany({});
+    await bonuses.deleteMany({});
+    await tournaments.deleteMany({});
+    await tournamentAttempts.deleteMany({});
+    await tournamentMatches.deleteMany({});
+    await tournamentRoster.deleteMany({});
   });
 
   async function makeUser (username, name = username) {
@@ -213,6 +232,367 @@ describe('player link API', () => {
     assert.equal(empty.body.correct, 0);
     assert.equal(empty.body.accuracy, 0);
     assert.isNull(empty.body.lastPlayedAt);
+  });
+
+  it('returns activity with totals, difficulty, stars, misses and sessions using only the linked player data', async () => {
+    const user = await makeUser('henry', 'Henry Reader');
+    const other = await makeUser('ivy', 'Ivy Other');
+
+    const tossup1 = { _id: new ObjectId(), question: '<em>Ignored</em>', question_sanitized: 'Tossup one?', answer_sanitized: 'One', category: 'Biology', set: { name: 'Set A' }, packet: { name: 'ROUND ONE', number: 1 } };
+    const tossup2 = { _id: new ObjectId(), question: '<em>Two</em>?', answer: 'Two', category: 'Chemistry', set: { name: 'Set A' }, packet: { name: 'ROUND TWO', number: 2 } };
+    const tossup3 = { _id: new ObjectId(), question: 'Tossup three?', question_sanitized: 'Tossup three?', answer_sanitized: 'Three', category: 'Physics', set: { name: 'Set B' }, packet: { name: 'Packet 2', number: 2 } };
+    const tossup4 = { _id: new ObjectId(), question_sanitized: 'Tossup four?', answer_sanitized: 'Four', category: 'Mathematics', set: { name: 'Set B' }, packet: { name: 'SEMIFINALS', number: 4 } };
+    const otherTossup = { _id: new ObjectId(), question_sanitized: 'Other secret question?', answer_sanitized: 'Other secret answer', category: 'Energy', set: { name: 'Other Set' }, packet: { name: 'ROUND ONE', number: 1 } };
+    const bonus1 = { _id: new ObjectId(), leadin: 'Lead in', parts_sanitized: ['Part one', 'Part two'], answers_sanitized: ['Ans one', 'Ans two'], category: 'Physics', set: { name: 'Set A' }, packet: { name: 'ROUND THREE', number: 3 } };
+    const otherBonus = { _id: new ObjectId(), leadin: 'Other bonus leadin', parts_sanitized: ['Other bonus part'], answers_sanitized: ['Other bonus answer'], category: 'Energy', set: { name: 'Other Set' }, packet: { name: 'ROUND ONE', number: 1 } };
+    for (const doc of [tossup1, tossup2, tossup3, tossup4, otherTossup]) await tossups.insertOne(doc);
+    for (const doc of [bonus1, otherBonus]) await bonuses.insertOne(doc);
+
+    await tossupData.insertOne({ user_id: user._id, tossup_id: tossup1._id, pp: 100, difficulty: 2, category: 'Biology', isCorrect: true, pointValue: 4, multiplayer: false, setName: 'Set A', packetName: 'ROUND ONE', questionText: 'Tossup one?', answerText: 'One', recordedAt: new Date('2026-03-01T10:00:00Z') });
+    await tossupData.insertOne({ user_id: user._id, tossup_id: tossup2._id, pp: 0, difficulty: 5, category: 'Chemistry', isCorrect: false, pointValue: 0, multiplayer: false, setName: 'Set A', packetName: 'ROUND TWO', givenAnswer: 'wrong solo', recordedAt: new Date('2026-03-01T10:10:00Z') });
+    await tossupData.insertOne({ user_id: user._id, tossup_id: tossup3._id, pp: 50, difficulty: 8, category: 'Physics', isCorrect: true, pointValue: 4, multiplayer: true, setName: 'Set B', packetName: 'Packet 2', recordedAt: new Date('2026-03-01T12:00:00Z') });
+    await tossupData.insertOne({ user_id: user._id, tossup_id: tossup4._id, pp: 0, difficulty: 5, category: 'Mathematics', isCorrect: false, pointValue: 0, multiplayer: true, setName: 'Set B', packetName: 'SEMIFINALS', givenAnswer: 'bad room', recordedAt: new Date('2026-03-01T12:05:00Z') });
+    await tossupData.insertOne({ user_id: other._id, tossup_id: otherTossup._id, pp: 10, difficulty: 5, category: 'Energy', isCorrect: false, pointValue: 0, multiplayer: false, setName: 'Other Set', packetName: 'ROUND ONE', questionText: 'Other secret question?', answerText: 'Other secret answer', givenAnswer: 'other secret wrong', recordedAt: new Date('2026-03-04T12:00:00Z') });
+
+    const starredAtSeconds = seconds => new Date(seconds * 1000).toISOString();
+    await tossupStars.insertOne({ user_id: user._id, tossup_id: tossup1._id, _id: ObjectId.createFromTime(1700000100) });
+    await tossupStars.insertOne({ user_id: user._id, tossup_id: tossup2._id, _id: ObjectId.createFromTime(1700000200) });
+    await tossupStars.insertOne({ user_id: other._id, tossup_id: otherTossup._id, _id: ObjectId.createFromTime(1700000300) });
+    await bonusStars.insertOne({ user_id: user._id, bonus_id: bonus1._id, _id: ObjectId.createFromTime(1700000150) });
+    await bonusStars.insertOne({ user_id: other._id, bonus_id: otherBonus._id, _id: ObjectId.createFromTime(1700000300) });
+
+    const tournamentId = new ObjectId();
+    const teamId = new ObjectId();
+    const otherTeamId = new ObjectId();
+    const rosterId = new ObjectId();
+    const opponentRosterId = new ObjectId();
+    await tournaments.insertOne({ _id: tournamentId, name: 'Spring Invitational', rounds: [{ id: 'r1', name: 'Round 1', setName: 'Tourney Set', packetNumber: 1 }] });
+    await tournamentAttempts.insertOne({ tournamentId, roundId: 'r1', username: 'henry', status: 'finished', startedAt: new Date('2026-03-02T15:00:00Z'), finishedAt: new Date('2026-03-02T15:20:00Z'), score: 15, questions: [{ result: 'correct' }, { result: 'incorrect' }, { result: 'no-buzz' }, { started: true }] });
+    await tournamentAttempts.insertOne({ tournamentId, roundId: 'r1', username: 'ivy', status: 'finished', startedAt: new Date('2026-03-02T16:00:00Z'), finishedAt: new Date('2026-03-02T16:20:00Z'), score: 999, questions: [{ result: 'correct' }] });
+    await tournamentRoster.insertOne({ _id: rosterId, tournamentId, teamId, username: 'henry', name: 'Henry Reader' });
+    await tournamentRoster.insertOne({ _id: opponentRosterId, tournamentId, teamId: otherTeamId, username: 'ivy', name: 'Ivy Other' });
+    await tournamentMatches.insertOne({
+      tournamentId,
+      roundId: 'r1',
+      teams: [{ teamId }, { teamId: otherTeamId }],
+      status: 'finished',
+      startedAt: new Date('2026-03-03T16:00:00Z'),
+      finishedAt: new Date('2026-03-03T16:30:00Z'),
+      scores: { [String(teamId)]: 25, [String(otherTeamId)]: 0 },
+      questions: [
+        {
+          tossupId: 't1',
+          points: 10,
+          buzzes: [
+            { teamId: String(teamId), rosterId, name: 'Henry Reader', givenAnswer: 'right', result: 'correct' },
+            { teamId: String(otherTeamId), rosterId: opponentRosterId, name: 'Ivy Other', givenAnswer: 'wrong', result: 'incorrect' }
+          ],
+          boni: [
+            { rosterId, name: 'Henry Reader', result: 'correct', points: 5 },
+            { rosterId: opponentRosterId, name: 'Ivy Other', result: 'incorrect', points: 0 }
+          ]
+        },
+        { tossupId: 't2', points: 10, buzzes: [{ teamId: String(teamId), rosterId, name: 'Henry Reader', givenAnswer: 'bad', result: 'incorrect' }], boni: [] },
+        { tossupId: 't3', points: 10, buzzes: [{ teamId: String(otherTeamId), rosterId: opponentRosterId, name: 'Ivy Other', givenAnswer: 'right', result: 'correct' }], boni: [] }
+      ]
+    });
+
+    const link = await postLink(base, 'henry', PASSWORD);
+    const stats = await getStats(base, link.body.token);
+    const { res, body } = await getActivity(base, link.body.token);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(Object.keys(body).sort(), [
+      'accuracy', 'byDifficulty', 'categoryPp', 'correct', 'displayName', 'lastPlayedAt', 'misses',
+      'pp', 'questionsAnswered', 'sessions', 'stars', 'textShortened', 'username'
+    ]);
+    for (const key of ['username', 'displayName', 'pp', 'categoryPp', 'questionsAnswered', 'correct', 'accuracy', 'lastPlayedAt']) {
+      assert.deepEqual(body[key], stats.body[key], `activity ${key} must match /stats`);
+    }
+    assert.equal(body.username, 'henry');
+    assert.equal(body.displayName, 'Henry Reader');
+    assert.equal(body.questionsAnswered, 4);
+    assert.equal(body.correct, 2);
+    assert.equal(body.accuracy, 0.5);
+    assert.equal(body.pp, totalPP([100, 50], 2));
+    assert.equal(body.lastPlayedAt, '2026-03-01T12:05:00.000Z');
+    assert.isFalse(body.textShortened);
+
+    assert.deepEqual(body.byDifficulty, {
+      'High School': { answered: 2, correct: 0 },
+      'Middle School': { answered: 1, correct: 1 },
+      College: { answered: 1, correct: 1 }
+    });
+
+    assert.deepEqual(Object.keys(body.stars).sort(), ['bonuses', 'tossups']);
+    assert.equal(body.stars.tossups.length, 2);
+    assert.deepEqual(Object.keys(body.stars.tossups[0]).sort(), ['answerText', 'category', 'id', 'questionText', 'round', 'setName', 'starredAt']);
+    assert.deepEqual(body.stars.tossups[0], {
+      id: String(tossup2._id),
+      questionText: 'Two?',
+      answerText: 'Two',
+      category: 'Chemistry',
+      setName: 'Set A',
+      round: 'Round 2',
+      starredAt: starredAtSeconds(1700000200)
+    });
+    assert.equal(body.stars.tossups[1].id, String(tossup1._id));
+    assert.equal(body.stars.tossups[1].round, 'Round 1');
+    assert.equal(body.stars.tossups[1].starredAt, starredAtSeconds(1700000100));
+    assert.deepEqual(body.stars.bonuses, [{
+      id: String(bonus1._id),
+      questionText: 'Lead in (1) Part one (2) Part two',
+      answerText: '(1) Ans one (2) Ans two',
+      category: 'Physics',
+      setName: 'Set A',
+      round: 'Round 3',
+      starredAt: starredAtSeconds(1700000150)
+    }]);
+
+    assert.equal(body.misses.length, 2);
+    assert.deepEqual(Object.keys(body.misses[0]).sort(), ['answerText', 'answeredAt', 'category', 'givenAnswer', 'id', 'mode', 'multiplayer', 'questionText', 'round', 'setName']);
+    assert.deepEqual(body.misses[0], {
+      id: String(tossup4._id),
+      questionText: 'Tossup four?',
+      answerText: 'Four',
+      givenAnswer: 'bad room',
+      category: 'Mathematics',
+      setName: 'Set B',
+      round: 'Semifinals',
+      answeredAt: '2026-03-01T12:05:00.000Z',
+      multiplayer: true,
+      mode: 'room'
+    });
+    assert.deepEqual(body.misses[1], {
+      id: String(tossup2._id),
+      questionText: 'Two?',
+      answerText: 'Two',
+      givenAnswer: 'wrong solo',
+      category: 'Chemistry',
+      setName: 'Set A',
+      round: 'Round 2',
+      answeredAt: '2026-03-01T10:10:00.000Z',
+      multiplayer: false,
+      mode: 'solo'
+    });
+
+    assert.equal(body.sessions.length, 4);
+    assert.deepEqual(Object.keys(body.sessions[0]).sort(), ['correct', 'endedAt', 'format', 'mode', 'ppGained', 'questionsAnswered', 'round', 'roundId', 'score', 'setName', 'startedAt', 'status', 'tournamentName']);
+    assert.deepEqual(body.sessions[0], {
+      mode: 'tournament',
+      format: 'team',
+      startedAt: '2026-03-03T16:00:00.000Z',
+      endedAt: '2026-03-03T16:30:00.000Z',
+      questionsAnswered: 2,
+      correct: 1,
+      ppGained: 0,
+      score: 15,
+      setName: 'Tourney Set',
+      round: 'Round 1',
+      roundId: 'r1',
+      tournamentName: 'Spring Invitational',
+      status: 'finished'
+    });
+    assert.deepEqual(body.sessions[1], {
+      mode: 'tournament',
+      format: 'individual',
+      startedAt: '2026-03-02T15:00:00.000Z',
+      endedAt: '2026-03-02T15:20:00.000Z',
+      questionsAnswered: 3,
+      correct: 1,
+      ppGained: 0,
+      score: 15,
+      setName: 'Tourney Set',
+      round: 'Round 1',
+      roundId: 'r1',
+      tournamentName: 'Spring Invitational',
+      status: 'finished'
+    });
+    assert.deepEqual(body.sessions[2], {
+      mode: 'room',
+      format: null,
+      startedAt: '2026-03-01T12:00:00.000Z',
+      endedAt: '2026-03-01T12:05:00.000Z',
+      questionsAnswered: 2,
+      correct: 1,
+      ppGained: 50,
+      score: 4,
+      setName: 'Set B',
+      round: null,
+      roundId: null,
+      tournamentName: null,
+      status: null
+    });
+    assert.deepEqual(body.sessions[3], {
+      mode: 'solo',
+      format: null,
+      startedAt: '2026-03-01T10:00:00.000Z',
+      endedAt: '2026-03-01T10:10:00.000Z',
+      questionsAnswered: 2,
+      correct: 1,
+      ppGained: 100,
+      score: 4,
+      setName: 'Set A',
+      round: null,
+      roundId: null,
+      tournamentName: null,
+      status: null
+    });
+
+    const serialized = JSON.stringify(body);
+    assert.notInclude(serialized, String(otherTossup._id));
+    assert.notInclude(serialized, String(otherBonus._id));
+    assert.notInclude(serialized, 'Other secret');
+    assert.notInclude(serialized, 'Ivy');
+    assert.notInclude(serialized, 'ivy');
+    assert.notInclude(serialized, '999');
+    assert.notInclude(serialized, hashOf(link.body.token));
+    assert.notInclude(serialized, PASSWORD);
+  });
+
+  it('rejects missing or bad activity tokens and disabled or banned linked players', async () => {
+    await makeUser('activity_user');
+    const link = await postLink(base, 'activity_user', PASSWORD);
+    for (const token of [null, 'not-a-real-token']) {
+      const { res, body } = await getActivity(base, token);
+      assert.equal(res.status, 401);
+      assert.deepEqual(body, { error: TOKEN_ERROR });
+    }
+    await users.updateOne({ username: 'activity_user' }, { $set: { deactivatedAt: new Date() } });
+    const disabled = await getActivity(base, link.body.token);
+    assert.equal(disabled.res.status, 401);
+    assert.deepEqual(disabled.body, { error: TOKEN_ERROR });
+
+    await makeUser('banned_activity_user');
+    const bannedLink = await postLink(base, 'banned_activity_user', PASSWORD);
+    await users.updateOne({ username: 'banned_activity_user' }, { $set: { ban: { scope: 'account' } } });
+    const banned = await getActivity(base, bannedLink.body.token);
+    assert.equal(banned.res.status, 401);
+    assert.deepEqual(banned.body, { error: TOKEN_ERROR });
+  });
+
+  it('caps stars, misses and sessions newest first', async () => {
+    const user = await makeUser('capped');
+    const link = await postLink(base, 'capped', PASSWORD);
+    const baseSeconds = 1700000000;
+    const tossupIds = [];
+    const bonusIds = [];
+    for (let i = 0; i < 205; i++) {
+      const tossup = { _id: new ObjectId(), question_sanitized: `Tossup ${i}`, answer_sanitized: `Answer ${i}`, category: 'Biology', set: { name: 'Big Set' }, packet: { name: 'ROUND ONE', number: 1 } };
+      await tossups.insertOne(tossup);
+      tossupIds.push(tossup._id);
+      await tossupStars.insertOne({ user_id: user._id, tossup_id: tossup._id, _id: ObjectId.createFromTime(baseSeconds + i) });
+      const bonus = { _id: new ObjectId(), leadin: `Lead ${i}`, parts_sanitized: [`Part ${i}`], answers_sanitized: [`Ans ${i}`], category: 'Chemistry', set: { name: 'Big Set' }, packet: { name: 'ROUND ONE', number: 1 } };
+      await bonuses.insertOne(bonus);
+      bonusIds.push(bonus._id);
+      await bonusStars.insertOne({ user_id: user._id, bonus_id: bonus._id, _id: ObjectId.createFromTime(baseSeconds + i) });
+    }
+
+    const missBaseMs = Date.UTC(2026, 2, 1);
+    for (let i = 0; i < 105; i++) {
+      await tossupData.insertOne({
+        user_id: user._id,
+        tossup_id: new ObjectId(),
+        isCorrect: false,
+        pp: 0,
+        pointValue: 0,
+        difficulty: 5,
+        category: 'Biology',
+        questionText: `Miss ${i}`,
+        answerText: `Miss answer ${i}`,
+        recordedAt: new Date(missBaseMs + i * 60 * 1000)
+      });
+    }
+
+    const sessionBaseMs = Date.UTC(2027, 0, 1);
+    for (let i = 0; i < 35; i++) {
+      await tossupData.insertOne({
+        user_id: user._id,
+        tossup_id: new ObjectId(),
+        isCorrect: true,
+        pp: 10,
+        pointValue: 4,
+        difficulty: 5,
+        category: 'Biology',
+        recordedAt: new Date(sessionBaseMs + i * 60 * 60 * 1000)
+      });
+    }
+
+    const { res, body } = await getActivity(base, link.body.token);
+    assert.equal(res.status, 200);
+    assert.isFalse(body.textShortened);
+    assert.equal(body.stars.tossups.length, ACTIVITY_CAPS.tossupStars);
+    assert.equal(body.stars.tossups[0].id, String(tossupIds[204]));
+    assert.equal(body.stars.tossups[0].starredAt, new Date((baseSeconds + 204) * 1000).toISOString());
+    assert.equal(body.stars.tossups[199].id, String(tossupIds[5]));
+    assert.equal(body.stars.bonuses.length, ACTIVITY_CAPS.bonusStars);
+    assert.equal(body.stars.bonuses[0].id, String(bonusIds[204]));
+    assert.equal(body.stars.bonuses[199].id, String(bonusIds[5]));
+
+    assert.equal(body.misses.length, ACTIVITY_CAPS.misses);
+    assert.equal(body.misses[0].questionText, 'Miss 104');
+    assert.equal(body.misses[0].answeredAt, new Date(missBaseMs + 104 * 60 * 1000).toISOString());
+    assert.equal(body.misses[99].questionText, 'Miss 5');
+
+    assert.equal(body.sessions.length, ACTIVITY_CAPS.sessions);
+    assert.equal(body.sessions[0].startedAt, new Date(sessionBaseMs + 34 * 60 * 60 * 1000).toISOString());
+    assert.equal(body.sessions[29].startedAt, new Date(sessionBaseMs + 5 * 60 * 60 * 1000).toISOString());
+    assert.equal(body.sessions[0].mode, 'solo');
+    assert.equal(body.sessions[0].questionsAnswered, 1);
+  });
+
+  it('returns empty lists and zero difficulty counts for a player with no activity', async () => {
+    await makeUser('empty_activity', 'Empty Reader');
+    const link = await postLink(base, 'empty_activity', PASSWORD);
+    const { res, body } = await getActivity(base, link.body.token);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.equal(body.username, 'empty_activity');
+    assert.equal(body.displayName, 'Empty Reader');
+    assert.equal(body.pp, 0);
+    assert.equal(body.questionsAnswered, 0);
+    assert.equal(body.correct, 0);
+    assert.equal(body.accuracy, 0);
+    assert.isNull(body.lastPlayedAt);
+    assert.deepEqual(body.byDifficulty, {
+      'High School': { answered: 0, correct: 0 },
+      'Middle School': { answered: 0, correct: 0 },
+      College: { answered: 0, correct: 0 }
+    });
+    assert.deepEqual(body.stars, { tossups: [], bonuses: [] });
+    assert.deepEqual(body.misses, []);
+    assert.deepEqual(body.sessions, []);
+    assert.isFalse(body.textShortened);
+  });
+
+  it('shortens older question text and flags textShortened when the response is too large', async () => {
+    const user = await makeUser('long_text');
+    const link = await postLink(base, 'long_text', PASSWORD);
+    const baseSeconds = 1700001000;
+    const longQuestion = 'Q'.repeat(35000);
+    const longAnswer = 'A'.repeat(35000);
+    const ids = [];
+    for (let i = 0; i < 10; i++) {
+      const tossup = { _id: new ObjectId(), question_sanitized: `${longQuestion}${i}`, answer_sanitized: `${longAnswer}${i}`, category: 'Biology', set: { name: 'Long Set' }, packet: { name: 'ROUND ONE', number: 1 } };
+      await tossups.insertOne(tossup);
+      ids.push(tossup._id);
+      await tossupStars.insertOne({ user_id: user._id, tossup_id: tossup._id, _id: ObjectId.createFromTime(baseSeconds + i) });
+    }
+
+    const { res, body } = await getActivity(base, link.body.token);
+    assert.equal(res.status, 200);
+    assert.isTrue(body.textShortened);
+    assert.isAtMost(Buffer.byteLength(JSON.stringify(body), 'utf8'), ACTIVITY_MAX_BYTES);
+    assert.equal(body.stars.tossups.length, 10);
+    assert.equal(body.stars.tossups[0].id, String(ids[9]));
+    assert.equal(body.stars.tossups[0].questionText, `${longQuestion}9`);
+    assert.equal(body.stars.tossups[0].answerText, `${longAnswer}9`);
+    const oldest = body.stars.tossups[9];
+    assert.equal(oldest.id, String(ids[0]));
+    assert.isBelow(oldest.questionText.length, 300);
+    assert.isTrue(oldest.questionText.endsWith('…'));
+    assert.isBelow(oldest.answerText.length, 300);
+    assert.isTrue(oldest.answerText.endsWith('…'));
   });
 
   it('revokes a token and stays idempotent when called twice', async () => {

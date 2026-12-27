@@ -7,6 +7,7 @@ import {
   canLinkPlayer, createPlayerLinkToken, findPlayerByLinkToken, getPlayerLinkStats,
   playerLinkTokenHash, revokePlayerLinkByToken, setPlayerLink
 } from '../../database/account-info/player-links.js';
+import { getPlayerLinkActivity } from '../../database/account-info/player-activity.js';
 
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
@@ -105,6 +106,19 @@ export function createPlayerLinksRouter ({
       return res.status(401).json({ error: TOKEN_ERROR });
     }
     res.json(await getPlayerLinkStats(user));
+  });
+
+  // Activity with the bearer token from POST: same token checks as /stats.
+  router.get('/activity', async (req, res) => {
+    const token = bearerToken(req);
+    if (!token) {
+      return res.status(401).json({ error: TOKEN_ERROR });
+    }
+    const user = await findPlayerByLinkToken(token);
+    if (!user || !canLinkPlayer(user)) {
+      return res.status(401).json({ error: TOKEN_ERROR });
+    }
+    res.json(await getPlayerLinkActivity(user));
   });
 
   // Revoke: the token stops working at once. A second call with the same

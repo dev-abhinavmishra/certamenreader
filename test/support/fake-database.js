@@ -9,6 +9,11 @@ const at = (doc, path) => path.split('.').reduce((value, key) => value?.[key], d
 
 const OPERATORS = {
   $exists: (value, wanted) => (value !== undefined) === wanted,
+  $in: (value, wanted) => {
+    if (!Array.isArray(wanted)) return false;
+    const values = Array.isArray(value) ? value : [value];
+    return values.some(item => wanted.some(candidate => same(item, candidate)));
+  },
   $lte: (value, limit) => value !== undefined && value <= limit,
   $ne: (value, other) => !same(value, other)
 };
