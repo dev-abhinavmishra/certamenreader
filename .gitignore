@@ -11,6 +11,7 @@ node_modules
 scripts/*
 !scripts/grade-audit.js
 !scripts/packet-quality-report.js
+!scripts/category-audit.js
 
 # Local output from tools/ scripts (rendered audio, exports).
 tools/out/

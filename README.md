@@ -103,6 +103,9 @@ Useful commands:
 - `npm run lint` runs semistandard.
 - `npm run seed:demo` seeds Science Bowl demo data across all six areas, including multiple choice,
   computation and bonuses.
+- `npm run category:audit` checks the built-in question bank for questions stored in the wrong
+  category. `--json=/path.json` writes the full list; `--fix` changes only high-confidence mismatches.
+  It exits nonzero while high-confidence issues remain.
 - `npm run start:in` starts with local auth bypass.
 
 The app expects a MongoDB database named `sciencebowlreader` by default (see `database/databases.js`
@@ -389,6 +392,14 @@ from non-official [SciBowlDB](https://scibowldb.com/browse) sources. Copies of o
 duplicated. Recovered question blocks, parser fixes, and the mixed source data are kept in
 `data/nsb-sample-packets.json.gz` and covered by `test/nsb-packets.test.js`. More packets come from
 [sciencebowllibrary.org](https://www.sciencebowllibrary.org/).
+
+Each toss-up and bonus in `data/nsb-sample-packets.json.gz` stores its category in `c` (one of the six
+areas) and its subcategory in `s`. `server/nsb-packets.js` maps these to `category` and `subcategory`
+when it loads the file, and the reader and category filter use those fields. The built-in bank is not
+seeded into MongoDB; the server reads the shipped file directly, so a category fix reaches the live
+site when the updated file is committed and deployed. User-uploaded sets live in MongoDB and need a
+separate database update. Run `npm run category:audit` after changing categories; medium and low
+findings are listed for review and do not fail the audit.
 
 ## Licence
 

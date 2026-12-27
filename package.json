@@ -20,7 +20,8 @@
         "questions:add": "node tools/add-questions.js",
         "questions:push": "node tools/push-new-sets.js",
         "grade:audit": "node scripts/grade-audit.js",
-    "packets:audit": "node scripts/packet-quality-report.js"
+        "packets:audit": "node scripts/packet-quality-report.js",
+        "category:audit": "node scripts/category-audit.js"
     },
     "dependencies": {
         "@google-cloud/storage": "^9.1.0",
