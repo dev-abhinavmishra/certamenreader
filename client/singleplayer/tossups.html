@@ -178,6 +178,22 @@
                     <div class="m-reveal sb-sec-body" id="sb-body-settings" data-open="true">
                         <div class="m-reveal__inner">
                             <div class="toggles">
+                                <label class="toggle-row" data-on="true"><span>Opponent</span>
+                                    <input type="checkbox" id="toggle-opponent" checked><span class="toggle-switch"></span>
+                                </label>
+                                <div class="opponent-level-row">
+                                    <label class="timer-field timer-field--select" for="opponent-level"><span>Opponent level</span>
+                                        <select id="opponent-level" class="form-select form-select-sm">
+                                            <option value="easy">Easy</option>
+                                            <option value="medium">Medium</option>
+                                            <option value="hard">Hard</option>
+                                        </select>
+                                    </label>
+                                    <p class="sb-hint" id="opponent-level-hint">Even pace, about half right.</p>
+                                </div>
+                                <label class="toggle-row" data-on="true"><span>Scoring</span>
+                                    <input type="checkbox" id="toggle-scoring" checked><span class="toggle-switch"></span>
+                                </label>
                                 <label class="toggle-row"><span>Science Bowl timers</span>
                                     <input type="checkbox" id="toggle-tossup-timer"><span class="toggle-switch"></span>
                                 </label>
@@ -283,6 +299,10 @@
                 </div>
             </div>
 
+            <div class="practice-note" id="practice-note" role="status" hidden>
+                <strong>Practice mode</strong> · Scoring is off. No points, scores or stats are kept.
+            </div>
+
             <section class="sb-scoreboard" id="scoreboard" aria-label="Match scoreboard">
                 <table class="score-table">
                     <thead>
@@ -317,7 +337,7 @@
                     <button type="button" class="sb-award" data-award-side="team" data-award-kind="tossup" aria-label="Award You a toss-up, plus 4 points">+4 toss-up</button>
                     <button type="button" class="sb-award" data-award-side="team" data-award-kind="bonus" aria-label="Award You a bonus, plus 10 points">+10 bonus</button>
                 </span>
-                <span class="sb-awards__team">
+                <span class="sb-awards__team sb-awards__team--opponent">
                     <b id="award-name-b">Opponent</b>
                     <button type="button" class="sb-award" data-award-side="opponent" data-award-kind="tossup" aria-label="Award Opponent a toss-up, plus 4 points">+4 toss-up</button>
                     <button type="button" class="sb-award" data-award-side="opponent" data-award-kind="bonus" aria-label="Award Opponent a bonus, plus 10 points">+10 bonus</button>

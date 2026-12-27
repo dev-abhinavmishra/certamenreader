@@ -1578,6 +1578,62 @@ main .dash-card > #home-recent .empty-state { padding: 1.6rem 1rem; }
 }
 .buzz-morph__submit { min-height: 38px !important; padding-inline: 1rem !important; }
 
+// Solo play options: opponent row, practice mode and level hint.
+html body .sidebar .toggle-row { position: relative; }
+// Keep the checkbox in the tab order: visually hidden, but focusable so
+// Space toggles it and focus-within draws the ring on the switch.
+html body .sidebar .toggle-row input[type="checkbox"] {
+  display: block !important;
+  position: absolute !important;
+  left: 0;
+  bottom: 4px;
+  width: 1px !important;
+  height: 1px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0 !important;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.opponent-level-row { padding: 4px 0 6px; border-bottom: var(--bw) solid var(--border-soft); }
+.opponent-level-row .timer-field--select { margin: 0; }
+html body .sidebar .opponent-level-row .form-select:disabled { opacity: 0.55; cursor: not-allowed; }
+.sb-hint {
+  margin: 4px 0 0;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+.practice-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: baseline;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: var(--bw) solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+.practice-note strong { color: var(--ink); font-weight: 600; }
+.practice-note[hidden] { display: none !important; }
+.reader-main.is-practice .sb-scoreboard,
+.reader-main.is-practice .sb-awards,
+.reader-main.is-practice .statline-grid { display: none !important; }
+.reader-main.is-no-opponent .hist-buzz--opponent { display: none !important; }
+html body .sb-scoreboard.is-no-opponent .sb-team--b { display: none !important; }
+html body .sb-awards.is-no-opponent .sb-awards__team--opponent { display: none !important; }
+html body .sb-scoreboard.is-no-opponent .score-table thead th:first-child { width: auto; }
+
 // Leaderboards: tabs wrap in place without a scrollbar gutter.
 main.lb-page .lb-segmented {
   width: 100% !important;

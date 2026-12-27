@@ -11,14 +11,29 @@
  * tested independently of the reader page.
  */
 
-// buzzMean/buzzSpread describe how far through the question (fraction of
-// words heard) the AI buzzes; the exact point snaps to a nearby clue boundary.
+// Three plain levels. buzzMean/buzzSpread describe how far through the
+// question (fraction of words heard) the opponent buzzes; the exact point
+// snaps to a nearby clue boundary. accuracy is the base chance of a correct
+// answer, noBuzz the chance it stays silent, and steal the chance it takes the
+// toss-up after the player misses a fully read question.
 const AI_LEVELS = {
-  novice: { label: 'Middle School AI', buzzMean: 0.92, buzzSpread: 0.10, accuracy: 0.45, noBuzz: 0.30, steal: 0.35 },
-  intermediate: { label: 'High School AI', buzzMean: 0.72, buzzSpread: 0.14, accuracy: 0.60, noBuzz: 0.18, steal: 0.55 },
-  advanced: { label: 'College AI', buzzMean: 0.50, buzzSpread: 0.15, accuracy: 0.75, noBuzz: 0.10, steal: 0.75 },
-  expert: { label: 'Expert AI', buzzMean: 0.30, buzzSpread: 0.12, accuracy: 0.88, noBuzz: 0.04, steal: 0.90 }
+  easy: { label: 'Easy', buzzMean: 0.92, buzzSpread: 0.10, accuracy: 0.45, noBuzz: 0.30, steal: 0.35 },
+  medium: { label: 'Medium', buzzMean: 0.72, buzzSpread: 0.14, accuracy: 0.60, noBuzz: 0.18, steal: 0.55 },
+  hard: { label: 'Hard', buzzMean: 0.50, buzzSpread: 0.15, accuracy: 0.78, noBuzz: 0.08, steal: 0.85 }
 };
+
+const AI_LEVEL_HINTS = {
+  easy: 'Buzzes late and often answers wrong.',
+  medium: 'Even pace, about half right.',
+  hard: 'Buzzes early and is mostly right.'
+};
+
+const DEFAULT_AI_LEVEL = 'medium';
+
+/** A stored level key, falling back to medium for unknown values. */
+function normalizeAiLevel (levelKey) {
+  return Object.prototype.hasOwnProperty.call(AI_LEVELS, levelKey) ? levelKey : DEFAULT_AI_LEVEL;
+}
 
 // Words that, after a comma/semicolon/colon, usually start the next clue.
 const CLAUSE_STARTERS = new Set([
@@ -78,7 +93,8 @@ function segmentClues (words) {
  *   buzzWordIndex is measured in words read; null means the AI never buzzes.
  *   atEnd means the AI waits for the full question plus a reaction delay.
  */
-function createAiPlan (tossup, levelKey) {
+function createAiPlan (tossup, levelKey, { enabled = true } = {}) {
+  if (!enabled) return null;
   const level = AI_LEVELS[levelKey];
   if (!level || !tossup) return null;
 
@@ -117,7 +133,8 @@ function createAiPlan (tossup, levelKey) {
  * rebound and whether it converts. Hearing the full question makes it
  * more accurate than its base rate.
  */
-function aiStealDecision (levelKey) {
+function aiStealDecision (levelKey, { enabled = true } = {}) {
+  if (!enabled) return { steals: false, correct: false };
   const level = AI_LEVELS[levelKey];
   if (!level) return { steals: false, correct: false };
   return {
@@ -160,4 +177,14 @@ function pickWrongAnswer (tossup, seenAnswers) {
   return pool[Math.floor(Math.random() * pool.length)].answer;
 }
 
-export { AI_LEVELS, segmentClues, createAiPlan, aiStealDecision, mainAnswer, pickWrongAnswer };
+export {
+  AI_LEVELS,
+  AI_LEVEL_HINTS,
+  DEFAULT_AI_LEVEL,
+  normalizeAiLevel,
+  segmentClues,
+  createAiPlan,
+  aiStealDecision,
+  mainAnswer,
+  pickWrongAnswer
+};

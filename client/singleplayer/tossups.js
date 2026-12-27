@@ -9,6 +9,8 @@ import { insertTokensIntoHTML } from '../utilities/insert-tokens-into-html.js';
 import { roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js';
 import { levelLabel, levelValue } from '../utilities/levels.js';
 import { presentQuestion, stemWordCount, choiceRevealWordCounts, createChoiceList } from './question-display.js';
+import { AI_LEVEL_HINTS, normalizeAiLevel, createAiPlan, aiStealDecision, mainAnswer, pickWrongAnswer } from './ai-opponent.js';
+import { opponentIsOn, scoringIsOn, playerTossupAward, opponentTossupAward, bonusPointsFor } from './play-options.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { formatAnswerline, formatAnswerReveal } from '../utilities/strings.js';
 import {
@@ -177,6 +179,13 @@ let typing = null;
 let nextInFlight = false;
 let tossupRevealed = false;
 let currentStarred = false;
+
+// Opponent plan for the current toss-up. The level is read once per question,
+// so changing the level mid-round applies from the next toss-up.
+let aiPlan = null;
+let aiAttempted = false;
+// Answers already revealed this session, used for the opponent's wrong answers.
+const seenAnswers = [];
 
 // Morphing bar phase:
 // 'idle' | 'reading' | 'answering' | 'checking' | 'self-grade-await' |
@@ -395,7 +404,10 @@ const settings = (() => {
     answerSeconds: DEFAULT_TIMINGS.answerSeconds,
     bonusSeconds: DEFAULT_TIMINGS.bonusSeconds,
     answerTimingMode: 'auto',
-    gradingMode: 'regular'
+    gradingMode: 'regular',
+    opponentEnabled: true,
+    opponentLevel: 'medium',
+    scoring: true
   };
   try {
     const saved = window.localStorage.getItem('singleplayer-tossup-settings');
@@ -427,6 +439,15 @@ document.getElementById('type-to-answer').checked = Boolean(settings.typeToAnswe
 document.getElementById('toggle-rebuzz').disabled = !settings.typeToAnswer;
 document.getElementById('toggle-read-boni').checked = Boolean(settings.readBoni);
 document.getElementById('toggle-boni-on-drop').checked = Boolean(settings.boniOnDrop);
+settings.opponentEnabled = settings.opponentEnabled !== false;
+settings.scoring = settings.scoring !== false;
+settings.opponentLevel = normalizeAiLevel(settings.opponentLevel);
+const opponentToggle = document.getElementById('toggle-opponent');
+const scoringToggle = document.getElementById('toggle-scoring');
+const opponentLevelInput = document.getElementById('opponent-level');
+if (opponentToggle) opponentToggle.checked = settings.opponentEnabled;
+if (scoringToggle) scoringToggle.checked = settings.scoring;
+if (opponentLevelInput) opponentLevelInput.value = settings.opponentLevel;
 const timingModeInput = document.getElementById('answer-timing-mode');
 if (timingModeInput) timingModeInput.value = settings.answerTimingMode === 'fixed' ? 'fixed' : 'auto';
 const gradingModeInput = document.getElementById('grading-mode');
@@ -475,6 +496,7 @@ document.querySelectorAll('.toggle-row input[type="checkbox"]').forEach(cb => {
   const row = cb.closest('.toggle-row');
   if (row) row.setAttribute('data-on', cb.checked ? 'true' : 'false');
 });
+applyPlayOptionsUI();
 
 // Hideable options sidebar. The toggle stays in the top right corner, so the
 // same button brings the options back.
@@ -948,12 +970,14 @@ function onAnswerWindowExpired () {
     if (audio.soundEffects) audio.incorrect.play();
     logBuzzResult('(no answer — time)', 'reject');
     updateScore(false, { interrupted: wasInterrupted });
-    revealQuestion({ verdict: 'incorrect', recordNow: true });
+    const stolenFromAnswerTimer = applyOpponentSteal();
+    revealQuestion({ verdict: 'incorrect', recordNow: true, skipBonus: stolenFromAnswerTimer });
   } else if (barPhase === 'self-grade-await') {
     currentlyBuzzing = false;
     if (audio.soundEffects) audio.incorrect.play();
     updateScore(false, { interrupted: wasInterrupted });
-    revealQuestion({ verdict: 'incorrect', recordNow: true });
+    const stolenFromSelfGrade = applyOpponentSteal();
+    revealQuestion({ verdict: 'incorrect', recordNow: true, skipBonus: stolenFromSelfGrade });
   }
 }
 
@@ -1315,6 +1339,174 @@ function renderSetContext (tossup) {
   setContextEl.append(label, answer);
 }
 
+// ── Opponent buzz, steal and play-option UI ────────────────────────────────
+function applyPlayOptionsUI () {
+  const opponentOn = opponentIsOn(settings);
+  const scoreOn = scoringIsOn(settings);
+  const main = document.getElementById('main-content');
+  if (main) {
+    main.classList.toggle('is-practice', !scoreOn);
+    main.classList.toggle('is-no-opponent', !opponentOn);
+  }
+  const scoreboard = document.getElementById('scoreboard');
+  if (scoreboard) scoreboard.classList.toggle('is-no-opponent', !opponentOn);
+  const awards = document.getElementById('score-awards');
+  if (awards) awards.classList.toggle('is-no-opponent', !opponentOn);
+  const practiceNote = document.getElementById('practice-note');
+  if (practiceNote) practiceNote.hidden = scoreOn;
+  const levelSelect = document.getElementById('opponent-level');
+  if (levelSelect) {
+    levelSelect.disabled = !opponentOn;
+    levelSelect.value = settings.opponentLevel;
+  }
+  const hintEl = document.getElementById('opponent-level-hint');
+  if (hintEl) {
+    hintEl.textContent = opponentOn
+      ? (AI_LEVEL_HINTS[settings.opponentLevel] || AI_LEVEL_HINTS.medium)
+      : 'Opponent is off. You read and answer alone.';
+  }
+  const opponentNameInput = document.getElementById('team-name-b');
+  if (opponentNameInput) opponentNameInput.disabled = !opponentOn;
+  for (const btn of document.querySelectorAll('.sb-award[data-award-side="opponent"]')) {
+    btn.disabled = !opponentOn;
+  }
+  updateStatDisplay();
+}
+
+function addPlayerTossupPoints (points) {
+  if (!scoringIsOn(settings) || !points) return;
+  stats.tossupPoints += points;
+  stats.points += points;
+  updateStatDisplay();
+  persistStats();
+}
+
+function addOpponentTossupPoints (points) {
+  if (!scoringIsOn(settings) || !opponentIsOn(settings) || !points) return;
+  stats.opponentTossupPoints += points;
+  stats.opponentPoints += points;
+  updateStatDisplay();
+  persistStats();
+}
+
+function logOpponentBuzz (correct, answerText, interrupted = false) {
+  if (!opponentIsOn(settings)) return;
+  const whoBadge = document.createElement('span');
+  whoBadge.className = 'hist-tag';
+  whoBadge.textContent = teamDisplayName('b');
+
+  const resultBadge = document.createElement('span');
+  resultBadge.className = 'hist-tag ' + (correct ? 'hist-tag--correct' : 'hist-tag--incorrect');
+  resultBadge.textContent = correct ? 'Correct' : (interrupted ? 'Incorrect · interrupt' : 'Incorrect');
+
+  const answerSpan = document.createElement('span');
+  answerSpan.className = 'hist-buzz__answer';
+  answerSpan.textContent = answerText || '(no answer)';
+
+  const label = document.createElement('span');
+  label.className = 'hist-label';
+  label.textContent = interrupted ? 'Opponent answered before the question ended' : 'Opponent answered';
+
+  const li = document.createElement('li');
+  li.className = 'hist-buzz hist-buzz--opponent';
+  const head = document.createElement('div');
+  head.className = 'hist-buzz__head';
+  head.append(whoBadge, resultBadge);
+  li.append(head, label, answerSpan);
+  document.getElementById('room-history').prepend(li);
+}
+
+function opponentCanBuzz () {
+  return opponentIsOn(settings) && Boolean(aiPlan) && !aiAttempted &&
+    barPhase === 'reading' && !paused && !currentlyBuzzing && !tossupRevealed;
+}
+
+function maybeOpponentBuzz ({ atEnd = false } = {}) {
+  if (!opponentCanBuzz()) return false;
+  if (aiPlan.buzzWordIndex === null || aiPlan.buzzWordIndex === undefined) return false;
+  if (atEnd) {
+    if (!aiPlan.atEnd) return false;
+  } else if (aiPlan.atEnd || tossupWordsShifted < aiPlan.buzzWordIndex) {
+    return false;
+  }
+  resolveOpponentBuzz();
+  return true;
+}
+
+function resolveOpponentBuzz () {
+  const t = tossups[questionNumber - 1];
+  if (!t || aiAttempted) return;
+  const interrupted = !questionFullyRead;
+  const correct = Boolean(aiPlan.correct);
+  aiAttempted = true;
+  clearTimeout(timeoutID);
+  readGeneration++;
+  typing = null;
+  stopTossupTimer();
+  lockoutStarted = false;
+  currentlyBuzzing = false;
+  tossupTextSplit = [];
+
+  if (audio.soundEffects) audio.buzz.play();
+  const answerText = correct ? mainAnswer(t.answer) : (pickWrongAnswer(t, seenAnswers) || '');
+
+  if (correct) {
+    logOpponentBuzz(true, answerText, interrupted);
+    const award = opponentTossupAward({ correct: true, interrupted, settings });
+    addOpponentTossupPoints(award.opponentPts);
+    addPlayerTossupPoints(award.playerPts);
+    if (audio.soundEffects) audio.correct.play();
+    previous.isCorrect = false;
+    previous.interrupted = interrupted;
+    previous.celerity = 0;
+    previous.givenAnswer = '';
+    previous.recorded = true;
+    revealQuestion({ verdict: 'incorrect', recordNow: false, skipBonus: true });
+  } else if (interrupted) {
+    logOpponentBuzz(false, answerText, true);
+    const award = opponentTossupAward({ correct: false, interrupted: true, settings });
+    addOpponentTossupPoints(award.opponentPts);
+    addPlayerTossupPoints(award.playerPts);
+    if (audio.soundEffects) audio.incorrect.play();
+    previous.isCorrect = false;
+    previous.interrupted = true;
+    previous.celerity = 0;
+    previous.givenAnswer = '';
+    previous.recorded = true;
+    revealQuestion({ verdict: 'incorrect', recordNow: false, skipBonus: true });
+  } else {
+    // Missed after the full question: no penalty, and the player still has a
+    // fresh buzz chance on the same toss-up.
+    logOpponentBuzz(false, answerText, false);
+    if (audio.soundEffects) audio.incorrect.play();
+    setBarPhase('reading');
+    setPromptBanner('Opponent missed — buzz to answer.');
+    maybeStartLockout();
+  }
+}
+
+// After the player misses a fully read toss-up, the opponent may steal it.
+// Returns true when the opponent takes the toss-up for 4 points.
+function applyOpponentSteal () {
+  if (!opponentIsOn(settings) || !aiPlan || aiAttempted) return false;
+  if (!questionFullyRead || wasInterrupted || tossupRevealed) return false;
+  const t = tossups[questionNumber - 1];
+  if (!t) return false;
+  aiAttempted = true;
+  const decision = aiStealDecision(settings.opponentLevel, { enabled: true });
+  if (!decision.steals) return false;
+  if (decision.correct) {
+    logOpponentBuzz(true, mainAnswer(t.answer), false);
+    const award = opponentTossupAward({ correct: true, interrupted: false, settings });
+    addOpponentTossupPoints(award.opponentPts);
+    addPlayerTossupPoints(award.playerPts);
+    if (audio.soundEffects) audio.correct.play();
+    return true;
+  }
+  logOpponentBuzz(false, pickWrongAnswer(t, seenAnswers) || '', false);
+  return false;
+}
+
 function buzz () {
   if (barPhase !== 'reading' || paused || currentlyBuzzing) return;
   // A buzz before the question finishes reading is an interrupt.
@@ -1479,7 +1671,8 @@ async function giveAnswer (givenAnswer) {
         setBarPhase('reading');
         readQuestion();
       } else {
-        revealQuestion({ verdict: 'incorrect', recordNow: true });
+        const stolen = applyOpponentSteal();
+        revealQuestion({ verdict: 'incorrect', recordNow: true, skipBonus: stolen });
       }
       break;
 
@@ -1499,12 +1692,17 @@ async function giveAnswer (givenAnswer) {
 async function finishSelfGradedTossup (wasCorrect) {
   previous.givenAnswer = '';
   updateScore(wasCorrect, { interrupted: wasInterrupted });
+  const stolen = wasCorrect ? false : applyOpponentSteal();
   answerCardEl.dataset.verdict = wasCorrect ? 'correct' : 'incorrect';
   if (audio.soundEffects) {
     if (wasCorrect) audio.correct.play();
     else audio.incorrect.play();
   }
   await recordAndRenderPP(tossups[questionNumber - 1]);
+  if (stolen) {
+    setBarPhase('resolved');
+    return;
+  }
   const startedBonus = await startBonusPhase(wasCorrect);
   if (!startedBonus) {
     setBarPhase('resolved');
@@ -1586,6 +1784,8 @@ async function loadNextQuestion () {
   typing = null;
   currentlyBuzzing = false;
   tossupRevealed = false;
+  aiPlan = null;
+  aiAttempted = false;
   buzzpointIndex = -1;
   questionFullyRead = false;
   lockoutStarted = false;
@@ -1594,7 +1794,7 @@ async function loadNextQuestion () {
   tossupChoiceList.clear();
   if (setContextEl) setContextEl.hidden = true;
 
-  if (!previous.recorded && await account.getUsername() && answerEl.innerHTML) {
+  if (!previous.recorded && scoringIsOn(settings) && await account.getUsername() && answerEl.innerHTML) {
     const pointValue = previous.isCorrect ? SCORING.TOSS_UP : 0;
     questionStats.recordTossup(
       tossups[questionNumber - 1],
@@ -1621,6 +1821,7 @@ async function loadNextQuestion () {
   if (!hasNextQuestion) return;
 
   const currentTossup = tossups[questionNumber - 1];
+  aiPlan = opponentIsOn(settings) ? createAiPlan(currentTossup, settings.opponentLevel) : null;
   updateReaderHeader(currentTossup);
   syncStarAction(currentTossup);
   renderSetContext(currentTossup);
@@ -1664,6 +1865,7 @@ function readQuestion () {
       typing = null;
       pauseBtn.disabled = true;
       questionFullyRead = true;
+      if (maybeOpponentBuzz({ atEnd: true })) return;
       if (barPhase === 'reading') maybeStartLockout();
       return;
     }
@@ -1683,6 +1885,7 @@ function readQuestion () {
     if (currentlyBuzzing || generation !== readGeneration || typing !== current) return;
 
     if (current.index >= current.chars.length) {
+      if (maybeOpponentBuzz()) return;
       const word = current.word;
       let extra = 0;
       const last = word.slice(-1);
@@ -1717,6 +1920,11 @@ function readQuestion () {
 // ── Smooth Single-Pass Answer Reveal ────────────────────────────────────────
 async function recordAndRenderPP (t) {
   if (!t || previous.recorded) return;
+  // Practice mode keeps no stats and no PP, so nothing is sent to the server.
+  if (!scoringIsOn(settings)) {
+    previous.recorded = true;
+    return;
+  }
   let result = null;
   try {
     if (!(await account.getUsername())) return;
@@ -1786,7 +1994,7 @@ async function toggleCurrentStar () {
   }
 }
 
-async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade = false } = {}) {
+async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade = false, skipBonus = false } = {}) {
   stopTossupTimer();
   clearTimeout(timeoutID);
   readGeneration++;
@@ -1794,6 +2002,10 @@ async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade 
   tossupRevealed = true;
 
   const t = tossups[questionNumber - 1];
+  if (t) {
+    seenAnswers.push({ answer: mainAnswer(t.answer), category: t.category });
+    if (seenAnswers.length > 30) seenAnswers.shift();
+  }
   lastResolvedTossup = {
     answer: stripHtml(t.answer).split(/[[(]/)[0].trim(),
     number: t.questionNumber ?? t.number ?? null,
@@ -1832,7 +2044,7 @@ async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade 
     await recordAndRenderPP(t);
   }
 
-  const startedBonus = await startBonusPhase(previous.isCorrect);
+  const startedBonus = skipBonus ? false : await startBonusPhase(previous.isCorrect);
   if (!startedBonus) {
     setBarPhase('resolved');
     scrollAnswerIntoView();
@@ -2087,11 +2299,13 @@ async function giveBonusAnswer (givenAnswer) {
   const wasCorrect = directive === 'accept';
   if (wasCorrect) {
     bonusCorrect++;
-    bonusPointsPerPart[currentBonusPart] = scoreBonus({ correct: true }).team;
-    stats.bonusPoints += scoreBonus({ correct: true }).team;
-    stats.points += scoreBonus({ correct: true }).team;
-    updateStatDisplay();
-    persistStats();
+    bonusPointsPerPart[currentBonusPart] = bonusPointsFor({ correct: true, settings });
+    if (scoringIsOn(settings)) {
+      stats.bonusPoints += bonusPointsPerPart[currentBonusPart];
+      stats.points += bonusPointsPerPart[currentBonusPart];
+      updateStatDisplay();
+      persistStats();
+    }
     if (audio.soundEffects) audio.correct.play();
   } else {
     if (audio.soundEffects) audio.incorrect.play();
@@ -2141,11 +2355,13 @@ function markBonusPart (wasCorrect) {
   stopBonusTimer();
   if (wasCorrect) {
     bonusCorrect++;
-    bonusPointsPerPart[currentBonusPart] = scoreBonus({ correct: true }).team;
-    stats.bonusPoints += scoreBonus({ correct: true }).team;
-    stats.points += scoreBonus({ correct: true }).team;
-    updateStatDisplay();
-    persistStats();
+    bonusPointsPerPart[currentBonusPart] = bonusPointsFor({ correct: true, settings });
+    if (scoringIsOn(settings)) {
+      stats.bonusPoints += bonusPointsPerPart[currentBonusPart];
+      stats.points += bonusPointsPerPart[currentBonusPart];
+      updateStatDisplay();
+      persistStats();
+    }
     if (audio.soundEffects) audio.correct.play();
   } else if (audio.soundEffects) {
     audio.incorrect.play();
@@ -2178,19 +2394,22 @@ function advanceBonusPart () {
 
 async function finishBonusPhase () {
   stopBonusTimer();
-  if (bonusTotal > 0) {
+  const scoringOn = scoringIsOn(settings);
+  if (scoringOn && bonusTotal > 0) {
     stats.bonusCorrect += bonusCorrect;
     stats.bonusTotal += bonusTotal;
     persistStats();
     updateStatDisplay();
   }
-  bonusScoreEl.textContent = `Bonus complete: ${bonusCorrect}/${bonusTotal} correct (${bonusCorrect * scoreBonus({ correct: true }).team} pts)`;
+  bonusScoreEl.textContent = scoringOn
+    ? `Bonus complete: ${bonusCorrect}/${bonusTotal} correct (${bonusCorrect * scoreBonus({ correct: true }).team} pts)`
+    : `Bonus complete: ${bonusCorrect}/${bonusTotal} correct · practice mode`;
   setBarPhase('resolved');
 
   const bonusSnapshot = currentBonus;
   const pointsSnapshot = bonusPointsPerPart.slice();
   const tossup = tossups[questionNumber - 1];
-  if (bonusSnapshot && await account.getUsername()) {
+  if (scoringOn && bonusSnapshot && await account.getUsername()) {
     const enrichedBonus = {
       ...bonusSnapshot,
       tossupNumber: tossup?.questionNumber || tossup?.number,
@@ -2394,6 +2613,7 @@ function enterEditMode (tossup) {
 
 // ── Score & Statline ────────────────────────────────────────────────────────
 function persistStats () {
+  if (!scoringIsOn(settings)) return;
   try {
     window.sessionStorage.setItem('tossup-stats', JSON.stringify(stats));
   } catch { /* keep playing without storage */ }
@@ -2403,10 +2623,18 @@ function persistStats () {
 // A wrong interrupt gives +4 to the other team; a wrong answer after the
 // question is fully read scores nothing. Bonuses never pass to the other team.
 function updateScore (isCorrect, { interrupted = false } = {}) {
-  const result = scoreTossup({ correct: isCorrect, interrupted });
+  const result = playerTossupAward({ isCorrect, interrupted, settings });
 
   const characterCount = tossupTextSplit.join(' ').length;
   const celerity = tossupText.length ? characterCount / tossupText.length : 0;
+
+  previous.celerity = celerity;
+  previous.isCorrect = isCorrect;
+  previous.interrupted = interrupted;
+  previous.penalty = result.penalty;
+
+  // Practice mode: keep the reader flow but change no scores and save nothing.
+  if (!scoringIsOn(settings)) return 0;
 
   if (isCorrect) {
     stats.tens += 1;
@@ -2422,11 +2650,6 @@ function updateScore (isCorrect, { interrupted = false } = {}) {
     stats.opponentTossupPoints += result.opponent;
     stats.opponentPoints += result.opponent;
   }
-
-  previous.celerity = celerity;
-  previous.isCorrect = isCorrect;
-  previous.interrupted = interrupted;
-  previous.penalty = result.penalty;
 
   updateStatDisplay();
   persistStats();
@@ -2450,6 +2673,7 @@ function syncTeamNameInputs () {
 }
 
 function updateStatDisplay () {
+  if (!scoringIsOn(settings)) return;
   const { tens, dead, bonusCorrect, bonusTotal } = stats;
   const numTossups = tens + dead;
   const includePlural = (numTossups === 1) ? '' : 's';
@@ -2467,7 +2691,9 @@ function updateStatDisplay () {
   setScore('score-b-total', opponent.total);
   const scoreboard = document.getElementById('scoreboard');
   if (scoreboard) {
-    scoreboard.setAttribute('aria-label', `Match scoreboard: ${teamDisplayName('a')} ${team.total}, ${teamDisplayName('b')} ${opponent.total}`);
+    scoreboard.setAttribute('aria-label', opponentIsOn(settings)
+      ? `Match scoreboard: ${teamDisplayName('a')} ${team.total}, ${teamDisplayName('b')} ${opponent.total}`
+      : `Scoreboard: ${teamDisplayName('a')} ${team.total}`);
   }
   const statlineEl = document.getElementById('statline');
   if (statlineEl) {
@@ -2497,6 +2723,8 @@ function updateStatDisplay () {
 // Scorekeeper buttons: award a toss-up (+4) or bonus (+10) to either team by
 // hand. They change only the scoreboard, not the reader's accuracy counters.
 function manualAward (side, kind) {
+  if (!scoringIsOn(settings)) return;
+  if (!opponentIsOn(settings) && side === 'opponent') return;
   const delta = awardDelta(side, kind);
   if (!delta) return;
   Object.assign(stats, awardScore(stats, side, kind));
@@ -2508,6 +2736,7 @@ function manualAward (side, kind) {
 }
 
 function undoAward () {
+  if (!scoringIsOn(settings)) return;
   const last = awardHistory.pop();
   if (!last) return;
   stats[last.field] = Math.max(0, (Number(stats[last.field]) || 0) - last.value);
@@ -2725,6 +2954,37 @@ document.getElementById('toggle-boni-on-drop').addEventListener('click', functio
   this.blur();
   settings.boniOnDrop = this.checked;
   saveReaderSettings();
+});
+
+opponentToggle?.addEventListener('click', function (event) {
+  // Keyboard activation keeps focus so Space can toggle again.
+  if (event.detail) this.blur();
+  settings.opponentEnabled = this.checked;
+  if (!this.checked) {
+    // Stop any planned opponent activity on the current toss-up at once.
+    aiPlan = null;
+    aiAttempted = true;
+  } else if (barPhase === 'reading' && !tossupRevealed && !aiAttempted) {
+    const t = tossups[questionNumber - 1];
+    aiPlan = t ? createAiPlan(t, settings.opponentLevel) : null;
+  }
+  saveReaderSettings();
+  applyPlayOptionsUI();
+});
+
+opponentLevelInput?.addEventListener('change', function () {
+  settings.opponentLevel = normalizeAiLevel(this.value);
+  this.value = settings.opponentLevel;
+  saveReaderSettings();
+  applyPlayOptionsUI();
+});
+
+scoringToggle?.addEventListener('click', function (event) {
+  if (event.detail) this.blur();
+  settings.scoring = this.checked;
+  saveReaderSettings();
+  applyPlayOptionsUI();
+  if (this.checked) persistStats();
 });
 
 let shortcutCharGuard = null;
