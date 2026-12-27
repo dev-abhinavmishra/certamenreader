@@ -142,6 +142,55 @@ mocha.describe('answer-checker', () => {
       rejects('25', 'twenty six');
       rejects('25', '52');
       rejects('3.14', '3.1');
+      rejects('1/2', '1/3');
+      rejects('0.5', '0.51');
+      rejects('100', '10');
+      rejects('TWO', 'TWO POINT');
+      rejects('THREE', 'FOUR');
+    });
+    mocha.it('rejects a sign flip, including a signed zero', () => {
+      rejects('-5', '5');
+      rejects('5', '-5');
+      rejects('+3', '-3');
+      rejects('NEGATIVE TWO', 'POSITIVE TWO');
+      rejects('POSITIVE TWO', 'NEGATIVE TWO');
+      rejects('ZERO', 'NEGATIVE ZERO');
+      rejects('ZERO', '-0');
+      rejects('NEGATIVE TWO', 'TWO');
+    });
+    mocha.it('rejects a bare part of a multi-word numeric answer', () => {
+      rejects('ONE HALF', 'HALF');
+      rejects('ONE HALF (Accept: 2, 1:2, 2:1)', 'HALF');
+      rejects('ONE HALF (Accept: 2, 1:2, 2:1)', 'half');
+      rejects('NEGATIVE TWO', 'NEGATIVE');
+      rejects('NEGATIVE TWO', 'negative');
+      rejects('NEGATIVE FIVE', 'NEGATIVE');
+      accepts('0.5', 'half');
+      accepts('1/2', 'one half');
+      accepts('NEGATIVE TWO', '-2');
+      accepts('ONE HALF (Accept: 2, 1:2, 2:1)', '0.5');
+      accepts('10 METERS', '10');
+    });
+    mocha.it('rejects singular/plural pairs that are different words', () => {
+      for (const [a, b] of [
+        ['GLASS', 'GLASSES'], ['SPECIE', 'SPECIES'], ['GOOD', 'GOODS'], ['AIR', 'AIRS'],
+        ['CUSTOM', 'CUSTOMS'], ['CONTENT', 'CONTENTS'], ['MEAN', 'MEANS'],
+        ['MANNER', 'MANNERS'], ['ARM', 'ARMS'], ['PAPER', 'PAPERS'], ['WOOD', 'WOODS']
+      ]) {
+        rejects(a, b);
+        rejects(b, a);
+      }
+      accepts('SECOND', 'SECONDS');
+    });
+    mocha.it('rejects an answer that only shares a substring with the answer', () => {
+      for (const [a, g] of [
+        ['PLATE TECTONICS', 'PLATE'], ['PLATE TECTONICS', 'TECTONICS'], ['PLATE TECTONICS', 'TECTONIC'],
+        ['CARBON DIOXIDE', 'CARBON'], ['CARBON DIOXIDE', 'DIOXIDE'], ['CARBON DIOXIDE', 'OXIDE'], ['CARBON DIOXIDE', 'CARB'],
+        ['PHOTOSYNTHESIS', 'PHOTO'], ['PHOTOSYNTHESIS', 'SYNTHESIS'], ['PHOTOSYNTHESIS', 'PHOTOSYNTHES'],
+        ['ELECTRONEGATIVITY', 'ELECTRONS'], ['ELECTRONEGATIVITY', 'ELECTRON'], ['ELECTRONEGATIVITY', 'NEGATIVITY'],
+        ['SULFURIC ACID', 'SULFURIC'], ['SULFURIC ACID', 'SULFUR'], ['SULFURIC ACID', 'ACID'],
+        ['BIOLUMINESCENT ANIMALS (ACCEPT: BIOLUMINESCENCE)', 'BIOLUMINESCENT']
+      ]) rejects(a, g);
     });
   });
 

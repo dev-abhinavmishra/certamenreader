@@ -1115,7 +1115,49 @@ const typingSpecs = [
   ] },
   { line: '+3 (ACCEPT: THREE PLUS)', cases: [
     ['should-pass', 'typing-sign', '+3'],
-    ['should-pass', 'typing-sign', 'three plus']
+    ['should-pass', 'typing-sign', 'three plus'],
+    ['should-fail', 'typing-sign-flip', '-3']
+  ] },
+  { line: 'TWO', cases: [
+    ['should-fail', 'typing-numeric-near-miss', 'THREE'],
+    ['should-fail', 'typing-numeric-near-miss', 'TWO POINT'],
+    ['should-fail', 'typing-numeric-near-miss', '2.1'],
+    ['should-fail', 'typing-numeric-near-miss', '-2']
+  ] },
+  { line: 'THREE', cases: [
+    ['should-fail', 'typing-numeric-near-miss', 'FOUR'],
+    ['should-fail', 'typing-numeric-near-miss', '3.1']
+  ] },
+  { line: '100', cases: [
+    ['should-fail', 'typing-numeric-near-miss', '10'],
+    ['should-fail', 'typing-numeric-near-miss', '101'],
+    ['should-fail', 'typing-numeric-near-miss', '99']
+  ] },
+  { line: '1/2', cases: [
+    ['should-fail', 'typing-numeric-near-miss', '1/3'],
+    ['should-fail', 'typing-numeric-near-miss', '0.4']
+  ] },
+  { line: '0.5', cases: [
+    ['should-fail', 'typing-numeric-near-miss', '0.51']
+  ] },
+  { line: 'NEGATIVE TWO', cases: [
+    ['should-fail', 'typing-sign-flip', 'NEGATIVE'],
+    ['should-fail', 'typing-sign-flip', 'negative'],
+    ['should-fail', 'typing-sign-flip', 'POSITIVE TWO'],
+    ['should-fail', 'typing-sign-flip', 'TWO'],
+    ['should-fail', 'typing-sign-flip', '-1'],
+    ['should-fail', 'typing-sign-flip', '-3']
+  ] },
+  { line: 'ZERO', cases: [
+    ['should-fail', 'typing-sign-flip', 'NEGATIVE ZERO'],
+    ['should-fail', 'typing-sign-flip', '-0']
+  ] },
+  { line: 'FIVE', cases: [
+    ['should-fail', 'typing-sign-flip', '-5'],
+    ['should-fail', 'typing-sign-flip', 'NEGATIVE FIVE']
+  ] },
+  { line: '-5', cases: [
+    ['should-fail', 'typing-sign-flip', '5']
   ] },
   { line: 'SODIUM (ACCEPT: Na +)', cases: [
     ['should-pass', 'typing-ion', 'Na+'],
@@ -1169,6 +1211,65 @@ const typingSpecs = [
   { line: 'CARBON DIOXIDE (CO2)', cases: [
     ['should-fail', 'typing-first-word', 'carbon']
   ] },
+  { answerline: 'GOOD', cases: [
+    ['should-fail', 'typing-plural-meaning', 'GOODS']
+  ] },
+  { answerline: 'GOODS', cases: [
+    ['should-fail', 'typing-plural-meaning', 'GOOD']
+  ] },
+  { answerline: 'AIR', cases: [
+    ['should-fail', 'typing-plural-meaning', 'AIRS']
+  ] },
+  { answerline: 'CUSTOM', cases: [
+    ['should-fail', 'typing-plural-meaning', 'CUSTOMS']
+  ] },
+  { answerline: 'CONTENT', cases: [
+    ['should-fail', 'typing-plural-meaning', 'CONTENTS']
+  ] },
+  { answerline: 'MEAN', cases: [
+    ['should-fail', 'typing-plural-meaning', 'MEANS']
+  ] },
+  { answerline: 'MANNER', cases: [
+    ['should-fail', 'typing-plural-meaning', 'MANNERS']
+  ] },
+  { answerline: 'ARM', cases: [
+    ['should-fail', 'typing-plural-meaning', 'ARMS']
+  ] },
+  { answerline: 'PAPER', cases: [
+    ['should-fail', 'typing-plural-meaning', 'PAPERS']
+  ] },
+  { answerline: 'WOOD', cases: [
+    ['should-fail', 'typing-plural-meaning', 'WOODS']
+  ] },
+  { line: 'PLATE TECTONICS', cases: [
+    ['should-fail', 'typing-substring-only', 'PLATE'],
+    ['should-fail', 'typing-substring-only', 'TECTONICS'],
+    ['should-fail', 'typing-substring-only', 'TECTONIC']
+  ] },
+  { line: 'CARBON DIOXIDE', cases: [
+    ['should-fail', 'typing-substring-only', 'CARBON'],
+    ['should-fail', 'typing-substring-only', 'DIOXIDE'],
+    ['should-fail', 'typing-substring-only', 'OXIDE'],
+    ['should-fail', 'typing-substring-only', 'CARB']
+  ] },
+  { line: 'PHOTOSYNTHESIS', cases: [
+    ['should-fail', 'typing-substring-only', 'PHOTO'],
+    ['should-fail', 'typing-substring-only', 'SYNTHESIS'],
+    ['should-fail', 'typing-substring-only', 'PHOTOSYNTHES']
+  ] },
+  { line: 'ELECTRONEGATIVITY', cases: [
+    ['should-fail', 'typing-substring-only', 'ELECTRONS'],
+    ['should-fail', 'typing-substring-only', 'ELECTRON'],
+    ['should-fail', 'typing-substring-only', 'NEGATIVITY']
+  ] },
+  { line: 'SULFURIC ACID', cases: [
+    ['should-fail', 'typing-substring-only', 'SULFURIC'],
+    ['should-fail', 'typing-substring-only', 'SULFUR'],
+    ['should-fail', 'typing-substring-only', 'ACID']
+  ] },
+  { answerline: 'BIOLUMINESCENT ANIMALS (ACCEPT: BIOLUMINESCENCE)', cases: [
+    ['should-fail', 'typing-substring-only', 'BIOLUMINESCENT']
+  ] },
   { line: 'MARS AND JUPITER (in any order)', cases: [
     ['should-fail', 'typing-unordered-wrong-item', 'MARS AND VENUS'],
     ['should-fail', 'typing-unordered-wrong-item', 'SATURN AND JUPITER']
@@ -1184,23 +1285,24 @@ for (const item of allItems) {
 }
 const typingResults = [];
 for (const spec of typingSpecs) {
-  const item = itemByLine.get(spec.line);
-  if (!item) throw new Error(`Typing audit line not found in packet data: ${spec.line}`);
+  const item = spec.line ? itemByLine.get(spec.line) : null;
+  if (spec.line && !item) throw new Error(`Typing audit line not found in packet data: ${spec.line}`);
+  const answerline = item ? item.answerline : spec.answerline;
   for (const [category, kind, given] of spec.cases) {
-    const res = checkAnswer(item.answerline, given, {
-      category: item.category,
-      question: item.question,
+    const res = checkAnswer(answerline, given, {
+      category: item?.category,
+      question: item?.question,
       gradingMode: 'regular'
     });
     const row = {
       category,
       kind,
       mode: 'regular',
-      answerline: item.answerline,
+      answerline,
       given,
-      itemId: item.id,
-      subject: item.category,
-      year: item.year,
+      itemId: item?.id ?? null,
+      subject: item?.category ?? 'direct',
+      year: item?.year ?? '',
       accepted: res.directive === 'accept',
       directive: res.directive
     };
