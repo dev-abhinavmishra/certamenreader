@@ -10,6 +10,7 @@ import { roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js
 import { levelLabel, levelValue, sortLevelValues } from '../utilities/levels.js';
 import { compareSetNames, setsInSeries } from '../utilities/set-series.js';
 import { formatAnswerline } from '../utilities/strings.js';
+import { presentQuestion } from '../singleplayer/question-display.js';
 const paginationShiftLength = window.screen.width > 992 ? 10 : 5;
 const CATEGORIES = ['Biology', 'Chemistry', 'Physics', 'Mathematics', 'Earth and Space Science', 'Energy'];
 const SCOPE_OPTIONS = [{
@@ -789,10 +790,12 @@ function TossupCard({
     }
   }
   const diffLabel = levelLabel(tossup.difficulty) || `L${tossup.difficulty}`;
+  const displayQuestion = presentQuestion(highlightedTossup.question, tossup.question_sanitized);
   return /*#__PURE__*/React.createElement("article", {
     ref: cardRef,
     className: "db-card",
     "data-focused": isFocused ? 'true' : 'false',
+    "data-cat": tossup.category || undefined,
     onClick: onFocusCard
   }, /*#__PURE__*/React.createElement("header", {
     className: "db-card__hdr"
@@ -861,7 +864,20 @@ function TossupCard({
     style: {
       fontSize: `${fontSize}px`
     }
-  }, /*#__PURE__*/React.createElement("p", {
+  }, displayQuestion.choices.length > 0 ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "db-card__q",
+    dangerouslySetInnerHTML: {
+      __html: displayQuestion.stem
+    }
+  }), /*#__PURE__*/React.createElement("ul", {
+    className: "db-card__choices",
+    "aria-label": "Answer choices"
+  }, displayQuestion.choices.map(choice => /*#__PURE__*/React.createElement("li", {
+    className: "db-card__choice",
+    key: choice.letter
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "db-card__choice-letter"
+  }, choice.letter, ")"), /*#__PURE__*/React.createElement("span", null, choice.text))))) : /*#__PURE__*/React.createElement("p", {
     className: "db-card__q",
     dangerouslySetInnerHTML: {
       __html: highlightedTossup.question
@@ -1105,6 +1121,7 @@ function BonusCard({
     ref: cardRef,
     className: "db-card",
     "data-focused": isFocused ? 'true' : 'false',
+    "data-cat": bonus.category || undefined,
     onClick: onFocusCard
   }, /*#__PURE__*/React.createElement("header", {
     className: "db-card__hdr"
@@ -1323,6 +1340,8 @@ function QueryForm() {
 
   // Advanced options
   const [moreOpen, setMoreOpen] = React.useState(Boolean(initial.regex || initial.exactPhrase || initial.ignoreWordOrder || initial.randomize || initial.maxReturnLength));
+  const [categoryOpen, setCategoryOpen] = React.useState(false);
+  const [roundOpen, setRoundOpen] = React.useState(false);
   const [regex, setRegex] = React.useState(initial.regex);
   const [exactPhrase, setExactPhrase] = React.useState(initial.exactPhrase);
   const [ignoreWordOrder, setIgnoreWordOrder] = React.useState(initial.ignoreWordOrder);
@@ -1917,6 +1936,22 @@ function QueryForm() {
           setShortcutsOpen(false);
           return;
         }
+        if (categoryOpen || roundOpen || moreOpen) {
+          e.preventDefault();
+          if (categoryOpen) {
+            setCategoryOpen(false);
+            document.getElementById('category-select-button')?.focus();
+          }
+          if (roundOpen) {
+            setRoundOpen(false);
+            document.getElementById('round-select-button')?.focus();
+          }
+          if (moreOpen) {
+            setMoreOpen(false);
+            document.querySelector('.db-more-btn')?.focus();
+          }
+          return;
+        }
         if (document.activeElement === searchInputRef.current) {
           searchInputRef.current.blur();
         }
@@ -2002,7 +2037,19 @@ function QueryForm() {
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [hasSearched, visibleItems, focusedIndex, activeTab, shortcutsOpen, starredTossups, starredBonuses]);
+  }, [hasSearched, visibleItems, focusedIndex, activeTab, shortcutsOpen, starredTossups, starredBonuses, categoryOpen, roundOpen, moreOpen]);
+
+  // Close open filter panels on an outside press; buttons toggle their own panel.
+  React.useEffect(() => {
+    function onPointerDown(e) {
+      const target = e.target;
+      if (categoryOpen && !target.closest('.db-category, .db-category-panel')) setCategoryOpen(false);
+      if (roundOpen && !target.closest('.db-round-filter, .db-round-panel')) setRoundOpen(false);
+      if (moreOpen && !target.closest('.db-more-btn, .db-adv-drawer')) setMoreOpen(false);
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [categoryOpen, roundOpen, moreOpen]);
 
   // Compute active filter chips
   const activeChips = [];
@@ -2219,17 +2266,71 @@ function QueryForm() {
   }))), /*#__PURE__*/React.createElement("div", {
     className: "db-filters"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "dropdown db-filter-dropdown db-category"
+    className: "db-filter-dropdown db-category"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: `db-filter-btn dropdown-toggle ${categories.length ? 'is-active' : ''}`,
+    className: `db-filter-btn ${categories.length ? 'is-active' : ''}`,
     id: "category-select-button",
-    "data-bs-toggle": "dropdown",
-    "data-bs-auto-close": "outside",
-    "aria-expanded": "false"
-  }, categories.length === 0 ? 'Any category' : categories.length === 1 ? categories[0] : `${categories.length} categories`), /*#__PURE__*/React.createElement("div", {
-    className: "dropdown-menu db-category-menu",
-    "aria-labelledby": "category-select-button"
+    "aria-haspopup": "true",
+    "aria-expanded": categoryOpen ? 'true' : 'false',
+    "aria-controls": "db-category-panel",
+    onClick: () => {
+      setCategoryOpen(prev => !prev);
+      setRoundOpen(false);
+      setMoreOpen(false);
+    }
+  }, /*#__PURE__*/React.createElement("span", null, categories.length === 0 ? 'Any category' : categories.length === 1 ? categories[0] : `${categories.length} categories`), /*#__PURE__*/React.createElement("span", {
+    className: `db-filter-chev ${categoryOpen ? 'is-open' : ''}`,
+    "aria-hidden": "true"
+  }, "\u25BE"))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `db-filter-btn db-set-picker db-unified-bubble-btn ${setNames.length || difficulties.length || minYear || maxYear ? 'is-active' : ''}`,
+    id: "db-set-picker",
+    "data-bs-toggle": "modal",
+    "data-bs-target": "#set-modal",
+    "aria-label": "Filter by sets, level, and year"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: `db-set-picker-label ${!(setNames.length || difficulties.length || minYear || maxYear) ? 'is-empty' : ''}`,
+    id: "db-bubble-trigger-label"
+  }, unifiedSetFilterSummary(setNames, difficulties, minYear, maxYear)), /*#__PURE__*/React.createElement("span", {
+    className: "db-set-picker-cta"
+  }, setNames.length || difficulties.length || minYear || maxYear ? 'Edit' : 'Filter')), /*#__PURE__*/React.createElement("div", {
+    className: "db-filter-dropdown db-round-filter"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `db-filter-btn ${rounds.length ? 'is-active' : ''}`,
+    id: "round-select-button",
+    "aria-haspopup": "true",
+    "aria-expanded": roundOpen ? 'true' : 'false',
+    "aria-controls": "db-round-panel",
+    onClick: () => {
+      setRoundOpen(prev => !prev);
+      setCategoryOpen(false);
+      setMoreOpen(false);
+    }
+  }, /*#__PURE__*/React.createElement("span", null, rounds.length === 0 ? 'Any round' : rounds.length === 1 ? rounds[0] : `${rounds.length} rounds`), /*#__PURE__*/React.createElement("span", {
+    className: `db-filter-chev ${roundOpen ? 'is-open' : ''}`,
+    "aria-hidden": "true"
+  }, "\u25BE"))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `db-filter-btn db-more-btn m-pressable ${moreOpen || advancedCount > 0 ? 'is-active' : ''}`,
+    "aria-expanded": moreOpen ? 'true' : 'false',
+    "aria-controls": "db-advanced-drawer",
+    onClick: () => {
+      setMoreOpen(prev => !prev);
+      setCategoryOpen(false);
+      setRoundOpen(false);
+    }
+  }, /*#__PURE__*/React.createElement("span", null, "More"), advancedCount > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "db-more-btn__badge"
+  }, advancedCount), /*#__PURE__*/React.createElement("span", {
+    className: `db-more-btn__chev ${moreOpen ? 'is-open' : ''}`,
+    "aria-hidden": "true"
+  }, "\u25BE")), categoryOpen && /*#__PURE__*/React.createElement("div", {
+    className: "db-category-panel",
+    id: "db-category-panel",
+    role: "group",
+    "aria-label": "Categories"
   }, /*#__PURE__*/React.createElement("div", {
     className: "cat-grid"
   }, CATEGORIES.map(category => {
@@ -2250,31 +2351,14 @@ function QueryForm() {
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "ed-link",
-    onClick: () => setCategories([])
-  }, "Clear categories")))), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: `db-filter-btn db-set-picker db-unified-bubble-btn ${setNames.length || difficulties.length || minYear || maxYear ? 'is-active' : ''}`,
-    id: "db-set-picker",
-    "data-bs-toggle": "modal",
-    "data-bs-target": "#set-modal",
-    "aria-label": "Filter by sets, level, and year"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: `db-set-picker-label ${!(setNames.length || difficulties.length || minYear || maxYear) ? 'is-empty' : ''}`,
-    id: "db-bubble-trigger-label"
-  }, unifiedSetFilterSummary(setNames, difficulties, minYear, maxYear)), /*#__PURE__*/React.createElement("span", {
-    className: "db-set-picker-cta"
-  }, setNames.length || difficulties.length || minYear || maxYear ? 'Edit' : 'Filter')), /*#__PURE__*/React.createElement("div", {
-    className: "dropdown db-filter-dropdown"
-  }, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: `db-filter-btn dropdown-toggle ${rounds.length ? 'is-active' : ''}`,
-    id: "round-select-button",
-    "data-bs-toggle": "dropdown",
-    "data-bs-auto-close": "outside",
-    "aria-expanded": "false"
-  }, rounds.length === 0 ? 'Any round' : rounds.length === 1 ? rounds[0] : `${rounds.length} rounds`), /*#__PURE__*/React.createElement("ul", {
-    className: "dropdown-menu db-check-menu",
-    "aria-labelledby": "round-select-button"
+    onClick: () => {
+      setCategories([]);
+      setCategoryOpen(false);
+    }
+  }, "Clear categories"))), roundOpen && /*#__PURE__*/React.createElement("ul", {
+    className: "db-round-panel db-check-menu",
+    id: "db-round-panel",
+    "aria-label": "Rounds"
   }, api.getRounds().map(round => /*#__PURE__*/React.createElement("li", {
     key: round,
     className: rounds.includes(round) ? 'active' : ''
@@ -2284,18 +2368,7 @@ function QueryForm() {
     onChange: () => {
       setRounds(prev => prev.includes(round) ? prev.filter(r => r !== round) : sanitizeRounds([...prev, round]));
     }
-  }), /*#__PURE__*/React.createElement("span", null, round)))))), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: `db-filter-btn db-more-btn m-pressable ${moreOpen || advancedCount > 0 ? 'is-active' : ''}`,
-    "aria-expanded": moreOpen ? 'true' : 'false',
-    "aria-controls": "db-advanced-drawer",
-    onClick: () => setMoreOpen(prev => !prev)
-  }, /*#__PURE__*/React.createElement("span", null, "More"), advancedCount > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "db-more-btn__badge"
-  }, advancedCount), /*#__PURE__*/React.createElement("span", {
-    className: `db-more-btn__chev ${moreOpen ? 'is-open' : ''}`,
-    "aria-hidden": "true"
-  }, "\u25BE"))), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, round)))))), /*#__PURE__*/React.createElement("div", {
     id: "db-advanced-drawer",
     className: "m-reveal db-adv-drawer",
     "data-open": moreOpen ? 'true' : 'false'

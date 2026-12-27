@@ -11,6 +11,7 @@ import { roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js
 import { levelLabel, levelValue, sortLevelValues } from '../utilities/levels.js';
 import { compareSetNames, setsInSeries } from '../utilities/set-series.js';
 import { formatAnswerline } from '../utilities/strings.js';
+import { presentQuestion } from '../singleplayer/question-display.js';
 
 const paginationShiftLength = window.screen.width > 992 ? 10 : 5;
 
@@ -692,12 +693,14 @@ function TossupCard ({
   }
 
   const diffLabel = levelLabel(tossup.difficulty) || `L${tossup.difficulty}`;
+  const displayQuestion = presentQuestion(highlightedTossup.question, tossup.question_sanitized);
 
   return (
     <article
       ref={cardRef}
       className='db-card'
       data-focused={isFocused ? 'true' : 'false'}
+      data-cat={tossup.category || undefined}
       onClick={onFocusCard}
     >
       <header className='db-card__hdr'>
@@ -763,7 +766,21 @@ function TossupCard ({
       </header>
 
       <div className='db-card__body' style={{ fontSize: `${fontSize}px` }}>
-        <p className='db-card__q' dangerouslySetInnerHTML={{ __html: highlightedTossup.question }} />
+        {displayQuestion.choices.length > 0 ? (
+          <>
+            <p className='db-card__q' dangerouslySetInnerHTML={{ __html: displayQuestion.stem }} />
+            <ul className='db-card__choices' aria-label='Answer choices'>
+              {displayQuestion.choices.map(choice => (
+                <li className='db-card__choice' key={choice.letter}>
+                  <span className='db-card__choice-letter'>{choice.letter})</span>
+                  <span>{choice.text}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className='db-card__q' dangerouslySetInnerHTML={{ __html: highlightedTossup.question }} />
+        )}
         <AnswerLine
           rawAnswer={tossup.answer}
           highlightedAnswer={highlightedTossup.answer}
@@ -991,6 +1008,7 @@ function BonusCard ({
       ref={cardRef}
       className='db-card'
       data-focused={isFocused ? 'true' : 'false'}
+      data-cat={bonus.category || undefined}
       onClick={onFocusCard}
     >
       <header className='db-card__hdr'>
@@ -1169,6 +1187,8 @@ function QueryForm () {
   const [moreOpen, setMoreOpen] = React.useState(
     Boolean(initial.regex || initial.exactPhrase || initial.ignoreWordOrder || initial.randomize || initial.maxReturnLength)
   );
+  const [categoryOpen, setCategoryOpen] = React.useState(false);
+  const [roundOpen, setRoundOpen] = React.useState(false);
   const [regex, setRegex] = React.useState(initial.regex);
   const [exactPhrase, setExactPhrase] = React.useState(initial.exactPhrase);
   const [ignoreWordOrder, setIgnoreWordOrder] = React.useState(initial.ignoreWordOrder);
@@ -1717,6 +1737,22 @@ function QueryForm () {
           setShortcutsOpen(false);
           return;
         }
+        if (categoryOpen || roundOpen || moreOpen) {
+          e.preventDefault();
+          if (categoryOpen) {
+            setCategoryOpen(false);
+            document.getElementById('category-select-button')?.focus();
+          }
+          if (roundOpen) {
+            setRoundOpen(false);
+            document.getElementById('round-select-button')?.focus();
+          }
+          if (moreOpen) {
+            setMoreOpen(false);
+            document.querySelector('.db-more-btn')?.focus();
+          }
+          return;
+        }
         if (document.activeElement === searchInputRef.current) {
           searchInputRef.current.blur();
         }
@@ -1792,7 +1828,19 @@ function QueryForm () {
 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [hasSearched, visibleItems, focusedIndex, activeTab, shortcutsOpen, starredTossups, starredBonuses]);
+  }, [hasSearched, visibleItems, focusedIndex, activeTab, shortcutsOpen, starredTossups, starredBonuses, categoryOpen, roundOpen, moreOpen]);
+
+  // Close open filter panels on an outside press; buttons toggle their own panel.
+  React.useEffect(() => {
+    function onPointerDown (e) {
+      const target = e.target;
+      if (categoryOpen && !target.closest('.db-category, .db-category-panel')) setCategoryOpen(false);
+      if (roundOpen && !target.closest('.db-round-filter, .db-round-panel')) setRoundOpen(false);
+      if (moreOpen && !target.closest('.db-more-btn, .db-adv-drawer')) setMoreOpen(false);
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [categoryOpen, roundOpen, moreOpen]);
 
   // Compute active filter chips
   const activeChips = [];
@@ -1962,44 +2010,23 @@ function QueryForm () {
         {/* Viewport-safe Filter Bar */}
         <div className='db-filters'>
           {/* Category Dropdown */}
-          <div className='dropdown db-filter-dropdown db-category'>
+          <div className='db-filter-dropdown db-category'>
             <button
               type='button'
-              className={`db-filter-btn dropdown-toggle ${categories.length ? 'is-active' : ''}`}
+              className={`db-filter-btn ${categories.length ? 'is-active' : ''}`}
               id='category-select-button'
-              data-bs-toggle='dropdown'
-              data-bs-auto-close='outside'
-              aria-expanded='false'
+              aria-haspopup='true'
+              aria-expanded={categoryOpen ? 'true' : 'false'}
+              aria-controls='db-category-panel'
+              onClick={() => {
+                setCategoryOpen(prev => !prev);
+                setRoundOpen(false);
+                setMoreOpen(false);
+              }}
             >
-              {categories.length === 0 ? 'Any category' : categories.length === 1 ? categories[0] : `${categories.length} categories`}
+              <span>{categories.length === 0 ? 'Any category' : categories.length === 1 ? categories[0] : `${categories.length} categories`}</span>
+              <span className={`db-filter-chev ${categoryOpen ? 'is-open' : ''}`} aria-hidden='true'>▾</span>
             </button>
-            <div className='dropdown-menu db-category-menu' aria-labelledby='category-select-button'>
-              <div className='cat-grid'>
-                {CATEGORIES.map(category => {
-                  const on = categories.includes(category);
-                  return (
-                    <button
-                      key={category}
-                      type='button'
-                      className='cat-chip'
-                      data-cat={category}
-                      data-on={on ? 'true' : 'false'}
-                      aria-pressed={on}
-                      onClick={() => {
-                        setCategories(prev => prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]);
-                      }}
-                    >
-                      {category}
-                    </button>
-                  );
-                })}
-              </div>
-              {categories.length > 0 && (
-                <div className='db-category-foot'>
-                  <button type='button' className='ed-link' onClick={() => setCategories([])}>Clear categories</button>
-                </div>
-              )}
-            </div>
           </div>
 
           {/* Unified Floating Command Bubble Filter (Sets · Level · Year) */}
@@ -2023,18 +2050,83 @@ function QueryForm () {
           </button>
 
           {/* Round Dropdown */}
-          <div className='dropdown db-filter-dropdown'>
+          <div className='db-filter-dropdown db-round-filter'>
             <button
               type='button'
-              className={`db-filter-btn dropdown-toggle ${rounds.length ? 'is-active' : ''}`}
+              className={`db-filter-btn ${rounds.length ? 'is-active' : ''}`}
               id='round-select-button'
-              data-bs-toggle='dropdown'
-              data-bs-auto-close='outside'
-              aria-expanded='false'
+              aria-haspopup='true'
+              aria-expanded={roundOpen ? 'true' : 'false'}
+              aria-controls='db-round-panel'
+              onClick={() => {
+                setRoundOpen(prev => !prev);
+                setCategoryOpen(false);
+                setMoreOpen(false);
+              }}
             >
-              {rounds.length === 0 ? 'Any round' : rounds.length === 1 ? rounds[0] : `${rounds.length} rounds`}
+              <span>{rounds.length === 0 ? 'Any round' : rounds.length === 1 ? rounds[0] : `${rounds.length} rounds`}</span>
+              <span className={`db-filter-chev ${roundOpen ? 'is-open' : ''}`} aria-hidden='true'>▾</span>
             </button>
-            <ul className='dropdown-menu db-check-menu' aria-labelledby='round-select-button'>
+          </div>
+
+          {/* Smooth .m-reveal More Options Toggle */}
+          <button
+            type='button'
+            className={`db-filter-btn db-more-btn m-pressable ${moreOpen || advancedCount > 0 ? 'is-active' : ''}`}
+            aria-expanded={moreOpen ? 'true' : 'false'}
+            aria-controls='db-advanced-drawer'
+            onClick={() => {
+              setMoreOpen(prev => !prev);
+              setCategoryOpen(false);
+              setRoundOpen(false);
+            }}
+          >
+            <span>More</span>
+            {advancedCount > 0 && <span className='db-more-btn__badge'>{advancedCount}</span>}
+            <span className={`db-more-btn__chev ${moreOpen ? 'is-open' : ''}`} aria-hidden='true'>▾</span>
+          </button>
+
+          {/* In-flow panels sit below the filter row and push content down. */}
+          {categoryOpen && (
+            <div className='db-category-panel' id='db-category-panel' role='group' aria-label='Categories'>
+              <div className='cat-grid'>
+                {CATEGORIES.map(category => {
+                  const on = categories.includes(category);
+                  return (
+                    <button
+                      key={category}
+                      type='button'
+                      className='cat-chip'
+                      data-cat={category}
+                      data-on={on ? 'true' : 'false'}
+                      aria-pressed={on}
+                      onClick={() => {
+                        setCategories(prev => prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]);
+                      }}
+                    >
+                      {category}
+                    </button>
+                  );
+                })}
+              </div>
+              {categories.length > 0 && (
+                <div className='db-category-foot'>
+                  <button
+                    type='button'
+                    className='ed-link'
+                    onClick={() => {
+                      setCategories([]);
+                      setCategoryOpen(false);
+                    }}
+                  >
+                    Clear categories
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {roundOpen && (
+            <ul className='db-round-panel db-check-menu' id='db-round-panel' aria-label='Rounds'>
               {api.getRounds().map(round => (
                 <li key={round} className={rounds.includes(round) ? 'active' : ''}>
                   <label>
@@ -2050,20 +2142,7 @@ function QueryForm () {
                 </li>
               ))}
             </ul>
-          </div>
-
-          {/* Smooth .m-reveal More Options Toggle */}
-          <button
-            type='button'
-            className={`db-filter-btn db-more-btn m-pressable ${moreOpen || advancedCount > 0 ? 'is-active' : ''}`}
-            aria-expanded={moreOpen ? 'true' : 'false'}
-            aria-controls='db-advanced-drawer'
-            onClick={() => setMoreOpen(prev => !prev)}
-          >
-            <span>More</span>
-            {advancedCount > 0 && <span className='db-more-btn__badge'>{advancedCount}</span>}
-            <span className={`db-more-btn__chev ${moreOpen ? 'is-open' : ''}`} aria-hidden='true'>▾</span>
-          </button>
+          )}
         </div>
 
         {/* Smooth .m-reveal Advanced Options Drawer */}

@@ -1322,3 +1322,200 @@ html body #set-modal .sb-seg--name:focus-within {
         float: none !important;
     }
 }
+
+// ── 9. Question Bank fixes — filter panels, picker contrast, card details ────
+.db-page .db-filter-chev {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    margin-left: 4px;
+    flex-shrink: 0;
+    font-size: 11px;
+    line-height: 1;
+    color: currentColor;
+    transition: transform var(--dur-2, 180ms) var(--ease-spring, ease);
+}
+.db-page .db-filter-chev.is-open { transform: rotate(180deg); }
+
+/* Active and inactive picker labels both inherit the button's ink. */
+.db-page .db-unified-bubble-btn .db-set-picker-label,
+.db-page .db-unified-bubble-btn .db-set-picker-cta {
+    color: inherit !important;
+}
+.db-page .db-unified-bubble-btn .db-set-picker-cta { opacity: 0.78; }
+
+/* Category and round panels sit in the filter flow and push controls down. */
+.db-filters > .db-category-panel,
+.db-filters > .db-round-panel {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: none !important;
+    position: static !important;
+    z-index: 1;
+    margin: 0 !important;
+    background: var(--bg-raised) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+}
+.db-category-panel {
+    padding: 0.75rem !important;
+}
+.db-category-panel .cat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.4rem !important;
+    justify-content: stretch;
+}
+.db-category-panel .cat-chip {
+    width: 100%;
+    min-height: 32px;
+    opacity: 0.82;
+}
+.db-category-panel .db-category-foot {
+    justify-content: flex-start;
+    margin-top: 0.55rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border-soft);
+}
+.db-round-panel {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    gap: 2px;
+    padding: 0.4rem !important;
+    list-style: none;
+}
+.db-round-panel li { list-style: none; }
+.db-round-panel li label { min-height: 32px; }
+
+/* Category chip on cards: subject-coloured label and round dot. */
+.db-card .db-card__cat {
+    opacity: 1 !important;
+    color: var(--cat-color, var(--ink-dim)) !important;
+    background: transparent !important;
+    border-color: var(--border) !important;
+    border-left-color: var(--cat-color, var(--border-strong)) !important;
+    pointer-events: none;
+}
+html body .db-card .db-card__cat::before {
+    width: 6px;
+    height: 6px;
+    border-radius: 50% !important;
+    background: var(--cat-color, currentColor) !important;
+}
+
+/* One action row: same height, spacing and icon sizing on every button. */
+.db-card .db-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+.db-card .db-act-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 28px;
+    line-height: 1;
+    padding: 0 0.55rem !important;
+    background: transparent !important;
+    border: 1px solid var(--border) !important;
+    font-family: var(--font-mono) !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase;
+}
+.db-card .db-act-btn > svg {
+    display: block;
+    flex: 0 0 13px;
+    width: 13px;
+    height: 13px;
+}
+.db-card .db-act-btn--accent { color: var(--accent) !important; }
+.db-card .db-act-btn--accent:hover:not(:disabled) {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+/* MCQ choices in bank cards break onto separate lines. */
+.db-card__choices {
+    list-style: none;
+    margin: 0 0 0.85rem;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.db-card__choice {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--ink-dim);
+}
+.db-card__choice-letter {
+    flex: 0 0 auto;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+/* Answer band and footer alignment. */
+.db-card .db-answer {
+    margin-top: 10px;
+    padding: 8px 10px !important;
+}
+.db-card .db-answer__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+}
+.db-card .db-answer__label {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    line-height: 1.5;
+}
+.db-card .db-answer__text {
+    flex: 1 1 12rem;
+    min-width: 0 !important;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.db-card .db-card__foot {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px !important;
+}
+.db-card .db-boni-toggle {
+    min-height: 30px;
+    padding: 0 0.65rem !important;
+    line-height: 1;
+}
+.db-card .db-card__round-cta {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    line-height: 1;
+}
+
+/* Pagination wraps instead of widening the page on phones. */
+.db-pagination .pagination {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+@media (max-width: 575.98px) {
+    .db-pagination .pagination { gap: 3px; }
+    .db-page .db-pagination .page-link {
+        min-width: 28px;
+        padding: 0.3rem 0.42rem !important;
+        font-size: 0.68rem !important;
+        text-align: center;
+    }
+}
