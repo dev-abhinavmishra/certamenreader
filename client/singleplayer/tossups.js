@@ -2204,7 +2204,7 @@ for (const [id, key] of [['toggle-mod-highlight', 'modHighlight'], ['toggle-mod-
   document.getElementById(id).addEventListener('click', function () {
     this.blur();
     settings[key] = this.checked;
-    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+    saveReaderSettings();
   });
 }
 
