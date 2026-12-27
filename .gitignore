@@ -8,7 +8,8 @@ node_modules
 # Local-only operational scripts. Existing tracked scripts are kept
 # (gitignore doesn't auto-untrack); this rule only blocks accidental
 # additions of new scripts that may contain credentials.
-scripts/
+scripts/*
+!scripts/grade-audit.js
 
 # Local output from tools/ scripts (rendered audio, exports).
 tools/out/

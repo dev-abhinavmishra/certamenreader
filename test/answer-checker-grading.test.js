@@ -262,4 +262,98 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
       });
     });
   });
+
+  mocha.describe('audit-driven grading rules with real bank answers (strict stays exact)', () => {
+    mocha.it('accepts copula, naming and "will" wording in regular mode only', () => {
+      accepts('ZERO', 'the ZERO', REGULAR);
+      accepts('ZERO', 'it is ZERO', REGULAR);
+      accepts('A (ACCEPT: E)', 'it is called A', REGULAR);
+      accepts('A', 'called A', REGULAR);
+      accepts('pH INCREASES', 'pH will increase', REGULAR);
+      accepts('IT DECREASES', 'it will decrease', REGULAR);
+      rejects('ZERO', 'the ZERO', STRICT);
+      rejects('A', 'called A', STRICT);
+      rejects('pH INCREASES', 'pH will increase', STRICT);
+    });
+
+    mocha.it('folds spoken numbers and list separators consistently', () => {
+      accepts('18,000', 'eighteen thousand', REGULAR);
+      accepts('18,000', '18000', REGULAR);
+      accepts('TWO AND ZERO', 'TWO, ZERO', REGULAR);
+      rejects('TWO AND ZERO', 'TWO, ONE', REGULAR);
+      accepts('-½', '-0.5', REGULAR);
+      rejects('-½', '-0.6', REGULAR);
+      rejects('TWO AND ZERO', 'TWO, ZERO', STRICT);
+      rejects('-½', '-0.5', STRICT);
+    });
+
+    mocha.it('handles comma lists, single-letter lists and long ordered lists', () => {
+      accepts('D, B, A, C', 'D and B and A and C', REGULAR);
+      accepts('S, O, AND X', 'S, O, X', REGULAR);
+      accepts('Negative, negative, and negative', 'Negative, negative, negative', REGULAR);
+      rejects('D, B, A, C', 'a', REGULAR);
+      rejects('D, B, A, C', 'B, D, A, C', REGULAR);
+      rejects('S, O, AND X', 'a', REGULAR);
+      const kbps = '1 KILOBYTE PER SECOND; 1 MEGABYTE PER SECOND; 1 GIGABYTE PER SECOND; 1 TERABYTE PER SECOND';
+      rejects(kbps, '1 TERABYTE PER SECOND, 1 GIGABYTE PER SECOND, 1 MEGABYTE PER SECOND, 1 KILOBYTE PER SECOND', REGULAR);
+      accepts(kbps, kbps, STRICT);
+      rejects('D, B, A, C', 'D and B and A and C', STRICT);
+    });
+
+    mocha.it('accepts parenthetical OR alternates in both modes and keeps notes whole', () => {
+      for (const options of [REGULAR, STRICT]) {
+        accepts('NIACIN (OR NIACINAMIDE OR NICOTINIC ACID)', 'niacinamide', options);
+        accepts('NIACIN (OR NIACINAMIDE OR NICOTINIC ACID)', 'NICOTINIC ACID', options);
+        accepts('STAPES OR STIRRUP', 'STAPES OR STIRRUP', options);
+        accepts('Red Dwarfs (they can live for 1 trillion years or so)', 'Red Dwarfs', options);
+      }
+      rejects('NIACIN (OR NIACINAMIDE OR NICOTINIC ACID)', 'riboflavin', REGULAR);
+    });
+
+    mocha.it('rejects negation flipped, extra wrong words and stopword-only input', () => {
+      rejects('ATLANTIC COD AND RED SNAPPER (ACCEPT: 1 AND 3)', 'not ATLANTIC COD AND RED SNAPPER', REGULAR);
+      rejects('ATLANTIC COD AND RED SNAPPER (ACCEPT: 1 AND 3)', 'no ATLANTIC COD AND RED SNAPPER', REGULAR);
+      rejects('HEXANE (ACCEPT: N-HEXANE, NORMAL-HEXANE)', 'no HEXANE', REGULAR);
+      rejects('PHOSPHOFRUCTOKINASE (ALSO ACCEPT: PFK, PFK-1)', 'of', REGULAR);
+      rejects('PHOSPHOFRUCTOKINASE (ALSO ACCEPT: PFK, PFK-1)', 'the', REGULAR);
+      rejects('PHOTOSYNTHESIS', 'the', REGULAR);
+      rejects('ZERO', 'ZERO PHENOTYPE', REGULAR);
+      rejects('FIVE', 'FIVE COVALENT', REGULAR);
+      rejects('TWO', 'TWO COVALENT', REGULAR);
+      rejects('18,000', '18,000, FREQUENCY', REGULAR);
+      rejects('ATLANTIC COD AND RED SNAPPER (ACCEPT: 1 AND 3)', 'ATLANTIC COD AND RED SNAPPER, PHENOTYPE', REGULAR);
+      rejects('Second law of thermodynamics', 'Second law of thermodynamics FREQUENCY', REGULAR);
+      rejects('A TRANSIT OF MERCURY (ACCEPT: TRANSIT)', 'A TRANSIT OF MERCURY VENUS', REGULAR);
+      rejects('GENERAL THEORY OF RELATIVITY (ACCEPT: GENERAL RELATIVITY)', 'GENERAL THEORY OF RELATIVITY AMPLITUDE', REGULAR);
+    });
+
+    mocha.it('rejects wrong numbers, tiny-number collisions and truncated words', () => {
+      rejects('61', '60', REGULAR);
+      rejects('81', '80', REGULAR);
+      rejects('7.5 × 10 -14', '0.1 × 10 -14', REGULAR);
+      rejects('0 (ACCEPT: NONE)', '1', REGULAR);
+      rejects('NADPH', 'NAD', REGULAR);
+      rejects('TWO WINGS', 'two', REGULAR);
+      rejects('SULFURIC ACID (ACCEPT: SULFUR, SULFUR DIOXIDE, HYDROGEN SULFIDE, SULFATE)', 'sulfuric', REGULAR);
+      rejects('ONE (ACCEPT: 10 0)', 'ONE VENUS', REGULAR);
+    });
+
+    mocha.it('rejects reordered words, reordered lists and math fragments', () => {
+      rejects('PARIETAL CELLS', 'cells parietal', REGULAR);
+      rejects('PROPHASE-ONE (ACCEPT: PROPHASE)', 'one prophase', REGULAR);
+      rejects('CALCIUM TWO PLUS (ACCEPT: CA 2+ )', 'plus two calcium', REGULAR);
+      rejects('A^(B^2+B)', 'a', REGULAR);
+      rejects('`x(5x+2) / (x-6)(x+2)`', 'x', REGULAR);
+      rejects('ONE-THREE', 'three one', REGULAR);
+    });
+
+    mocha.it('still accepts one-letter typos, including in answers with negation or hyphens', () => {
+      accepts('MID-ATLANTIC RIDGE', 'MID-ATLANTIC RDIGE', REGULAR);
+      accepts('THERE IS NONE', 'TEHRE IS NONE', REGULAR);
+      accepts('NO LIGHT (ACCEPT: NOTHING)', 'NO LGIHT', REGULAR);
+      accepts('Longshore transport', 'Longshore transport', REGULAR);
+      rejects('Longshore transport', 'transport', REGULAR);
+      rejects('pH INCREASES', 'decreases', REGULAR);
+    });
+  });
 });
