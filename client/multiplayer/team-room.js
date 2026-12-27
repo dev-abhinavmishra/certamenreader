@@ -136,6 +136,7 @@ mobileMq.addEventListener('change', syncRailInert);
 
 let activeRailTab = 'chat';
 let historyCount = 0;
+let currentQuestionLogged = false;
 const railTabsSeg = initSegmented(document.getElementById('rail-tabs'), (val) => {
   activeRailTab = val || 'chat';
   chatPanelEl.hidden = activeRailTab !== 'chat';
@@ -624,6 +625,32 @@ function appendHistoryCard (t, verdict) {
   roomHistoryEl.prepend(li);
 }
 
+function logCurrentQuestion () {
+  if (currentQuestionLogged) return;
+  if (!state.tossup || Object.keys(state.tossup).length === 0 || !questionEl?.innerHTML) return;
+  state.tossup.question = questionEl.innerHTML;
+  state.tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
+  appendHistoryCard(state.tossup, state.lastQuestionVerdict);
+  historyCount++;
+  historyCountEl.textContent = String(historyCount);
+  currentQuestionLogged = true;
+  window.requestAnimationFrame(() => railTabsSeg.sync(true));
+}
+
+function expandHistoryCards () {
+  roomHistoryEl.querySelectorAll('.mp-hist-card').forEach((card) => {
+    const toggle = card.querySelector('.mp-hist-card__toggle');
+    if (toggle && toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+  });
+}
+
+function showEndOfSetSummary () {
+  logCurrentQuestion();
+  railTabsSeg.setValue('history');
+  expandHistoryCards();
+  if (window.matchMedia('(max-width: 991.98px)').matches) mobileRailDrawer.open();
+}
+
 function clearTimerDisplay () {
   timerEl.classList.add('d-none');
   timerEl.classList.remove('timer-green', 'timer-yellow', 'timer-red', 'is-warn', 'is-urgent');
@@ -990,16 +1017,10 @@ socket.addEventListener('message', (event) => {
     case 'skip': {
       finishTypewriter();
       finishAnswerReveal();
-      if (data.type !== 'start' && state.tossup && Object.keys(state.tossup).length > 0 && questionEl?.innerHTML) {
-        state.tossup.question = questionEl.innerHTML;
-        state.tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
-        appendHistoryCard(state.tossup, state.lastQuestionVerdict);
-        historyCount++;
-        historyCountEl.textContent = String(historyCount);
-        window.requestAnimationFrame(() => railTabsSeg.sync(true));
-      }
+      if (data.type !== 'start') logCurrentQuestion();
 
       cancelAnswerReveal();
+      currentQuestionLogged = false;
       state.tossup = data.tossup || {};
       state.lockedTeams.clear();
       state.activeBuzzer = null;
@@ -1107,7 +1128,7 @@ socket.addEventListener('message', (event) => {
       break;
 
     case 'end-of-set':
-      showToast('Reached the end of the selected set.', { type: 'info', duration: 4500 });
+      showEndOfSetSummary();
       break;
 
     case 'room-notice':

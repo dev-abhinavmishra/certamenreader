@@ -170,6 +170,7 @@ mobileMq.addEventListener('change', syncRailInert);
 
 let activeRailTab = 'chat';
 let historyCount = 0;
+let currentQuestionLogged = false;
 const railTabsSeg = initSegmented(document.getElementById('rail-tabs'), (val) => {
   activeRailTab = val || 'chat';
   chatPanelEl.hidden = activeRailTab !== 'chat';
@@ -829,6 +830,32 @@ function appendHistoryCard (t, verdict) {
   roomHistoryEl.prepend(li);
 }
 
+function logCurrentQuestion () {
+  if (currentQuestionLogged) return;
+  if (!tossup || Object.keys(tossup).length === 0 || !questionEl?.innerHTML) return;
+  tossup.question = questionEl.innerHTML;
+  tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
+  appendHistoryCard(tossup, lastQuestionVerdict);
+  historyCount++;
+  historyCountEl.textContent = String(historyCount);
+  currentQuestionLogged = true;
+  window.requestAnimationFrame(() => railTabsSeg.sync(true));
+}
+
+function expandHistoryCards () {
+  roomHistoryEl.querySelectorAll('.mp-hist-card').forEach((card) => {
+    const toggle = card.querySelector('.mp-hist-card__toggle');
+    if (toggle && toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+  });
+}
+
+function showEndOfSetSummary () {
+  logCurrentQuestion();
+  railTabsSeg.setValue('history');
+  expandHistoryCards();
+  if (window.matchMedia('(max-width: 991.98px)').matches) mobileRailDrawer.open();
+}
+
 function clearTimerDisplay () {
   timerEl.classList.add('d-none');
   timerEl.classList.remove('timer-green', 'timer-yellow', 'timer-red', 'is-warn', 'is-urgent');
@@ -1013,7 +1040,7 @@ socket.onmessage = function (event) {
       break;
 
     case 'end-of-set':
-      showToast('Reached the end of the selected set.', { type: 'info', duration: 4500 });
+      showEndOfSetSummary();
       break;
 
     case 'difficulties':
@@ -1440,6 +1467,7 @@ function socketOnStart (message) {
   lastQuestionVerdict = null;
   canBuzz = true;
   isPaused = false;
+  currentQuestionLogged = false;
   tossup = message.tossup || {};
   ensureQuestionElement().innerHTML = '';
   setReveal(answerRevealEl, false);
@@ -1456,16 +1484,10 @@ function socketOnNext (message) {
   finishTypewriter();
   finishAnswerReveal();
 
-  if (tossup && Object.keys(tossup).length > 0 && questionEl?.innerHTML) {
-    tossup.question = questionEl.innerHTML;
-    tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
-    appendHistoryCard(tossup, lastQuestionVerdict);
-    historyCount++;
-    historyCountEl.textContent = String(historyCount);
-    window.requestAnimationFrame(() => railTabsSeg.sync(true));
-  }
+  logCurrentQuestion();
 
   cancelAnswerReveal();
+  currentQuestionLogged = false;
   tossup = message.tossup || {};
   activeBuzzer = null;
   lastQuestionVerdict = null;
