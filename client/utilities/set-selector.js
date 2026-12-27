@@ -1562,7 +1562,7 @@ export function initSetSelector (opts = {}) {
   function refreshSidebar () {
     const names = selectedSetNames();
     if (sidebarSetNameEl) {
-      sidebarSetNameEl.textContent = selectionSummary('No set selected');
+      sidebarSetNameEl.textContent = selectionSummary('All sets');
     }
     if (sidebarDifficultyEl) {
       const diffs = state.difficulties || [];

@@ -38,12 +38,11 @@ function renderBuzzCard (b, i) {
   }
 
   const diff = difficultyLabel(b.difficulty);
+  const questionText = snippet(b.questionText);
+  const answerText = String(b.answerText || '').trim();
   const bodyHtml = isRedacted
     ? '<div class="profile-buzz-redacted">Question &amp; answer text hidden for private uploaded sets.</div>'
-    : `
-        <div class="profile-buzz-q">${escapeHtml(snippet(b.questionText))}</div>
-        <div class="profile-buzz-a">→ <em>${escapeHtml(b.answerText || '—')}</em></div>
-      `;
+    : `${questionText ? `<div class="profile-buzz-q">${escapeHtml(questionText)}</div>` : ''}${answerText ? `<div class="profile-buzz-a">→ <em>${escapeHtml(answerText)}</em></div>` : ''}`;
 
   return `
     <div class="profile-buzz${isRedacted ? ' profile-buzz--redacted' : ''}">

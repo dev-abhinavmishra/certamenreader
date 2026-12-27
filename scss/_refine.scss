@@ -1503,6 +1503,210 @@ html body .db-card .db-card__cat::before {
     line-height: 1;
 }
 
+// ── 13. Polish round — shared rhythm, controls and states ──────────────────
+
+// Page heads: one rule per header. The admin h1 and tournament header used to
+// draw a second line under the shared page-head rule.
+main.admin-page h1 { border-bottom: 0 !important; padding-bottom: 0 !important; margin-bottom: 0 !important; }
+main .tn-hdr { margin-bottom: 0 !important; padding-bottom: 12px !important; }
+main .user-page-head, main .profile-page-head, main .c-page-head { margin-bottom: 20px !important; }
+main .user-page-head__row { align-items: flex-end; gap: 0.65rem 1rem; padding-bottom: 0 !important; border-bottom: 0 !important; margin-bottom: 0 !important; }
+main .user-subnav { background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 2px; gap: 2px; }
+main .user-subnav__link { border-radius: 1px; }
+
+// Empty states read as one deliberate dashed note, not a plain text box.
+main .empty-state, main .c-empty, main .lb-empty, main .home-sets-empty {
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+main .tn-card.empty-state, main .mp-empty-card {
+  padding: 1.5rem 1rem !important;
+  border: 1px dashed var(--border-strong) !important;
+  background: var(--bg-raised) !important;
+  color: var(--ink-muted);
+}
+main .lb-empty { padding: 2.25rem 1rem; }
+main .dash-card > #home-recent .empty-state { padding: 1.6rem 1rem; }
+
+// Live room: an empty stage tells the player what happens next instead of
+// leaving a tall blank sheet.
+#question-stage:has(> #question:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+}
+#question-stage > #question:empty::before {
+  content: 'Waiting for the host to start.\A Press Start to read the first question.';
+  white-space: pre-line;
+  display: block;
+  width: min(100%, 440px);
+  padding: 2rem 1.25rem;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-raised);
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  text-align: center;
+}
+@media (max-width: 991.98px) {
+  #question-stage:has(> #question:empty) { min-height: 46vh; }
+}
+
+// Solo reader sidebar: controls need a full row to hit and labels that fit.
+.sb-sec-toggle { min-height: 32px; padding-block: 3px; }
+.sb-sec-hdr { align-items: center; gap: 0.5rem; }
+.sb-sec-hdr .link, .sb-sec-hdr a { display: inline-flex; align-items: center; min-height: 28px; padding: 0 2px; }
+.sidebar .cat-chip { min-height: 34px; }
+.sidebar .toggle-row { min-height: 34px; align-items: center; }
+.sidebar .timer-field--select {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.sidebar .timer-field--select .form-select {
+  width: 100%;
+  max-width: none;
+  min-height: 34px;
+  font-size: 0.78rem;
+}
+.sidebar input[type="range"] { height: 24px; }
+
+// Answer input: larger text and a taller field so the answer is easy to read.
+.buzz-morph__form-row { align-items: stretch; }
+.buzz-bar-fixed #answer-input.buzz-morph__input, .buzz-bar-fixed .buzz-morph__input {
+  min-height: 38px !important;
+  height: 38px !important;
+  padding: 0.35rem 0.75rem !important;
+  font-size: 1rem !important;
+  line-height: 1.35 !important;
+}
+.buzz-morph__submit { min-height: 38px !important; padding-inline: 1rem !important; }
+
+// Leaderboards: tabs wrap in place without a scrollbar gutter.
+main.lb-page .lb-segmented {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+  scrollbar-width: none;
+}
+main.lb-page .lb-segmented::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+main.lb-page .lb-segmented .m-segmented__btn { min-height: 34px; }
+
+// Private room toggle: the whole switch is a bordered, labelled target.
+.mp-create-form .form-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 0 !important;
+  padding: 0 11px 0 8px !important;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+}
+.mp-create-form .form-check .form-check-input {
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  flex: none;
+}
+.mp-create-form .form-check .form-check-label {
+  font-family: var(--font-mono) !important;
+  font-size: var(--t-2xs) !important;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-dim) !important;
+  cursor: pointer;
+}
+
+// Upload: the format sample must not push the page sideways.
+main .up-card pre {
+  max-width: 100%;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+main .up-mysets-section .c-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+main .up-mysets-section .c-head__action { min-height: 32px; display: inline-flex; align-items: center; }
+main .up-actions { flex-wrap: wrap; }
+
+// Dashboard: keep CTA labels on one line and avoid a tall blank column.
+.dash-head-cta .btn { white-space: nowrap; }
+main.dash .dash-cols { align-items: start; }
+main.dash .dash-cols > .dash-col:last-child { gap: 20px; }
+
+// Profile: best-buzz rows read as compact score slips.
+.profile-buzz-meta { gap: 0.3rem 0.55rem; }
+.profile-buzz-meta .dot { display: none; }
+.profile-buzz-meta .cat-badge {
+  border-left: 0 !important;
+  padding-left: 0 !important;
+}
+.profile-buzz { border-color: var(--border) !important; }
+.profile-buzz:hover { border-color: var(--border-strong) !important; }
+.profile-buzz-q:empty, .profile-buzz-a:empty { display: none; }
+.profile-buzz-q { text-wrap: pretty; }
+.profile-buzz-pp, .profile-buzz-pp small { white-space: nowrap; }
+.profile-buzz-sub { line-height: 1.45; }
+
+@media (max-width: 720px) {
+  .profile-buzz { grid-template-columns: 24px minmax(0, 1fr); gap: 0.35rem 0.75rem; padding: 0.75rem 0.8rem; }
+  .profile-buzz-rank { font-family: var(--font-mono); font-size: 0.76rem; padding-top: 4px; }
+  .profile-buzz-meta { gap: 0.3rem 0.5rem; font-size: 0.72rem; line-height: 1.5; }
+  .profile-buzz-stats { grid-column: 2; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; padding-top: 2px; }
+  .profile-buzz-pp { font-size: 1.05rem; }
+  .profile-buzz-sub { font-size: 0.66rem; overflow-wrap: anywhere; }
+}
+
+// Phones: 40–44px touch targets wherever the old layout drew small controls.
+@media (max-width: 767.98px), (pointer: coarse) {
+  .reader-wrap { margin-bottom: 84px; }
+  .sidebar-col > .sp-options-toggle { width: 40px !important; height: 40px !important; top: 0.65rem; right: 0.85rem; }
+  .sb-sec-toggle { min-height: 44px; }
+  .sb-sec-hdr .link, .sb-sec-hdr a { min-height: 40px; padding-inline: 8px; }
+  .sidebar .cat-chip { min-height: 40px; justify-content: center; }
+  .sidebar .toggle-row { min-height: 44px; }
+  .sidebar .sb-action { min-height: 40px; display: inline-flex; align-items: center; }
+  .sidebar input[type="range"] { height: 36px; }
+  .sidebar input[type="range"]::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -7px; }
+  .sidebar input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; }
+  .sidebar .timer-field { min-height: 44px; }
+  .sidebar .timer-field__input { min-height: 40px; }
+  .sidebar .timer-field__input input { min-height: 36px; font-size: 1rem; }
+  .sidebar .timer-field--select .form-select { min-height: 44px; font-size: 0.9rem; }
+  .mp-create-form .form-check { min-height: 44px; }
+  .buzz-bar-fixed #answer-input.buzz-morph__input, .buzz-bar-fixed .buzz-morph__input { min-height: 42px !important; height: 42px !important; }
+  .buzz-morph__submit { min-height: 42px !important; }
+  main .round-doc-btn { min-height: 40px; }
+  main .round-doc-cats .cat-chip { min-height: 36px; }
+  main.lb-page .lb-segmented .m-segmented__btn { min-height: 38px; }
+  .up-mysets-section .c-head__action { min-height: 40px; }
+  main .db-pagination .page-link { min-width: 34px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+  main .m-segmented__btn { min-height: 40px !important; }
+  .mp-room-join { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  main.db-page .db-recent-pill { min-height: 36px; display: inline-flex; align-items: center; }
+  main.db-page .ed-link { display: inline-flex; align-items: center; min-height: 36px; }
+  main .sb-award { min-height: 36px; padding: 4px 8px !important; display: inline-flex; align-items: center; }
+  .sb-team__name { min-height: 30px; font-size: 0.95rem; }
+}
+
+@media (max-width: 640px) {
+  .dash-head { margin-bottom: 22px; gap: 14px; }
+  .dash-head-cta { width: 100%; gap: 8px; flex-wrap: nowrap; }
+  .dash-head-cta .btn { flex: 1 1 auto; padding-inline: 0.7rem !important; min-height: 40px; font-size: 0.83rem !important; }
+  .dash-card-pad { padding: 14px; }
+}
+
 /* Pagination wraps instead of widening the page on phones. */
 .db-pagination .pagination {
     flex-wrap: wrap;
