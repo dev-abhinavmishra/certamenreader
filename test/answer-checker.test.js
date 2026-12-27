@@ -370,14 +370,50 @@ mocha.describe('answer-checker', () => {
       assert.equal(checkAnswer('Mitochondria', 'mitochondria', options).directive, 'accept');
     });
     mocha.it('accepts typed pi and square-root forms for symbolic answers', () => {
+      for (const given of ['4π/15', '4 pi/15', '4*pi/15', '4pi/15', '4 pi / 15']) accepts('4π/15', given);
       accepts('2π/3', '2pi/3');
       accepts('5π/6', '5pi/6');
       accepts('π/6', 'pi/6');
       accepts('-√2/2', '-sqrt(2)/2');
       accepts('5√3', '5sqrt(3)');
       accepts('64√2', '64sqrt(2)');
+      accepts('√74', 'sqrt74');
+      for (const given of ['5√3', '5sqrt(3)', '5 sqrt 3', '5sqrt3']) accepts('5√3', given);
       rejects('2π/3', '5pi/6');
       rejects('5√3', '3sqrt(5)');
+    });
+    mocha.it('rejects an answer that drops pi or square root', () => {
+      for (const given of ['4/15', '4 / 15', '15/4']) rejects('4π/15', given);
+      rejects('9π', '9');
+      rejects('π/3', '1/3');
+      for (const given of ['5*3', '5 3', '15', '53']) rejects('5√3', given);
+      rejects('√74', '74');
+      rejects('5 + √33', '5 + 33');
+      rejects('RADIUS = √31 AND CENTER = (4, -9)', 'RADIUS = 31 AND CENTER = (4, -9)');
+    });
+    mocha.it('keeps a minus sign before pi or square root', () => {
+      for (const given of ['-π/4', '-pi/4', '- pi/4']) accepts('-π/4', given);
+      for (const given of ['π/4', 'pi/4', '/4']) rejects('-π/4', given);
+      for (const given of ['-√2/2', '-sqrt(2)/2']) accepts('-√2/2', given);
+      for (const given of ['√2/2', 'sqrt(2)/2']) rejects('-√2/2', given);
+      rejects('-π', 'π');
+      rejects('-√3', '√3');
+    });
+    mocha.it('does not drop scientific e and keeps percent and unit tolerance', () => {
+      accepts('e^2', 'e^2');
+      rejects('e^2', '2');
+      accepts('2.7 × 10^8', '2.7e8');
+      rejects('2e3', '23');
+      accepts('50%', '50');
+      accepts('50%', '0.5');
+      rejects('50%', '5%');
+      accepts('6 mol', '6');
+      rejects('6 mol', '6 J');
+      accepts('6 J', '6');
+      rejects('6 J', '6 kJ');
+      accepts('6 m/s', '6');
+      rejects('6 m/s', '6 m');
+      rejects('6 m/s', '6 s');
     });
   });
 });
