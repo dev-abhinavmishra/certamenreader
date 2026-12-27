@@ -175,17 +175,15 @@ class TeamTossupRoom extends TossupRoom {
    * the client merges into its world.
    */
   connection (socket, userId, username, verifiedUsername = null) {
-    const isNew = !(userId in this.players);
     super.connection(socket, userId, username, verifiedUsername);
-    if (isNew) {
-      // Tell everyone about the new player's team.
-      this.sendSocketMessage({
-        type: 'team-assign',
-        userId,
-        team: this.playerTeam[userId],
-        teamName: this.teamNames[this.playerTeam[userId]]
-      });
-    }
+    // Tell everyone about this player's team, including when an existing
+    // player reconnects after leaving so other tabs keep their team and score.
+    this.sendSocketMessage({
+      type: 'team-assign',
+      userId,
+      team: this.playerTeam[userId],
+      teamName: this.teamNames[this.playerTeam[userId]]
+    });
     socket.send(JSON.stringify({
       type: 'team-state',
       teamCount: this.teamCount,

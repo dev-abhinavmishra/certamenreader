@@ -1501,17 +1501,40 @@ function QueryForm () {
     // Listen for Floating Bubble Set Picker changes (Sets, Level, Year range)
     const onFiltersChanged = (event) => {
       const detail = event.detail || {};
+      const patch = {};
       if ('setNames' in detail) {
-        setSetNames(Array.isArray(detail.setNames) ? detail.setNames : []);
+        const nextSetNames = Array.isArray(detail.setNames) ? detail.setNames : [];
+        setSetNames(nextSetNames);
+        patch.setNames = nextSetNames;
       }
       if ('difficulties' in detail) {
-        setDifficulties(Array.isArray(detail.difficulties) ? detail.difficulties.map(Number).filter(n => n === 1 || n === 5 || n === 10) : []);
+        const nextDifficulties = Array.isArray(detail.difficulties) ? detail.difficulties.map(Number).filter(n => n === 1 || n === 5 || n === 10) : [];
+        setDifficulties(nextDifficulties);
+        patch.difficulties = nextDifficulties;
       }
       if ('minYear' in detail) {
-        setMinYear(detail.minYear ? String(detail.minYear) : '');
+        const nextMinYear = detail.minYear ? String(detail.minYear) : '';
+        setMinYear(nextMinYear);
+        patch.minYear = nextMinYear;
       }
       if ('maxYear' in detail) {
-        setMaxYear(detail.maxYear ? String(detail.maxYear) : '');
+        const nextMaxYear = detail.maxYear ? String(detail.maxYear) : '';
+        setMaxYear(nextMaxYear);
+        patch.maxYear = nextMaxYear;
+      }
+      // Apply filter changes to a result set that is already on screen.
+      if (stateRef.current.hasSearched && Object.keys(patch).length) {
+        setTossupPage(1);
+        setBonusPage(1);
+        executeQuery(buildCurrentConfig({
+          ...patch,
+          tossupPagination: 1,
+          bonusPagination: 1
+        }), {
+          target: 'both',
+          pushHistory: true,
+          recordRecent: false
+        });
       }
     };
     window.addEventListener('db-filters-changed', onFiltersChanged);

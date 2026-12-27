@@ -1,6 +1,7 @@
 /* globals WebSocket */
 
 import account from '../accounts.js';
+import questionStats from '../auth/question-stats.js';
 import api from '../api/index.js';
 import audio from '../audio/index.js';
 import CategoryManager from '../utilities/category-manager.js';
@@ -940,6 +941,18 @@ socket.addEventListener('message', (event) => {
       verdictPillEl.textContent = `${data.username}: “${data.givenAnswer}” · ${data.directive === 'accept' ? `+${data.score}` : 'Incorrect'}`;
       state.lastQuestionVerdict = { directive: data.directive, username: data.username, givenAnswer: data.givenAnswer, score: data.score };
 
+      if (data.userId === USER_ID) {
+        questionStats.recordTossup(
+          data.tossup,
+          data.score > 0,
+          data.score,
+          data.perQuestionCelerity,
+          true,
+          data.score > 0 ? data.buzzpointIndex : undefined,
+          data.givenAnswer
+        ).catch(() => {});
+      }
+
       if (audio.soundEffects && data.userId === USER_ID) {
         if (data.directive === 'accept') audio.correct.play();
         else audio.incorrect.play();
@@ -1091,6 +1104,10 @@ socket.addEventListener('message', (event) => {
       categoryManager.import(data.categories || [], data.subcategories || [], data.alternateSubcategories || [], data.rounds || []);
       categoryManager.loadCategoryModal();
       setSelector?.setState({ rounds: data.rounds || [] });
+      break;
+
+    case 'end-of-set':
+      showToast('Reached the end of the selected set.', { type: 'info', duration: 4500 });
       break;
 
     case 'room-notice':
