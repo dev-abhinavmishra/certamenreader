@@ -20,6 +20,7 @@
         "questions:add": "node tools/add-questions.js",
         "questions:push": "node tools/push-new-sets.js",
         "grade:audit": "node scripts/grade-audit.js",
+        "answer:audit": "node scripts/answer-data-audit.js",
         "packets:audit": "node scripts/packet-quality-report.js",
         "category:audit": "node scripts/category-audit.js"
     },

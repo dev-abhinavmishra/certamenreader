@@ -10,6 +10,7 @@ node_modules
 # additions of new scripts that may contain credentials.
 scripts/*
 !scripts/grade-audit.js
+!scripts/answer-data-audit.js
 !scripts/packet-quality-report.js
 !scripts/category-audit.js
 

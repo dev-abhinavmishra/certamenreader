@@ -1218,7 +1218,7 @@ const typingSpecs = [
     ['should-pass', 'typing-case', 'fungi'],
     ['should-fail', 'typing-number-meaning', 'fungus']
   ] },
-  { line: 'CARBON DIOXIDE (CO2)', cases: [
+  { line: 'CARBON DIOXIDE (ACCEPT: CO2)', cases: [
     ['should-fail', 'typing-first-word', 'carbon']
   ] },
   { answerline: 'GOOD', cases: [

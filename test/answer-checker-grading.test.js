@@ -378,11 +378,11 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
     const sciLarge = '2.7 × 10 8';
     const sciFour = '4 × 10 5';
     const sciSmall = '7.5 × 10 -14';
-    const carbonDioxide = 'CARBON DIOXIDE (CO2)';
+    const carbonDioxide = 'CARBON DIOXIDE (ACCEPT: CO2)';
     const water = 'WATER (ACCEPT: H2O)';
     const calciumCarbonate = 'CALCIUM CARBONATE (ACCEPT: CALCITE OR CaCO3)';
     const sulfuric = 'SULFURIC ACID (ACCEPT: H2SO4)';
-    const copper = 'COPPER (Cu)';
+    const copper = 'COPPER (ACCEPT: Cu)';
     const helium = 'HELIUM (ACCEPT: He)';
     const potassium = 'POTASSIUM (ACCEPT: K)';
     const brownDwarfs = 'BROWN DWARFS';
@@ -401,9 +401,9 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
     const p20 = '20%';
     const p600 = '600%';
     const r32 = '3:2';
-    const r23 = '2 : 3 (ACCEPT: 2 TO 3, 2/3)';
+    const r23 = '2 : 3 (ACCEPT: 2 TO 3)';
     const r12 = '1:2 (ACCEPT: ½, 0.5)';
-    const r2549 = '25:49 (ACCEPT: 25/49)';
+    const r2549 = '25:49';
     const greater = 'GREATER (ACCEPT: HIGHER, LARGER)';
     const greaterThan = 'GREATER THAN';
     const itWillBeLower = 'IT WILL BE LOWER';
@@ -489,7 +489,7 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
       accepts(carbonDioxide, 'CO2', REGULAR);
       accepts(carbonDioxide, 'CARBON DIOXIDE', REGULAR);
       accepts(carbonDioxide, 'carbon dioxide', STRICT);
-      accepts(carbonDioxide, 'CARBON DIOXIDE (CO2)', STRICT);
+      accepts(carbonDioxide, 'CO2', STRICT);
       rejects(carbonDioxide, 'CO', REGULAR);
       rejects(carbonDioxide, 'CO3', REGULAR);
 
@@ -803,7 +803,7 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
     const glass = 'GLASS';
     const species = 'SPECIES';
     const fungi = 'FUNGI';
-    const carbonDioxide = 'CARBON DIOXIDE (CO2)';
+    const carbonDioxide = 'CARBON DIOXIDE (ACCEPT: CO2)';
     const planets = 'MARS AND JUPITER (in any order)';
 
     mocha.it('finds the real packet lines used below', () => {
