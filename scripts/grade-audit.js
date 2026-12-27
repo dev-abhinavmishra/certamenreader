@@ -61,6 +61,22 @@ function shuffle (list) {
 
 // ── Load real bank items ────────────────────────────────────────────────────
 
+// Common periodic-table names, used to recognize real element symbol/name lines.
+const ELEMENT_SYMBOLS = {
+  hydrogen: 'H', helium: 'He', lithium: 'Li', beryllium: 'Be', boron: 'B', carbon: 'C',
+  nitrogen: 'N', oxygen: 'O', fluorine: 'F', neon: 'Ne', sodium: 'Na', magnesium: 'Mg',
+  aluminum: 'Al', aluminium: 'Al', silicon: 'Si', phosphorus: 'P', sulfur: 'S', chlorine: 'Cl',
+  argon: 'Ar', potassium: 'K', calcium: 'Ca', scandium: 'Sc', titanium: 'Ti', vanadium: 'V',
+  chromium: 'Cr', manganese: 'Mn', iron: 'Fe', cobalt: 'Co', nickel: 'Ni', copper: 'Cu',
+  zinc: 'Zn', gallium: 'Ga', germanium: 'Ge', arsenic: 'As', selenium: 'Se', bromine: 'Br',
+  krypton: 'Kr', rubidium: 'Rb', strontium: 'Sr', yttrium: 'Y', zirconium: 'Zr', niobium: 'Nb',
+  molybdenum: 'Mo', technetium: 'Tc', ruthenium: 'Ru', rhodium: 'Rh', palladium: 'Pd', silver: 'Ag',
+  cadmium: 'Cd', indium: 'In', tin: 'Sn', antimony: 'Sb', tellurium: 'Te', iodine: 'I',
+  xenon: 'Xe', cesium: 'Cs', caesium: 'Cs', barium: 'Ba', lanthanum: 'La', cerium: 'Ce',
+  tungsten: 'W', platinum: 'Pt', gold: 'Au', mercury: 'Hg', thallium: 'Tl', lead: 'Pb',
+  bismuth: 'Bi', polonium: 'Po', astatine: 'At', radon: 'Rn', radium: 'Ra', uranium: 'U'
+};
+
 const bank = JSON.parse(zlib.gunzipSync(fs.readFileSync(DATA)));
 
 function collectItems () {
@@ -97,6 +113,37 @@ for (const category of [...byCategory.keys()].sort()) {
   const pool = shuffle(byCategory.get(category));
   sampled.push(...pool.slice(0, PER_CATEGORY));
 }
+
+// The random sample does not always contain a few rare answer classes. Add a
+// small deterministic set of real packet items for those classes so the audit
+// still covers them, without changing the seeded sample above.
+const sampledIds = new Set(sampled.map(item => item.id));
+const classCoverage = [];
+function addCoverage (predicate, limit = 12) {
+  let count = 0;
+  for (const item of allItems) {
+    if (sampledIds.has(item.id) || !predicate(item)) continue;
+    sampledIds.add(item.id);
+    classCoverage.push(item);
+    if (++count >= limit) break;
+  }
+}
+const parsedCache = new Map();
+function parsedFor (item) {
+  if (!parsedCache.has(item.id)) {
+    const rawMain = parseAnswerline(item.answerline).main;
+    parsedCache.set(item.id, { parsed: parseAnswerline(item.answerline), rawMain });
+  }
+  return parsedCache.get(item.id);
+}
+addCoverage(item => { const { parsed, rawMain } = parsedFor(item); return /\b(higher|lower)\b/i.test(rawMain) || /\b(higher|lower)\b/i.test(item.answerline); }, 10);
+addCoverage(item => /\b(more|less)\b/i.test(parsedFor(item).rawMain), 10);
+addCoverage(item => /\b(greater|smaller)\b/i.test(parsedFor(item).rawMain), 10);
+addCoverage(item => elementPairFor(parsedFor(item).parsed, parsedFor(item).rawMain) !== null, 10);
+addCoverage(item => { const { parsed, rawMain } = parsedFor(item); return /\b(?:increases?|decreases?|remains?|moves?|becomes?|rises?|falls?|flows?)\b\s+\S+/i.test(rawMain) && !/[,;]/.test(rawMain); }, 14);
+addCoverage(item => { const m = parsedFor(item).rawMain.trim(); return /^[+-]?\d+(?:\.\d+)?\s*%$/.test(m) || /\bpercent\b/i.test(m); }, 6);
+addCoverage(item => /^\s*[+-]?\d+(?:\.\d+)?\s*:\s*[+-]?\d+(?:\.\d+)?\s*$/.test(parsedFor(item).rawMain), 6);
+const auditItems = [...sampled, ...classCoverage];
 // Pool of other answers per category, used to build wrong-name cases.
 const answerPool = new Map();
 for (const [category, list] of byCategory) {
@@ -212,7 +259,8 @@ const OPPOSITE_LIST = [
   ['ionic', 'covalent'], ['solid', 'liquid'], ['input', 'output'],
   ['before', 'after'], ['vertical', 'horizontal'], ['convex', 'concave'],
   ['transverse', 'longitudinal'], ['alpha', 'beta'], ['proton', 'neutron'],
-  ['cations', 'anions'], ['cation', 'anion'], ['diatomic', 'triatomic']
+  ['cations', 'anions'], ['cation', 'anion'], ['diatomic', 'triatomic'],
+  ['more', 'less'], ['greater', 'smaller']
 ];
 function buildOpposites () {
   const map = new Map();
@@ -273,6 +321,54 @@ function buildVerbForms () {
 }
 const VERBS = buildVerbForms();
 
+function isFormulaLike (s) {
+  const t = String(s ?? '').trim();
+  return t.length >= 2 && t.length <= 24 && !/\s/.test(t) &&
+    /^[A-Za-z0-9()+\-.]+$/.test(t) && /[A-Z]/.test(t) && /\d/.test(t);
+}
+
+function elementPairFor (parsed, main) {
+  const text = String(main ?? '');
+  const base = text.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const symbol = ELEMENT_SYMBOLS[base.toLowerCase()];
+  if (!symbol) return null;
+  const forms = [];
+  for (const m of text.matchAll(/\(([^)]+)\)/g)) forms.push(m[1].trim());
+  for (const alt of [...parsed.alternates, ...parsed.directives.accept]) forms.push(String(alt).trim());
+  if (!forms.some(form => form.toLowerCase() === symbol.toLowerCase())) return null;
+  return { name: base, symbol };
+}
+
+function formulaPairsFor (parsed, main) {
+  const out = [];
+  const seen = new Set();
+  const push = (name, formula) => {
+    const key = `${normKey(name)}|${normKey(formula)}`;
+    if (!name || !formula || seen.has(key)) return;
+    seen.add(key);
+    out.push({ name, formula });
+  };
+  const text = String(main ?? '');
+  const base = text.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  if (base.length <= 60 && /^[A-Za-z][A-Za-z\s-]{2,}$/.test(base) && !isFormulaLike(base)) {
+    for (const m of text.matchAll(/\(([^)]+)\)/g)) {
+      const inner = m[1].trim();
+      if (isFormulaLike(inner)) push(base, inner);
+    }
+    for (const alt of [...parsed.alternates, ...parsed.directives.accept]) {
+      const value = String(alt).trim();
+      if (isFormulaLike(value)) push(base, value);
+    }
+  }
+  if (isFormulaLike(text.trim())) {
+    for (const alt of [...parsed.alternates, ...parsed.directives.accept]) {
+      const value = String(alt).trim();
+      if (/^[A-Za-z][A-Za-z\s-]{2,}$/.test(value) && !isFormulaLike(value)) push(value, text.trim());
+    }
+  }
+  return out;
+}
+
 // ── List splitting for case generation ──────────────────────────────────────
 
 function splitList (text) {
@@ -322,7 +418,7 @@ function generateCases (item) {
         (nearOfficial(given) || listEqualsOfficial(given))) return;
     }
     if (category === 'should-pass' && mode === 'regular') {
-      if (perItemBudget > 14) return;
+      if (perItemBudget > 40) return;
       perItemBudget++;
     }
     cases.push({ category, kind, mode, item, given: String(given) });
@@ -606,6 +702,245 @@ function generateCases (item) {
     }
   }
 
+  // ── Breadth classes: numeric units, scientific notation, names/formulas,
+  //    element symbols, compounds, numbers, percent/ratio, comparatives,
+  //    missing list items, and verb phrases with trailing qualifiers. ──
+  const mainText = String(main).trim();
+  const mainLower = mainText.toLowerCase();
+
+  // Numeric answers with units versus bare numbers.
+  const unitMatch = mainText.match(/^([+-]?\d+(?:\.\d+)?)\s+([A-Za-z°µ][A-Za-z°µ/^0-9 .]*?)$/);
+  if (unitMatch && numeric !== null && !/%/.test(mainText) && !/\band\b/i.test(unitMatch[2]) && !/\d/.test(unitMatch[2])) {
+    const value = unitMatch[1];
+    const unit = unitMatch[2].trim();
+    add('should-pass', 'numeric-unit', value);
+    add('should-pass', 'numeric-unit', `${value} ${unit}`);
+    if (/^N$/i.test(unit) || /newtons?$/i.test(unit)) add('should-pass', 'numeric-unit', `${value} N`);
+    if (/^J$/i.test(unit) || /joules?$/i.test(unit)) add('should-pass', 'numeric-unit', `${value} J`);
+    if (/^(L|l|liters?|litres?)$/i.test(unit)) add('should-pass', 'numeric-unit', `${value} L`);
+    if (/degrees?\s*celsius|°\s*C/i.test(unit)) add('should-pass', 'numeric-unit', `${value} °C`);
+    let wrongUnit = 'kilogram';
+    if (/newton|^N$/i.test(unit)) wrongUnit = 'joules';
+    else if (/joule|^J$/i.test(unit)) wrongUnit = 'newtons';
+    else if (/liter|litre|^L$/i.test(unit)) wrongUnit = 'kilograms';
+    else if (/gram|^g$/i.test(unit)) wrongUnit = 'liters';
+    else if (/second/i.test(unit)) wrongUnit = 'meters';
+    else if (/meter|metre/i.test(unit)) wrongUnit = 'seconds';
+    else if (/volt/i.test(unit)) wrongUnit = 'amperes';
+    else if (/celsius|°C/i.test(unit)) wrongUnit = 'meters';
+    const wrongGiven = `${value} ${wrongUnit}`;
+    if (wrongGiven.toLowerCase() !== mainLower && !isLegit(wrongGiven) && wrongUnit.toLowerCase() !== unit.toLowerCase()) {
+      add('should-fail', 'wrong-unit', wrongGiven);
+    }
+  }
+
+  // Scientific notation, large plain numbers, and wrong exponents.
+  const sciForms = [mainText, ...parsed.alternates, ...parsed.directives.accept].filter(Boolean);
+  const sciSource = sciForms.find(s => /(?:×|x|\*)\s*10|\b10\s*\^\s*[+-–−]?\d/i.test(s));
+  if (sciSource) {
+    const value = numericValue(sciSource);
+    if (value !== null) {
+      const [mantissa, exponent] = value.toExponential().split('e');
+      const exp = Number(exponent);
+      add('should-pass', 'scientific-notation', `${mantissa}e${exp}`);
+      if (Math.abs(value) >= 1e-4 && Math.abs(value) < 1e15) {
+        add('should-pass', 'scientific-notation', Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(12))));
+      }
+      add('should-pass', 'scientific-notation', `${mantissa} × 10^${exp}`);
+      const wrong = `${mantissa} × 10^${exp + 1}`;
+      if (numericValue(wrong) !== value && !isLegit(wrong)) add('should-fail', 'wrong-scientific-notation', wrong);
+    }
+  } else if (numeric !== null && Number.isFinite(numeric) && Math.abs(numeric) >= 1000 && /^[+-]?\d+(?:,\d{3})*(?:\.\d+)?$/.test(mainText)) {
+    const [mantissa, exponent] = numeric.toExponential().split('e');
+    const exp = Number(exponent);
+    const sci = `${mantissa} × 10^${exp}`;
+    add('should-pass', 'scientific-notation', sci);
+    const wrong = `${mantissa} × 10^${exp + 1}`;
+    if (numericValue(wrong) !== numeric && !isLegit(wrong)) add('should-fail', 'wrong-scientific-notation', wrong);
+  }
+
+  // Chemical names versus formulas.
+  for (const pair of formulaPairsFor(parsed, mainText).slice(0, 3)) {
+    add('should-pass', 'chemical-name-formula', pair.formula);
+    add('should-pass', 'chemical-name-formula', pair.name);
+    const wrongFormula = pair.formula.replace(/\d/, d => String((Number(d) + 1) % 10));
+    if (wrongFormula !== pair.formula && !isLegit(wrongFormula)) add('should-fail', 'wrong-formula', wrongFormula);
+  }
+
+  // Element symbols versus names.
+  const elPair = elementPairFor(parsed, mainText);
+  if (elPair) {
+    add('should-pass', 'element-symbol-name', elPair.name);
+    add('should-pass', 'element-symbol-name', elPair.symbol);
+    const wrongSymbol = ['Na', 'Mg', 'Al', 'Si', 'Cl', 'Fe', 'Zn', 'Ag', 'Au', 'Hg', 'Pb', 'U', 'K', 'Ca']
+      .find(s => s.toLowerCase() !== elPair.symbol.toLowerCase() && !isLegit(s) && normKey(s) !== normKey(elPair.name));
+    if (wrongSymbol) add('should-fail', 'wrong-element', wrongSymbol);
+  }
+
+  // Plural and singular forms of multi-word names, plus a missing-word check.
+  if (alphaPlain && mainWords.length >= 2 && mainWords.length <= 5 && !list && !/[,;]/.test(mainText)) {
+    const last = mainWords[mainWords.length - 1];
+    const prefix = mainWords.slice(0, -1).join(' ');
+    let singular = null;
+    if (last.length >= 4 && /[^aeiou]ies$/.test(last)) singular = last.slice(0, -3) + 'y';
+    else if (last.length >= 5 && /(sses|xes|zes|ches|shes)$/.test(last)) singular = last.slice(0, -2);
+    else if (last.length >= 4 && /ses$/.test(last)) singular = last.slice(0, -1);
+    else if (last.length >= 4 && /[^s]s$/.test(last) && !/(ss|us|is)$/.test(last)) singular = last.slice(0, -1);
+    if (singular && singular !== last) {
+      add('should-pass', 'multiword-plural-singular', `${prefix} ${singular}`);
+      if (!VERBS.baseByForm.has(last)) {
+        for (const given of [last, prefix]) {
+          if (given && given.length >= 2 && /^[a-z0-9\s-]+$/i.test(given) && !isLegit(given) && !nearOfficial(given) && !listEqualsOfficial(given)) {
+            add('should-fail', 'missing-word', given);
+          }
+        }
+      }
+    }
+  }
+
+  // Hyphenated and space-separated compounds.
+  if (/[A-Za-z]-[A-Za-z]/.test(mainText) && alphaPlain) {
+    add('should-pass', 'compound-separator', mainText.replace(/-/g, ' '));
+  }
+  if (alphaPlain && !/[A-Za-z]-[A-Za-z]/.test(mainText) && mainWords.length >= 2 && mainWords.length <= 4 && !list && !/[,;]/.test(mainText) &&
+    !/^(?:the|a|an)\b/i.test(mainText) && !mainWords.some(w => VERBS.baseByForm.has(w)) && !/\b(?:it|they|this|that|will)\b/i.test(mainText)) {
+    const compoundParts = mainText.trim().split(/\s+/);
+    if (compoundParts.length >= 2) {
+      add('should-pass', 'compound-separator', `${compoundParts[0]}-${compoundParts[1]} ${compoundParts.slice(2).join(' ')}`.trim());
+      const missingParts = [compoundParts[0], compoundParts.slice(1).join(' '), compoundParts.slice(0, -1).join(' ')];
+      for (const given of missingParts) {
+        if (given && given.length >= 3 && !/^(?:the|a|an)\b/i.test(given) && !isLegit(given) && !nearOfficial(given) && !listEqualsOfficial(given)) {
+          add('should-fail', 'compound-missing-part', given);
+        }
+      }
+    }
+  }
+
+  // Spelled-out numbers versus digits.
+  if (/^[+-]?\d+(?:,\d{3})*$/.test(mainText) && numeric !== null && Number.isInteger(numeric) && Math.abs(numeric) <= 1e9) {
+    const spelled = numeric < 0 ? `negative ${toWords(-numeric)}` : toWords(numeric);
+    add('should-pass', 'spelled-number', spelled);
+    const wrongValue = numeric >= 0 ? numeric + 1 : numeric - 1;
+    const wrong = String(wrongValue);
+    if (numericValue(wrong) !== numeric && !isLegit(wrong)) add('should-fail', 'wrong-spelled-number', wrong);
+  } else if (numeric !== null && numericPlain && !/\d/.test(mainText) && mainWords.length <= 4) {
+    add('should-pass', 'spelled-number', String(numeric));
+    const wrongValue = Number.isInteger(numeric) ? (numeric >= 0 ? numeric + 1 : numeric - 1) : Number((numeric + 1).toPrecision(6));
+    const wrong = String(wrongValue);
+    if (numericValue(wrong) !== numeric && !isLegit(wrong)) add('should-fail', 'wrong-spelled-number', wrong);
+  }
+
+  // Percent and ratio forms.
+  const percentMatch = mainText.match(/^([+-]?\d+(?:\.\d+)?)\s*(%|percent)$/i);
+  if (percentMatch && numeric !== null) {
+    const pnum = Number(percentMatch[1]);
+    add('should-pass', 'percent-form', `${percentMatch[1]} percent`);
+    add('should-pass', 'percent-form', String(Number((pnum / 100).toPrecision(12))));
+    if (Number.isInteger(pnum) && pnum >= 0 && pnum <= 1000) add('should-pass', 'percent-form', `${toWords(pnum)} percent`);
+    const wrong = `${pnum + 1}%`;
+    if (numericValue(wrong) !== numeric && !isLegit(wrong)) add('should-fail', 'wrong-percent', wrong);
+  }
+  const ratioMatch = mainText.match(/^\s*([+-]?\d+(?:\.\d+)?)\s*:\s*([+-]?\d+(?:\.\d+)?)\s*$/);
+  if (ratioMatch) {
+    const a = ratioMatch[1];
+    const b = ratioMatch[2];
+    add('should-pass', 'ratio-form', `${a} to ${b}`);
+    add('should-pass', 'ratio-form', `${a} : ${b}`);
+    add('should-pass', 'ratio-form', `${a}/${b}`);
+    const reversed = `${b} to ${a}`;
+    if (!isLegit(reversed)) add('should-fail', 'wrong-ratio', reversed);
+  }
+
+  // Directional and comparative terms (higher/lower, more/less, increase/decrease).
+  const directionalWords = mainWords.filter(w => OPPOSITES.has(w) || ['higher', 'lower', 'more', 'less', 'greater', 'smaller', 'larger', 'increase', 'decrease', 'increases', 'decreases', 'increased', 'decreased'].includes(w));
+  if (numericValue(main) === null && directionalWords.length > 0) {
+    add('should-pass', 'directional-comparative', mainText);
+    const stripped = mainText.replace(/^(?:IT|THEY|THIS|THAT)\s+(?:WILL\s+)?(?:BE\s+)?/i, '').trim();
+    if (stripped !== mainText && stripped && /^[A-Za-z][A-Za-z\s'-]*$/.test(stripped) && stripped.split(/\s+/).length <= 4) {
+      add('should-pass', 'directional-comparative', stripped);
+    }
+    for (const alt of parsed.alternates) {
+      if (alt && !/[,;]/.test(alt) && alt.split(/\s+/).length <= 4 && (!list || list.length < 2)) {
+        add('should-pass', 'directional-comparative', alt);
+      }
+    }
+    let wrongComparison = null;
+    if (/\bgreater\s+than\b/i.test(mainText)) wrongComparison = mainText.replace(/\bgreater\s+than\b/i, 'less than');
+    else if (/\bless\s+than\b/i.test(mainText)) wrongComparison = mainText.replace(/\bless\s+than\b/i, 'more than');
+    else {
+      for (const w of directionalWords) {
+        const opp = OPPOSITES.get(w) || (w === 'greater' ? 'smaller' : w === 'more' ? 'less' : w === 'less' ? 'more' : w === 'larger' ? 'smaller' : null);
+        if (!opp) continue;
+        const candidate = mainText.replace(new RegExp(`\\b${w}\\b`, 'i'), opp);
+        if (candidate.toLowerCase() !== mainLower) { wrongComparison = candidate; break; }
+      }
+    }
+    if (wrongComparison && !isLegit(wrongComparison) && !nearOfficial(wrongComparison)) {
+      add('should-fail', 'comparative-opposite', wrongComparison);
+    }
+  }
+
+  // Answers with a verb phrase and a trailing qualifier.
+  const verbPhraseMatch = !list && !/[,;]/.test(mainText) &&
+    mainText.match(/^(.*?)\b(increases?|decreases?|remains?|moves?|becomes?|rises?|falls?|flows?|changes?|expands?|contracts?)\b\s+(.+)$/i);
+  if (verbPhraseMatch) {
+    const prefix = verbPhraseMatch[1].trim();
+    const trailing = verbPhraseMatch[3].trim();
+    const trailingWords = trailing.split(/\s+/).filter(Boolean);
+    const trailingIsComparative = trailingWords.length === 1 && ['faster', 'slower', 'higher', 'lower', 'larger', 'smaller', 'more', 'less'].includes(trailingWords[0].toLowerCase());
+    if (trailingWords.length >= 2 || trailingIsComparative) {
+      add('should-pass', 'verb-phrase-qualifier', mainText);
+      if (prefix && /^(?:IT|THEY|THIS|THAT)$/i.test(prefix)) {
+        add('should-pass', 'verb-phrase-qualifier', mainText.replace(new RegExp(`^${prefix}\\s+`, 'i'), ''));
+      }
+      const missing = mainText.replace(/\s+\S+$/, '');
+      if (missing !== mainText && !isLegit(missing) && !nearOfficial(missing)) {
+        add('should-fail', 'verb-phrase-missing-qualifier', missing);
+      }
+      let wrongQualifier = null;
+      const numMatch = trailing.match(/\b(\d+(?:\.\d+)?)\b/);
+      if (numMatch) {
+        wrongQualifier = mainText.replace(numMatch[0], String(Number(numMatch[1]) + 1));
+      } else {
+        for (const w of trailingWords) {
+          const lower = w.toLowerCase().replace(/[^a-z]/g, '');
+          const opp = OPPOSITES.get(lower);
+          if (opp) {
+            wrongQualifier = mainText.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'), opp);
+            break;
+          }
+        }
+      }
+      if (!wrongQualifier) {
+        const pool = answerPool.get(item.category) || [];
+        const lastContent = [...trailingWords].reverse().find(w => /[a-z]{3,}/i.test(w));
+        const replacement = pool.find(other => words(other).length === 1 && /^[a-z]{4,}$/i.test(other) && !mainLower.includes(other.toLowerCase()));
+        if (lastContent && replacement) {
+          wrongQualifier = mainText.replace(new RegExp(`\\b${lastContent.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'), replacement);
+        }
+      }
+      if (wrongQualifier && wrongQualifier !== mainText && !isLegit(wrongQualifier) && !nearOfficial(wrongQualifier)) {
+        add('should-fail', 'verb-phrase-wrong-qualifier', wrongQualifier);
+      }
+    }
+  }
+
+  // Missing-item sets from real ordered lists.
+  if (list && list.length >= 2) {
+    for (let i = 0; i < list.length; i++) {
+      const remaining = list.filter((_, j) => j !== i).join(', ');
+      if (remaining && !isLegit(remaining)) add('should-fail', 'missing-item', remaining);
+    }
+    if (parsed.anyOrder !== true && list.length >= 2) {
+      const reversedItems = list.slice().reverse();
+      const sameItems = reversedItems.every((entry, i) => normKey(entry) === normKey(list[i]));
+      const reversedJoined = reversedItems.join('; ');
+      if (!sameItems && normKey(reversedJoined) !== normKey(main) && !isLegit(reversedJoined)) {
+        add('should-fail', 'list-order', reversedJoined);
+      }
+    }
+  }
+
   // ── SHOULD FAIL: empty and garbage input ──
   add('should-fail', 'empty', '');
   add('should-fail', 'empty', '   ');
@@ -633,7 +968,7 @@ function generateCases (item) {
 // ── Run audit ───────────────────────────────────────────────────────────────
 
 const results = [];
-for (const item of sampled) {
+for (const item of auditItems) {
   for (const c of generateCases(item)) {
     const mode = c.mode === 'both' ? 'strict' : 'regular';
     const gradingMode = mode === 'strict' ? 'strict' : 'regular';
@@ -719,6 +1054,7 @@ function printTable (title, note, rows, category) {
 console.log('Grade audit — Science Bowl Reader');
 console.log(`Bank file: data/nsb-sample-packets.json.gz (${allItems.length} short-answer items in bank)`);
 console.log(`Sampled: ${sampled.length} items, ${PER_CATEGORY} per category, seed ${SEED}`);
+console.log(`Class coverage: ${classCoverage.length} extra real packet items for rare answer classes`);
 const catCounts = {};
 const kindCounts = {};
 const yearCounts = new Set();

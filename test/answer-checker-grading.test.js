@@ -356,4 +356,408 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
       rejects('pH INCREASES', 'decreases', REGULAR);
     });
   });
+
+  mocha.describe('grading breadth classes with real packet answers', () => {
+    const data = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../data/nsb-sample-packets.json.gz', import.meta.url))));
+    const bankLines = new Set();
+    for (const set of data.sets) {
+      for (const packet of set.packets || []) {
+        for (const t of packet.tossups || []) if (t.a) bankLines.add(t.a.trim());
+        for (const b of packet.bonuses || []) {
+          const answers = Array.isArray(b.a) ? b.a : String(b.a || '').split(/\n/);
+          for (const a of answers) if (a.trim()) bankLines.add(a.trim());
+        }
+      }
+    }
+    const hasLine = line => bankLines.has(line);
+
+    const newtons = '784 NEWTONS (must give units)';
+    const acceleration = '50 METERS PER SECOND SQUARED (ACCEPT: 50 METERS PER SECOND PER SECOND) (Solution: A = F/M; A = 500/10; A = 50m/sec 2 )';
+    const temperature = '-273 DEGREES CELSIUS (ACCEPT: 273 DEGREES CELSIUS BELOW ZERO)';
+    const sixMeters = '6 METERS [ACCEPT: 6]';
+    const sciLarge = '2.7 × 10 8';
+    const sciFour = '4 × 10 5';
+    const sciSmall = '7.5 × 10 -14';
+    const carbonDioxide = 'CARBON DIOXIDE (CO2)';
+    const water = 'WATER (ACCEPT: H2O)';
+    const calciumCarbonate = 'CALCIUM CARBONATE (ACCEPT: CALCITE OR CaCO3)';
+    const sulfuric = 'SULFURIC ACID (ACCEPT: H2SO4)';
+    const copper = 'COPPER (Cu)';
+    const helium = 'HELIUM (ACCEPT: He)';
+    const potassium = 'POTASSIUM (ACCEPT: K)';
+    const brownDwarfs = 'BROWN DWARFS';
+    const tubules = 'SEMINIFEROUS TUBULES';
+    const chiefCells = 'CHIEF CELLS (ACCEPT: CHIEF)';
+    const neapTides = 'NEAP TIDES (ACCEPT: NEAP)';
+    const xray = 'X-RAY';
+    const betaCarotene = 'BETA-CAROTENE';
+    const midAtlantic = 'MID-ATLANTIC RIDGE';
+    const fourth = 'FOUR (ACCEPT: FOURTH)';
+    const oneFourth = 'ONE-FOURTH (ACCEPT: 0.25)';
+    const eighteenThousand = '18,000';
+    const twoWings = 'TWO WINGS';
+    const spelled1200 = '1200 (ACCEPT: 1.2 * 10^3)';
+    const million = 'ONE MILLION (ACCEPT: 1 × 10 6 or 10 6)';
+    const p20 = '20%';
+    const p600 = '600%';
+    const r32 = '3:2';
+    const r23 = '2 : 3 (ACCEPT: 2 TO 3, 2/3)';
+    const r12 = '1:2 (ACCEPT: ½, 0.5)';
+    const r2549 = '25:49 (ACCEPT: 25/49)';
+    const greater = 'GREATER (ACCEPT: HIGHER, LARGER)';
+    const greaterThan = 'GREATER THAN';
+    const itWillBeLower = 'IT WILL BE LOWER';
+    const largerCrystals = 'LARGER CRYSTALS (ACCEPT: BIGGER, INCREASED)';
+    const increasePressure = 'INCREASE PRESSURE (ACCEPT: DECREASE VOLUME)';
+    const decreaseAge = 'DECREASE IN AGE (ACCEPT: GET YOUNGER; DECREASE)';
+    const carbonSulfur = 'CARBON INCREASES AND SULFUR DECREASES';
+    const inequality = 'x IS LESS THAN -½ OR x IS GREATER THAN 0';
+    const nineTimes = 'NINE TIMES LESS OR 1/9 (ONE-NINETH)';
+    const letterList = 'D, B, A, C';
+    const letterList2 = 'S, O, AND X';
+    const planets = 'MARS AND JUPITER (in any order)';
+    const signedList = '-1, 0, 1';
+    const romanList = 'II, III';
+    const numberList = '1, 2, AND 3';
+    const twoNumbers = '1 AND 2';
+    const photons = 'PHOTONS AND NEUTRINOS';
+    const meteors = 'METEORS; BOLIDES';
+    const evaporation = 'EVAPORATION; WATER MELTS';
+    const factor256 = 'IT INCREASES BY A FACTOR OF 256';
+    const entropy = 'INCREASES THE ENTROPY OF THE UNIVERSE (ACCEPT: INCREASES)';
+    const moveTowards = 'THEY WILL MOVE TOWARDS EACH OTHER';
+    const seaIce = 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE FASTER';
+    const embryo = 'the embryo will remain female';
+    const remainsSame = 'IT REMAINS THE SAME (ACCEPT: IT IS UNCHANGED OR NO CHANGE)';
+
+    mocha.it('finds the real bank answerlines used below', () => {
+      const used = [
+        newtons, acceleration, temperature, sixMeters, sciLarge, sciFour, sciSmall, carbonDioxide, water,
+        calciumCarbonate, sulfuric, copper, helium, potassium, brownDwarfs, tubules, chiefCells,
+        neapTides, xray, betaCarotene, midAtlantic, fourth, oneFourth, eighteenThousand, twoWings,
+        spelled1200, million, p20, p600, r32, r23, r12, r2549, greater, greaterThan,
+        itWillBeLower, largerCrystals, increasePressure, decreaseAge, carbonSulfur, inequality,
+        nineTimes, letterList, letterList2, planets, signedList, romanList, numberList, twoNumbers,
+        photons, meteors, evaporation, factor256, entropy, moveTowards, seaIce, embryo, remainsSame
+      ];
+      for (const line of used) assert.isTrue(hasLine(line), `expected sample bank to contain "${line}"`);
+    });
+
+    mocha.it('numeric answers with units accept bare numbers and compatible units, never conflicting units', () => {
+      for (const given of ['784', '784 N', '784 newtons']) accepts(newtons, given, REGULAR);
+      rejects(newtons, '784 kilograms', REGULAR);
+      rejects(newtons, '784 joules', REGULAR);
+      rejects(newtons, '784', STRICT);
+      accepts(newtons, '784 NEWTONS', STRICT);
+
+      for (const given of ['50 m/s^2', '50 meters per second per second', '50 meters per second squared']) {
+        accepts(acceleration, given, REGULAR);
+      }
+      accepts(acceleration, '50 METERS PER SECOND SQUARED', STRICT);
+      rejects(acceleration, '50 meters per second', REGULAR);
+      rejects(acceleration, '50 m/s', REGULAR);
+      rejects(acceleration, '50 meters per second squared per second', REGULAR);
+
+      for (const given of ['-273 °C', '-273 degrees C', '273 degrees celsius below zero']) accepts(temperature, given, REGULAR);
+      rejects(temperature, '-273 degrees kelvin', REGULAR);
+      rejects(temperature, '-273 degrees fahrenheit', REGULAR);
+      rejects(temperature, '-273 °C', STRICT);
+      accepts(temperature, '-273 DEGREES CELSIUS', STRICT);
+
+      accepts(sixMeters, '6', REGULAR);
+      accepts(sixMeters, '6 METERS', REGULAR);
+      rejects(sixMeters, '6 seconds', REGULAR);
+    });
+
+    mocha.it('scientific notation accepts e, times-ten and plain forms, and rejects wrong exponents', () => {
+      for (const given of ['2.7e8', '270000000', '2.7 × 10^8']) accepts(sciLarge, given, REGULAR);
+      rejects(sciLarge, '2.7 × 10^9', REGULAR);
+      rejects(sciLarge, '2.7e9', REGULAR);
+      accepts(sciLarge, '2.7 × 10 8', STRICT);
+      rejects(sciLarge, '2.7e8', STRICT);
+
+      for (const given of ['4e5', '400000']) accepts(sciFour, given, REGULAR);
+      rejects(sciFour, '4e6', REGULAR);
+      rejects(sciFour, '4000000', REGULAR);
+
+      for (const given of ['7.5e-14', '7.5 × 10^-14']) accepts(sciSmall, given, REGULAR);
+      rejects(sciSmall, '7.5e-13', REGULAR);
+      rejects(sciSmall, '7.5 × 10^-15', REGULAR);
+    });
+
+    mocha.it('chemical names and formulas match each other, and a wrong formula is rejected', () => {
+      accepts(carbonDioxide, 'CO2', REGULAR);
+      accepts(carbonDioxide, 'CARBON DIOXIDE', REGULAR);
+      accepts(carbonDioxide, 'carbon dioxide', STRICT);
+      accepts(carbonDioxide, 'CARBON DIOXIDE (CO2)', STRICT);
+      rejects(carbonDioxide, 'CO', REGULAR);
+      rejects(carbonDioxide, 'CO3', REGULAR);
+
+      for (const options of [REGULAR, STRICT]) {
+        accepts(water, 'H2O', options);
+        accepts(water, 'WATER', options);
+        rejects(water, 'H2O2', options);
+        rejects(water, 'HO', options);
+        accepts(calciumCarbonate, 'CaCO3', options);
+        accepts(calciumCarbonate, 'CALCITE', options);
+        rejects(calciumCarbonate, 'CaCO2', options);
+        rejects(calciumCarbonate, 'CaCO4', options);
+        accepts(sulfuric, 'H2SO4', options);
+        rejects(sulfuric, 'H2SO3', options);
+        rejects(sulfuric, 'H2SO5', options);
+      }
+      accepts(calciumCarbonate, 'calcium carbonate', REGULAR);
+    });
+
+    mocha.it('element symbols and element names match, and a different element is rejected', () => {
+      accepts(copper, 'Cu', REGULAR);
+      accepts(copper, 'copper', REGULAR);
+      accepts(copper, 'copper', STRICT);
+      rejects(copper, 'Na', REGULAR);
+      rejects(copper, 'Cu2', REGULAR);
+      for (const options of [REGULAR, STRICT]) {
+        accepts(helium, 'He', options);
+        accepts(helium, 'helium', options);
+        rejects(helium, 'Li', options);
+        rejects(helium, 'H', options);
+        accepts(potassium, 'K', options);
+        accepts(potassium, 'potassium', options);
+        rejects(potassium, 'Na', options);
+        rejects(potassium, 'P', options);
+      }
+      rejects(helium, 'the', REGULAR);
+      rejects(potassium, 'the', REGULAR);
+    });
+
+    mocha.it('plural and singular multi-word names match, and a missing word is rejected', () => {
+      accepts(brownDwarfs, 'brown dwarf', REGULAR);
+      for (const given of ['dwarfs', 'brown', 'dwarf']) rejects(brownDwarfs, given, REGULAR);
+      accepts(tubules, 'seminiferous tubule', REGULAR);
+      rejects(tubules, 'tubules', REGULAR);
+      rejects(tubules, 'seminiferous', REGULAR);
+      accepts(chiefCells, 'chief cell', REGULAR);
+      accepts(chiefCells, 'chief', REGULAR);
+      accepts(chiefCells, 'chief', STRICT);
+      rejects(chiefCells, 'cells', REGULAR);
+      accepts(neapTides, 'neap tide', REGULAR);
+      accepts(neapTides, 'neap', REGULAR);
+      rejects(neapTides, 'tides', REGULAR);
+    });
+
+    mocha.it('hyphenated and space-separated compounds match, and dropping a part is rejected', () => {
+      accepts(midAtlantic, 'mid atlantic ridge', REGULAR);
+      accepts(xray, 'x ray', REGULAR);
+      accepts(betaCarotene, 'beta carotene', REGULAR);
+      rejects(midAtlantic, 'atlantic ridge', REGULAR);
+      rejects(xray, 'ray', REGULAR);
+      rejects(betaCarotene, 'carotene', REGULAR);
+      accepts('CARBON DIOXIDE (ACCEPT: CO2)', 'carbon-dioxide', REGULAR);
+      rejects(midAtlantic, 'mid atlantic ridge', STRICT);
+      rejects(xray, 'x ray', STRICT);
+      rejects('CARBON DIOXIDE (ACCEPT: CO2)', 'carbon-dioxide', STRICT);
+    });
+
+    mocha.it('spelled-out numbers and digits match, and a wrong number is rejected', () => {
+      for (const given of ['18,000', 'eighteen thousand', '18000']) accepts(eighteenThousand, given, REGULAR);
+      rejects(eighteenThousand, 'eighteen hundred', REGULAR);
+      rejects(eighteenThousand, '18001', REGULAR);
+      accepts(eighteenThousand, '18,000', STRICT);
+      rejects(fourth, 'five', REGULAR);
+      accepts(fourth, '4', REGULAR);
+      accepts(fourth, 'FOURTH', STRICT);
+      for (const given of ['0.25', 'one fourth', 'one-fourth']) accepts(oneFourth, given, REGULAR);
+      rejects(oneFourth, '0.26', REGULAR);
+      accepts(oneFourth, '0.25', STRICT);
+      accepts(twoWings, '2 wings', REGULAR);
+      rejects(twoWings, 'two', REGULAR);
+      rejects(twoWings, 'wings', REGULAR);
+      accepts(spelled1200, 'one thousand, two hundred', REGULAR);
+      rejects(spelled1200, 'one thousand, two hundred one', REGULAR);
+      accepts(million, 'one million', REGULAR);
+      accepts(million, '1000000', REGULAR);
+      rejects(million, 'million', REGULAR);
+      rejects(million, 'one billion', REGULAR);
+      accepts(million, 'one million', STRICT);
+    });
+
+    mocha.it('percent and ratio forms match across notation, and wrong values are rejected', () => {
+      for (const given of ['20 percent', '0.2', 'twenty percent']) accepts(p20, given, REGULAR);
+      rejects(p20, '21%', REGULAR);
+      rejects(p20, '20 meters', REGULAR);
+      rejects(p20, '2%', REGULAR);
+      accepts(p20, '20%', STRICT);
+      rejects(p20, '20 percent', STRICT);
+      for (const given of ['600 percent', '6']) accepts(p600, given, REGULAR);
+      rejects(p600, '60%', REGULAR);
+      rejects(p600, '600 meters', REGULAR);
+
+      for (const given of ['3 to 2', '3/2', 'three to two']) accepts(r32, given, REGULAR);
+      rejects(r32, '2:3', REGULAR);
+      rejects(r32, '3:1', REGULAR);
+      for (const given of ['2 to 3', '2/3', 'two to three', '2 : 3']) accepts(r23, given, REGULAR);
+      accepts(r23, '2 TO 3', STRICT);
+      accepts(r23, '2/3', STRICT);
+      rejects(r23, '3:2', REGULAR);
+      rejects(r23, 'two to three', STRICT);
+      for (const given of ['1 to 2', '1/2', '0.5', '50%']) accepts(r12, given, REGULAR);
+      rejects(r12, '2:1', REGULAR);
+      accepts(r12, '1/2', STRICT);
+      accepts(r12, '0.5', STRICT);
+      rejects(r12, '1 to 2', STRICT);
+      for (const given of ['25 to 49', '25/49']) accepts(r2549, given, REGULAR);
+      rejects(r2549, '49:25', REGULAR);
+    });
+
+    mocha.it('directional and comparative terms keep their direction and object', () => {
+      for (const options of [REGULAR, STRICT]) {
+        accepts(greater, 'higher', options);
+        accepts(greater, 'larger', options);
+        rejects(greater, 'lower', options);
+        rejects(greater, 'smaller', options);
+        accepts(largerCrystals, 'bigger', options);
+        rejects(largerCrystals, 'smaller', options);
+        accepts(increasePressure, 'increase pressure', options);
+        accepts(increasePressure, 'decrease volume', options);
+        rejects(increasePressure, 'increase volume', options);
+        rejects(increasePressure, 'decrease pressure', options);
+        accepts(decreaseAge, 'get younger', options);
+        accepts(decreaseAge, 'decrease', options);
+        rejects(decreaseAge, 'increase', options);
+        rejects(decreaseAge, 'get older', options);
+        accepts(carbonSulfur, 'carbon increases and sulfur decreases', options);
+        rejects(carbonSulfur, 'carbon decreases and sulfur increases', options);
+        rejects(carbonSulfur, 'carbon increases', options);
+        rejects(carbonSulfur, 'sulfur decreases', options);
+      }
+      accepts(largerCrystals, 'larger crystals', REGULAR);
+      rejects(largerCrystals, 'smaller crystals', REGULAR);
+      rejects(greaterThan, 'less than', REGULAR);
+      rejects(greaterThan, 'more than', REGULAR);
+      rejects(greaterThan, 'less than', STRICT);
+      accepts(itWillBeLower, 'lower', REGULAR);
+      rejects(itWillBeLower, 'higher', REGULAR);
+      rejects(itWillBeLower, 'it will be higher', REGULAR);
+      rejects(itWillBeLower, 'lower', STRICT);
+      for (const given of ['x is less than -1/2 or x is greater than 0', 'x is greater than 0', 'x is less than -1/2']) accepts(inequality, given, REGULAR);
+      rejects(inequality, 'x is less than', REGULAR);
+      rejects(inequality, 'x is greater than -1/2 or x is less than 0', REGULAR);
+      accepts(nineTimes, 'nine times less or 1/9 (one-nineth)', REGULAR);
+      accepts(nineTimes, 'nine times less or 1/9', REGULAR);
+      rejects(nineTimes, 'nine times less or 1/8', REGULAR);
+      rejects(nineTimes, 'nine times less or 1/9 (one nineth)', STRICT);
+    });
+
+    mocha.it('ordered lists match separators but reject reversal, missing items and extra items', () => {
+      accepts(letterList, 'D and B and A and C', REGULAR);
+      accepts(letterList, 'D; B; A; C', REGULAR);
+      accepts(letterList, letterList, STRICT);
+      rejects(letterList, 'C, A, B, D', REGULAR);
+      rejects(letterList, 'D, B, A', REGULAR);
+      rejects(letterList, 'D and B and A and C', STRICT);
+      accepts(letterList2, 'S & O & X', REGULAR);
+      accepts(letterList2, 'S; O; X', REGULAR);
+      rejects(letterList2, 'X, O, S', REGULAR);
+      rejects(letterList2, 'S, O', REGULAR);
+      accepts(planets, 'MARS AND JUPITER', REGULAR);
+      accepts(planets, 'JUPITER AND MARS', REGULAR);
+      accepts(planets, 'mars and jupiter', STRICT);
+      rejects(planets, 'MARS AND JUPITER AND VENUS', REGULAR);
+      rejects(planets, 'JUPITER', REGULAR);
+      rejects(planets, 'MARS', REGULAR);
+      rejects(planets, 'JUPITER AND MARS', STRICT);
+      accepts(signedList, '-1 and 0 and 1', REGULAR);
+      accepts(signedList, signedList, STRICT);
+      rejects(signedList, '1, 0, -1', REGULAR);
+      rejects(signedList, '-1, 1', REGULAR);
+      rejects(signedList, '-1, 0, 1, 2', REGULAR);
+      rejects(signedList, '1 and 0 and -1', REGULAR);
+      accepts(romanList, 'II and III', REGULAR);
+      accepts(romanList, romanList, STRICT);
+      rejects(romanList, 'III, II', REGULAR);
+      rejects(romanList, 'II', REGULAR);
+      accepts(numberList, '1; 2; 3', REGULAR);
+      rejects(numberList, '1; 3; 2', REGULAR);
+      rejects(numberList, '1, 3', REGULAR);
+      rejects(numberList, '1, 2, 3, 4', REGULAR);
+      accepts(twoNumbers, '1,2', REGULAR);
+      rejects(twoNumbers, '2,1', REGULAR);
+      rejects(twoNumbers, '1', REGULAR);
+      rejects(twoNumbers, '2', REGULAR);
+      rejects(twoNumbers, '1,2,3', REGULAR);
+    });
+
+    mocha.it('sets with one missing item, or one wrong item, are rejected in every list shape', () => {
+      accepts(photons, 'photons and neutrinos', REGULAR);
+      rejects(photons, 'neutrinos', REGULAR);
+      rejects(photons, 'photons', REGULAR);
+      rejects(photons, 'photons and electrons', REGULAR);
+      accepts(meteors, 'METEORS; BOLIDES', REGULAR);
+      rejects(meteors, 'BOLIDES', REGULAR);
+      rejects(meteors, 'METEORS', REGULAR);
+      rejects(meteors, 'METEORS; ASTEROIDS', REGULAR);
+      accepts(evaporation, 'EVAPORATION; WATER MELTS', REGULAR);
+      rejects(evaporation, 'WATER MELTS', REGULAR);
+      rejects(evaporation, 'EVAPORATION', REGULAR);
+      rejects(evaporation, 'EVAPORATION; WATER FREEZES', REGULAR);
+      rejects(letterList, 'D, B, A', REGULAR);
+      rejects(numberList, '1, 3', REGULAR);
+    });
+
+    mocha.it('verb phrases with a trailing qualifier accept full and stripped forms, and reject wrong qualifiers', () => {
+      accepts(factor256, 'increases by a factor of 256', REGULAR);
+      accepts(factor256, 'it increases by a factor of 256', REGULAR);
+      accepts(factor256, 'IT INCREASES BY A FACTOR OF 256', STRICT);
+      rejects(factor256, 'increases', REGULAR);
+      rejects(factor256, 'increases by a factor of 257', REGULAR);
+      rejects(factor256, 'decreases by a factor of 256', REGULAR);
+      rejects(factor256, 'increases by a factor of 256', STRICT);
+      accepts(entropy, 'increases the entropy of the universe', REGULAR);
+      accepts(entropy, 'increases', REGULAR);
+      accepts(entropy, 'increases', STRICT);
+      rejects(entropy, 'increases the entropy', REGULAR);
+      rejects(entropy, 'increases the entropy of the', REGULAR);
+      rejects(entropy, 'decreases the entropy of the universe', REGULAR);
+      rejects(entropy, 'increases the enthalpy of the universe', REGULAR);
+      accepts(moveTowards, 'they will move toward each other', REGULAR);
+      accepts(moveTowards, moveTowards, STRICT);
+      rejects(moveTowards, 'they will move away from each other', REGULAR);
+      rejects(moveTowards, 'they will move around each other', REGULAR);
+      accepts(seaIce, 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE FASTER', REGULAR);
+      accepts(seaIce, 'SEA ICE WITH AN UNEVEN SURFACE MOVE FASTER', REGULAR);
+      accepts(seaIce, 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE FASTER', STRICT);
+      rejects(seaIce, 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE SLOWER', REGULAR);
+      rejects(seaIce, 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE', REGULAR);
+      rejects(seaIce, 'SEA ICE WITH AN UNEVEN SURFACE MOVE FASTER', STRICT);
+      accepts(embryo, embryo, REGULAR);
+      accepts(embryo, 'the embryo remain female', REGULAR);
+      accepts(embryo, embryo, STRICT);
+      rejects(embryo, 'the embryo will remain male', REGULAR);
+      rejects(embryo, 'the embryo will remain', REGULAR);
+      rejects(embryo, 'the embryo remain female', STRICT);
+      accepts(remainsSame, 'it remains the same', REGULAR);
+      accepts(remainsSame, 'remains the same', REGULAR);
+      accepts(remainsSame, 'it is unchanged', REGULAR);
+      accepts(remainsSame, 'no change', REGULAR);
+      accepts(remainsSame, 'no change', STRICT);
+      rejects(remainsSame, 'it changes', REGULAR);
+      rejects(remainsSame, 'remains the same temperature', REGULAR);
+      rejects(remainsSame, 'remains', REGULAR);
+    });
+
+    mocha.it('the residual ALSO ACCEPT subject-alone gap stays closed', () => {
+      rejects('BIOLUMINESCENT ANIMALS (ACCEPT: BIOLUMINESCENCE)', 'bioluminescent', REGULAR);
+      rejects('PROTOGYNOUS FLOWERING (ACCEPT: PROTOGYNY)', 'protogynous', REGULAR);
+      accepts('BIOLUMINESCENT ANIMALS (ACCEPT: BIOLUMINESCENCE)', 'bioluminescence', REGULAR);
+      accepts('PROTOGYNOUS FLOWERING (ACCEPT: PROTOGYNY)', 'protogyny', REGULAR);
+      accepts('BIOLUMINESCENT ANIMALS (ACCEPT: BIOLUMINESCENCE)', 'bioluminescence', STRICT);
+      rejects('BIOLUMINESCENT ANIMALS (ACCEPT: BIOLUMINESCENCE)', 'bioluminescent', STRICT);
+      accepts('CARBON DIOXIDE (ACCEPT: CO2)', 'carbon dioxide', REGULAR);
+      rejects('CARBON DIOXIDE (ACCEPT: CO2)', 'carbon', REGULAR);
+      rejects('CARBON DIOXIDE (ACCEPT: CO2)', 'dioxide', REGULAR);
+      rejects('AN ELECTRON PAIR (ACCEPT: ELECTRONS)', 'electron', REGULAR);
+      rejects('AN ELECTRON PAIR (ACCEPT: ELECTRONS)', 'an electron', REGULAR);
+      accepts('AN ELECTRON PAIR (ACCEPT: ELECTRONS)', 'electron pair', REGULAR);
+      accepts('AN ELECTRON PAIR (ACCEPT: ELECTRONS)', 'electrons', REGULAR);
+    });
+  });
 });
