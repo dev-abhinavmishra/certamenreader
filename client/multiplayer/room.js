@@ -11,6 +11,7 @@ import { levelLabel } from '../utilities/levels.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { arrayToRange } from '../utilities/index.js';
 import { escapeHTML, formatAnswerReveal, removeParentheses } from '../utilities/strings.js';
+import { createStreamTyper, wordDelayMs, revealHTML } from '../utilities/text-reveal.js';
 import {
   flipLayout,
   nudgeElement,
@@ -598,34 +599,49 @@ function logBuzzVerdict (actorName, givenAnswer, directive, score) {
   appendChatNode(li);
 }
 
-// ── Typewriter Queue ────────────────────────────────────────────────────────
-const typewriter = { queue: [], timer: null };
+// ── Smooth Typewriter ───────────────────────────────────────────────────────
+// The server sends one word at a time. Each word is typed character by
+// character over the same delay the server waits before the next word, so the
+// question still finishes at the same moment.
+const typewriter = createStreamTyper(() => ensureQuestionElement());
+let answerReveal = null;
 
-function typeText (text) {
-  typewriter.queue.push(...text);
-  if (typewriter.timer === null) typeNextLetters();
+function readingSpeedValue () {
+  const value = Number(document.getElementById('reading-speed')?.value);
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 50;
 }
 
-function typeNextLetters () {
-  if (typewriter.queue.length === 0) {
-    typewriter.timer = null;
+function typeWord (word) {
+  const value = String(word ?? '');
+  if (value === '(#)') {
+    typewriter.flush();
+    typewriter.enqueue('(#) ', { instant: true });
     return;
   }
-  const count = Math.max(1, Math.ceil(typewriter.queue.length / 12));
-  const qEl = ensureQuestionElement();
-  for (const ch of typewriter.queue.splice(0, count)) {
-    const letterSpan = document.createElement('span');
-    letterSpan.className = 'letter-token';
-    letterSpan.textContent = ch;
-    qEl.appendChild(letterSpan);
+  if (value.includes(' ')) {
+    // A reconnected client gets every word already read in one message.
+    typewriter.enqueue(value + ' ', { instant: true });
+    return;
   }
-  typewriter.timer = setTimeout(typeNextLetters, 18);
+  typewriter.enqueue(value + ' ', { durationMs: wordDelayMs(value, readingSpeedValue()) });
 }
 
 function resetTypewriter () {
-  clearTimeout(typewriter.timer);
-  typewriter.timer = null;
-  typewriter.queue = [];
+  typewriter.reset();
+}
+
+function finishTypewriter () {
+  typewriter.flush();
+}
+
+function cancelAnswerReveal () {
+  answerReveal?.cancel();
+  answerReveal = null;
+}
+
+function finishAnswerReveal () {
+  answerReveal?.finish();
+  answerReveal = null;
 }
 
 function stripHtmlToText (html) {
@@ -1171,7 +1187,7 @@ socket.onmessage = function (event) {
       break;
 
     case 'update-question':
-      typeText(data.word + ' ');
+      typeWord(data.word);
       break;
 
     case 'year-range':
@@ -1196,6 +1212,7 @@ socket.onclose = function (event) {
 
 function socketOnBuzz (message) {
   clearTimeout(buzzPendingTimer);
+  finishTypewriter();
   activeBuzzer = { userId: message.userId, username: message.username, liveAnswer: '' };
   lastAnswerTimerMax = 50;
   logEvent(message.username, 'buzzed');
@@ -1374,8 +1391,9 @@ function socketOnRevealAnswer (data) {
   clearTimerDisplay();
   activeBuzzer = null;
   ensureQuestionElement().innerHTML = data.question;
-        answerEl.dataset.rawAnswer = data.answer;
-      answerEl.innerHTML = 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex);
+  answerEl.dataset.rawAnswer = data.answer;
+  cancelAnswerReveal();
+  answerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex));
 
   if (tossup?.set?.name && tossup?.packet?.number) {
     actionRoundLink.href = roundPageUrl(tossup.set.name, tossup.packet.number);
@@ -1416,6 +1434,7 @@ function socketOnLeave (message) {
 function socketOnStart (message) {
   logEvent(message.username, 'started the game');
   resetTypewriter();
+  cancelAnswerReveal();
   clearTimerDisplay();
   activeBuzzer = null;
   lastQuestionVerdict = null;
@@ -1434,6 +1453,8 @@ function socketOnStart (message) {
 
 function socketOnNext (message) {
   logEvent(message.username, message.type === 'skip' ? 'skipped' : 'next question', { coalesceKey: 'advance' });
+  finishTypewriter();
+  finishAnswerReveal();
 
   if (tossup && Object.keys(tossup).length > 0 && questionEl?.innerHTML) {
     tossup.question = questionEl.innerHTML;
@@ -1444,6 +1465,7 @@ function socketOnNext (message) {
     window.requestAnimationFrame(() => railTabsSeg.sync(true));
   }
 
+  cancelAnswerReveal();
   tossup = message.tossup || {};
   activeBuzzer = null;
   lastQuestionVerdict = null;

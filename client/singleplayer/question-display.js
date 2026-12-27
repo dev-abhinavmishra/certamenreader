@@ -48,9 +48,9 @@ export function stemWordCount (fullText, stemText) {
  * there are no choices.
  * @param {HTMLElement|null} container
  * @param {{letter: string, text: string}[]} choices
- * @param {{enabled?: boolean, onPick?: (letter: string, choice: object) => void}} [options]
+ * @param {{enabled?: boolean, onPick?: (letter: string, choice: object) => void, charsShown?: (number|null)[]}} [options]
  */
-export function renderChoiceButtons (container, choices, { enabled = true, onPick, visibleCount } = {}) {
+export function renderChoiceButtons (container, choices, { enabled = true, onPick, visibleCount, charsShown } = {}) {
   if (!container) return;
   container.replaceChildren();
   const list = Array.isArray(choices) ? choices : [];
@@ -58,7 +58,7 @@ export function renderChoiceButtons (container, choices, { enabled = true, onPic
     ? Math.max(0, Math.min(visibleCount, list.length))
     : list.length;
   container.hidden = visible === 0;
-  for (const choice of list.slice(0, visible)) {
+  list.slice(0, visible).forEach((choice, index) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'buzz-choice mc-choice';
@@ -68,13 +68,14 @@ export function renderChoiceButtons (container, choices, { enabled = true, onPic
     const letter = document.createElement('b');
     letter.textContent = choice.letter;
     const text = document.createElement('span');
-    text.textContent = choice.text;
+    const shown = charsShown?.[index];
+    text.textContent = Number.isInteger(shown) ? choice.text.slice(0, shown) : choice.text;
     btn.append(letter, text);
     btn.addEventListener('click', () => {
       if (!btn.disabled) onPick?.(choice.letter, choice);
     });
     container.appendChild(btn);
-  }
+  });
 }
 
 /** Enable or disable every choice button in a list without rebuilding it. */
@@ -94,11 +95,13 @@ export function createChoiceList (container, { onPick } = {}) {
   let choices = [];
   let enabled = false;
   let visibleCount = 0;
+  let charsShown = [];
 
   function render () {
     renderChoiceButtons(container, choices, {
       enabled: enabled && choices.length > 0,
       visibleCount,
+      charsShown,
       onPick: (letter, choice) => {
         if (enabled) onPick?.(letter, choice);
       }
@@ -112,6 +115,7 @@ export function createChoiceList (container, { onPick } = {}) {
       visibleCount = Number.isInteger(nextVisible)
         ? Math.max(0, Math.min(nextVisible, choices.length))
         : choices.length;
+      charsShown = choices.map(choice => choice.text.length);
       render();
     },
     setEnabled (value) {
@@ -126,10 +130,26 @@ export function createChoiceList (container, { onPick } = {}) {
       visibleCount = next;
       render();
     },
+    /** Show only part of one choice's text. Pass its full length to finish. */
+    setChoiceChars (index, count) {
+      const choice = choices[index];
+      if (!choice) return;
+      const next = Math.max(0, Math.min(Number.isFinite(count) ? Math.floor(count) : choice.text.length, choice.text.length));
+      if (charsShown[index] === next) return;
+      charsShown[index] = next;
+      const span = container?.querySelector(`.mc-choice[data-letter="${choice.letter}"] span`);
+      if (span) span.textContent = choice.text.slice(0, next);
+    },
+    isChoiceShown (index) {
+      const choice = choices[index];
+      if (!choice) return false;
+      return (charsShown[index] ?? choice.text.length) >= choice.text.length;
+    },
     clear () {
       choices = [];
       enabled = false;
       visibleCount = 0;
+      charsShown = [];
       render();
     },
     get choices () {

@@ -1,4 +1,4 @@
-// Draws a tournament question onto a <canvas>, one word at a time.
+// Draws a tournament question onto a <canvas>, character by character.
 //
 // Used by the individual round screen (play.js) and the team room (room.js).
 //
@@ -17,13 +17,16 @@
 //     DOM text on high-DPI screens. Font, size and colour come from the
 //     canvas element's computed CSS.
 //   - Layout: a greedy word wrap replaces the browser's line breaking, which
-//     is fine for prose that arrives one word at a time.
+//     is fine for prose that arrives one word at a time. Wrapping always uses
+//     each word's full width, so characters never re-wrap as they appear.
 // The current question's words are kept in a closure (needed to redraw on
 // resize) and dropped as soon as clear() is called, which the pages do when
 // the question's result arrives.
 //
 // Mode seam: the pages talk to the question only through this presenter
 // would supply a presenter that plays the server's audio instead.
+
+import { prefersReducedMotion, wordDelayMs } from '../utilities/text-reveal.js';
 
 /**
  * @param {object} options
@@ -33,13 +36,15 @@
  */
 export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
   const ctx = canvas.getContext('2d');
-  let words = [];
+  let words = []; // { word, start, end, shown, instant }
   let expected = 0;
   let total = 0;
   let reading = false;
   let hidden = false;
   let frame = 0;
   let fontRequested = '';
+  let readingSpeed = 50;
+  let reduced = prefersReducedMotion();
 
   function readStyle () {
     const cs = window.getComputedStyle(canvas);
@@ -59,9 +64,31 @@ export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
     if (!frame) frame = window.requestAnimationFrame(draw);
   }
 
+  function updateShown (now) {
+    let pending = false;
+    for (const entry of words) {
+      const length = entry.word.length;
+      if (entry.instant || entry.shown >= length) continue;
+      if (now >= entry.end) {
+        entry.shown = length;
+      } else if (now > entry.start && entry.end > entry.start) {
+        const due = Math.floor(((now - entry.start) / (entry.end - entry.start)) * length);
+        if (due > entry.shown) entry.shown = Math.min(length, due);
+      }
+      if (entry.shown < length) pending = true;
+    }
+    return pending;
+  }
+
+  function flushPending () {
+    for (const entry of words) entry.shown = entry.word.length;
+  }
+
   function draw () {
     if (frame) window.cancelAnimationFrame(frame);
     frame = 0;
+    const now = performance.now();
+    const pending = updateShown(now);
     const st = readStyle();
     if (document.fonts && fontRequested !== st.font) {
       fontRequested = st.font;
@@ -74,13 +101,14 @@ export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
     const space = ctx.measureText(' ').width;
     const lines = [[]];
     let x = 0;
-    for (const word of words) {
-      const w = ctx.measureText(word).width;
+    // Wrap using full words so the line breaks stay fixed while text reveals.
+    for (const entry of words) {
+      const w = ctx.measureText(entry.word).width;
       if (x > 0 && x + w > width) {
         lines.push([]);
         x = 0;
       }
-      lines[lines.length - 1].push({ word, x });
+      lines[lines.length - 1].push({ entry, x });
       x += w + space;
     }
 
@@ -103,37 +131,62 @@ export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
     ctx.fillStyle = st.color;
     lines.forEach((line, i) => {
       const y = i * st.lineHeight + st.lineHeight / 2;
-      for (const item of line) ctx.fillText(item.word, item.x, y);
+      for (const item of line) {
+        const visible = reduced ? item.entry.word : item.entry.word.slice(0, item.entry.shown);
+        ctx.fillText(visible, item.x, y);
+      }
     });
 
     if (reading) {
+      const lastLine = lines[lines.length - 1];
+      const lastItem = lastLine[lastLine.length - 1];
+      const lastVisible = lastItem ? (reduced ? lastItem.entry.word : lastItem.entry.word.slice(0, lastItem.entry.shown)) : '';
+      const caretX = lastItem ? lastItem.x + ctx.measureText(lastVisible).width : 0;
       const y = (lines.length - 1) * st.lineHeight + st.lineHeight / 2;
       ctx.fillStyle = st.accent;
-      ctx.fillRect(Math.min(x, width - 3), y - st.size * 0.55, 3, st.size * 1.1);
+      ctx.fillRect(Math.min(caretX, width - 3), y - st.size * 0.55, 3, st.size * 1.1);
     }
+
+    if (pending && !hidden) schedule();
   }
 
   return {
-    begin (totalWords) {
+    begin (totalWords, speed) {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
       words = [];
       expected = 0;
       total = Number(totalWords) || 0;
       reading = true;
+      reduced = prefersReducedMotion();
+      if (speed !== undefined && speed !== null && Number.isFinite(Number(speed))) {
+        readingSpeed = Math.max(0, Math.min(100, Number(speed)));
+      }
       schedule();
     },
-    addWord (word, index) {
+    addWord (word, index, instant = false) {
       if (Number.isInteger(index)) {
         if (index < expected) return; // already have it (resent after a reconnect)
-        if (index > expected) words.push('…'); // missed some while disconnected
+        if (index > expected) words.push({ word: '…', start: 0, end: 0, shown: 1, instant: true }); // missed some while disconnected
         expected = index + 1;
       } else {
         expected += 1;
       }
-      words.push(word);
+      const text = String(word ?? '');
+      if (instant || reduced) {
+        words.push({ word: text, start: 0, end: 0, shown: text.length, instant: true });
+      } else {
+        const now = performance.now();
+        const last = words[words.length - 1];
+        const start = Math.max(now, last && !last.instant ? last.end : now);
+        const end = start + Math.max(1, wordDelayMs(text, readingSpeed));
+        words.push({ word: text, start, end, shown: 0, instant: false });
+      }
       schedule();
     },
     stopReading () {
       reading = false;
+      flushPending();
       schedule();
     },
     /** Show the reading cursor again (team rooms: reading resumes after a wrong buzz). */
@@ -143,6 +196,8 @@ export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
       schedule();
     },
     clear () {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
       words = [];
       expected = 0;
       total = 0;
@@ -151,7 +206,8 @@ export function createCanvasPresenter ({ canvas, wrap, progress = null }) {
     },
     setHidden (on) {
       hidden = on;
-      draw();
+      if (on) draw();
+      else schedule();
     },
     hasWords: () => words.length > 0,
     redraw: schedule

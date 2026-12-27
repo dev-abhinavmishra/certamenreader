@@ -495,6 +495,7 @@ export class RoomSession {
       message.table = this.bonusTable()?.table ?? null;
     }
     message.totalWords = this.words.length;
+    message.readingSpeed = this.settings.readingSpeed;
     return message;
   }
 
@@ -504,7 +505,7 @@ export class RoomSession {
     const ws = client.ws;
     const bonus = BONUS_PHASES.includes(this.phase);
     this.sendTo(ws, this.questionStartMessage(bonus));
-    for (let i = 0; i < this.wordIndex; i++) this.sendTo(ws, { type: 'word', word: this.words[i], index: i });
+    for (let i = 0; i < this.wordIndex; i++) this.sendTo(ws, { type: 'word', word: this.words[i], index: i, instant: true });
     const seconds = this.secondsLeft();
     if (this.phase === 'buzz-window') this.sendTo(ws, { type: 'reading-done', kind: 'tossup', seconds });
     if (this.phase === 'answering' && this.buzz) {

@@ -28,6 +28,7 @@ import { createLockdown, fullscreenSupported } from './lockdown.js';
 import { createCanvasPresenter, keepPresenterFresh } from './question-canvas.js';
 import { createTables } from './tables.js';
 import { syncClock, serverNow, formatCountdown, formatDateTime } from './shared.js';
+import { revealPlainText } from '../utilities/text-reveal.js';
 
 const PATH = window.location.pathname.match(/^\/tournaments\/([^/]+)\/room\/([^/]+)\/?$/);
 const TOURNAMENT_ID = PATH ? decodeURIComponent(PATH[1]) : '';
@@ -1472,11 +1473,15 @@ function setVerdictVisible (open) {
   el.verdict.setAttribute('aria-hidden', open ? 'false' : 'true');
 }
 
+let answerReveal = null;
+
 function hideVerdict () {
   setVerdictVisible(false);
   el.verdictTitle.textContent = '';
   el.verdictDetail.textContent = '';
   el.reveal.hidden = true;
+  answerReveal?.cancel();
+  answerReveal = null;
   el.revealText.textContent = '';
 }
 
@@ -1501,7 +1506,7 @@ function onQuestionStart (m) {
   if (state.answer && !replay) closeAnswer();
   state.qKey = key;
   state.buzzPending = false;
-  presenter.begin(m.totalWords);
+  presenter.begin(m.totalWords, m.readingSpeed);
   if (!replay) {
     stopCountdown();
     if (m.kind === 'bonus') {
@@ -1665,7 +1670,9 @@ function onResult (m) {
   el.verdictTitle.textContent = title;
   el.verdictDetail.textContent = detail;
   el.reveal.hidden = !m.answer;
-  el.revealText.textContent = m.answer ? String(m.answer) : '';
+  answerReveal?.cancel();
+  answerReveal = m.answer ? revealPlainText(el.revealText, String(m.answer)) : null;
+  if (!m.answer) el.revealText.textContent = '';
   setVerdictVisible(true);
   el.qPhase.textContent = '';
   if (m.kind !== 'bonus' && m.outcome !== 'correct') callout('idle', { main: 'Dead tossup', sub: `${state.nextUp}.` });
@@ -1788,7 +1795,7 @@ function handleMessage (m) {
       onQuestionStart(m);
       break;
     case 'word':
-      if (state.qKey) presenter.addWord(String(m.word ?? ''), m.index);
+      if (state.qKey) presenter.addWord(String(m.word ?? ''), m.index, Boolean(m.instant));
       break;
     case 'reading-done':
       onReadingDone(m);

@@ -1,5 +1,6 @@
 /* global IntersectionObserver */
 import { setReveal } from './utilities/motion.js';
+import { revealHTML } from './utilities/text-reveal.js';
 
 // Signed-out landing page: the streaming reader demo, and the stat strip.
 
@@ -26,25 +27,37 @@ const answerEl = document.getElementById('land-demo-answer');
 if (textEl && pctEl && fillEl) {
   const words = DEMO_TEXT.split(' ');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const totalChars = DEMO_TEXT.length;
+  const textNode = document.createTextNode('');
+  textEl.replaceChildren(textNode);
 
+  let frame = 0;
   let timer = null;
-  let currentWordIndex = 0;
+  let currentChars = 0;
+  let shownChars = 0;
   let buzzed = false;
+  let answerReveal = null;
 
   const paint = (count) => {
-    currentWordIndex = count;
-    const pct = Math.round((count / words.length) * 100);
-    textEl.textContent = words.slice(0, count).join(' ');
+    const next = Math.max(0, Math.min(totalChars, count));
+    if (next <= shownChars || shownChars === 0) textNode.data = DEMO_TEXT.slice(0, next);
+    else textNode.appendData(DEMO_TEXT.slice(shownChars, next));
+    shownChars = next;
+    currentChars = next;
+    const pct = Math.round((next / totalChars) * 100);
     pctEl.textContent = String(pct);
     fillEl.style.width = `${pct}%`;
   };
 
   const stop = () => {
+    if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
     if (timer) { clearTimeout(timer); timer = null; }
   };
 
   const resetBuzzUi = () => {
     buzzed = false;
+    answerReveal?.cancel();
+    answerReveal = null;
     if (caretEl) caretEl.style.visibility = '';
     if (answerWrap) setReveal(answerWrap, false);
     if (buzzBtn) {
@@ -57,18 +70,29 @@ if (textEl && pctEl && fillEl) {
     stop();
     resetBuzzUi();
     // Someone who asked for reduced motion gets the finished question, held.
-    if (reduced.matches) { paint(words.length); return; }
+    if (reduced.matches) { paint(totalChars); return; }
 
-    let i = 0;
-    const step = () => {
-      i += 1;
-      paint(i);
-      timer = i >= words.length
-        ? setTimeout(run, HOLD_MS)
-        : setTimeout(step, MS_PER_WORD);
-    };
     paint(0);
-    timer = setTimeout(step, 700);
+    // Same start delay and finish time as the old 340 wpm word steps.
+    const startAt = performance.now() + 700;
+    const duration = Math.max(1, (words.length - 1) * MS_PER_WORD);
+    const step = (now) => {
+      frame = 0;
+      if (buzzed) return;
+      const elapsed = now - startAt;
+      if (elapsed < 0) {
+        frame = window.requestAnimationFrame(step);
+        return;
+      }
+      const due = Math.min(totalChars, Math.max(1, Math.floor((elapsed / duration) * totalChars)));
+      paint(due);
+      if (due >= totalChars) {
+        timer = setTimeout(run, HOLD_MS);
+        return;
+      }
+      frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
   };
 
   if (buzzBtn) {
@@ -79,10 +103,11 @@ if (textEl && pctEl && fillEl) {
       }
       stop();
       buzzed = true;
-      const pctRead = Math.round((currentWordIndex / words.length) * 100);
+      const pctRead = Math.round((currentChars / totalChars) * 100);
       if (caretEl) caretEl.style.visibility = 'hidden';
       if (answerEl) {
-        answerEl.innerHTML = `<strong>Buzzed with ${Math.max(0, 100 - pctRead)}% left</strong> · Answer: <em>${DEMO_ANSWER}</em>`;
+        answerReveal?.cancel();
+        answerReveal = revealHTML(answerEl, `<strong>Buzzed with ${Math.max(0, 100 - pctRead)}% left</strong> · Answer: <em>${DEMO_ANSWER}</em>`);
       }
       if (answerWrap) setReveal(answerWrap, true);
       buzzBtn.textContent = 'Replay demo';

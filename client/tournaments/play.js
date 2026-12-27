@@ -748,7 +748,7 @@ function onQuestionStart (m) {
   if (m.questionNumber) game.questionNumber = m.questionNumber;
   game.canBuzz = game.kind === 'tossup';
   game.buzzPending = false;
-  presenter.begin(m.totalWords);
+  presenter.begin(m.totalWords, m.readingSpeed);
   const label = questionLabel(game.kind, game.questionNumber, m.bonusIndex, m.bonusCount);
   el.qLabel.textContent = label;
   setPhaseText(game.kind === 'bonus' ? 'Reading bonus…' : 'Reading…');
@@ -845,7 +845,7 @@ function handleMessage (m) {
       onQuestionStart(m);
       break;
     case 'word':
-      if (game.kind) presenter.addWord(String(m.word ?? ''), m.index);
+      if (game.kind) presenter.addWord(String(m.word ?? ''), m.index, Boolean(m.instant));
       break;
     case 'reading-done':
       onReadingDone(m);

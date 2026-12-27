@@ -13,6 +13,7 @@ import { AI_LEVEL_HINTS, normalizeAiLevel, createAiPlan, aiStealDecision, mainAn
 import { opponentIsOn, scoringIsOn, playerTossupAward, opponentTossupAward, bonusPointsFor } from './play-options.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { formatAnswerline, formatAnswerReveal } from '../utilities/strings.js';
+import { prefersReducedMotion, revealDurationMs, revealPlainText, revealHTML } from '../utilities/text-reveal.js';
 import {
   scoreTossup,
   scoreBonus,
@@ -173,9 +174,10 @@ let paused = false;
 let questionNumber = 0; // 1-indexed within current packet
 let randomTossups = [];
 let randomTossupsRequestId = 0;
-let timeoutID = -1;
 let readGeneration = 0;
-let typing = null;
+let tossupReader = null;
+let tossupChoiceTyping = [];
+let tossupAnswerReveal = null;
 let nextInFlight = false;
 let tossupRevealed = false;
 let currentStarred = false;
@@ -218,8 +220,10 @@ let bonusTimerInterval = null;
 let bonusTimerTenths = 0;
 let bonusTimerMax = 0;
 let bonusScrollTimer = null;
-let bonusChoiceRevealTimer = null;
+let bonusChoiceRevealFrame = 0;
 let bonusChoiceRevealToken = 0;
+let bonusQuestionReveal = null;
+let bonusAnswerReveal = null;
 
 // Bonus state
 let currentBonus = null;
@@ -948,9 +952,8 @@ function resumeTossupTimer () {
 // Lockout ran out: nobody buzzed. No points, no penalty.
 function onLockoutExpired () {
   if (barPhase !== 'reading' || tossupRevealed) return;
-  clearTimeout(timeoutID);
+  resetTossupReader();
   readGeneration++;
-  typing = null;
   currentlyBuzzing = false;
   tossupTextSplit = [];
   if (audio.soundEffects) audio.incorrect.play();
@@ -1249,7 +1252,7 @@ function isTossupChoicePickable () {
 
 function isTossupChoiceRevealed (letter) {
   const index = currentTossupDisplay.choices.findIndex(choice => choice.letter === letter);
-  return index >= 0 && index < tossupChoiceList.visibleCount;
+  return index >= 0 && index < tossupChoiceList.visibleCount && tossupChoiceList.isChoiceShown(index);
 }
 
 function isBonusChoicePickable () {
@@ -1288,12 +1291,49 @@ function tossupPresentation (tossup) {
   return presentQuestion(tossup.question, tossup.question_sanitized);
 }
 
-function revealTossupChoicesThrough (wordsRead) {
+function revealTossupChoicesThrough (wordsRead, now = performance.now()) {
   if (currentTossupDisplay.choices.length === 0) return;
   const visible = currentTossupChoiceReveals.filter(count => count <= wordsRead).length;
-  if (visible === tossupChoiceList.visibleCount) return;
+  const previousVisible = tossupChoiceList.visibleCount;
+  if (visible === previousVisible) return;
+  const reduced = prefersReducedMotion();
+  for (let index = previousVisible; index < visible; index++) {
+    const choice = currentTossupDisplay.choices[index];
+    if (!choice) continue;
+    if (reduced) {
+      tossupChoiceList.setChoiceChars(index, choice.text.length);
+    } else {
+      tossupChoiceList.setChoiceChars(index, 0);
+      tossupChoiceTyping.push({
+        index,
+        start: now,
+        base: letterDelayMs(),
+        length: choice.text.length,
+        shown: 0
+      });
+    }
+  }
   tossupChoiceList.setVisibleCount(visible);
   syncChoiceButtons();
+}
+
+function updateTossupChoiceTyping (now) {
+  if (tossupChoiceTyping.length === 0) return;
+  tossupChoiceTyping = tossupChoiceTyping.filter(entry => {
+    const due = Math.min(entry.length, Math.max(0, Math.floor((now - entry.start) / entry.base) + 1));
+    if (due > entry.shown) {
+      entry.shown = due;
+      tossupChoiceList.setChoiceChars(entry.index, due);
+    }
+    return entry.shown < entry.length;
+  });
+}
+
+function finishTossupChoiceTyping () {
+  for (const entry of tossupChoiceTyping) {
+    tossupChoiceList.setChoiceChars(entry.index, entry.length);
+  }
+  tossupChoiceTyping = [];
 }
 
 function loadTossupDisplay (tossup) {
@@ -1439,9 +1479,8 @@ function resolveOpponentBuzz () {
   const interrupted = !questionFullyRead;
   const correct = Boolean(aiPlan.correct);
   aiAttempted = true;
-  clearTimeout(timeoutID);
+  resetTossupReader();
   readGeneration++;
-  typing = null;
   stopTossupTimer();
   lockoutStarted = false;
   currentlyBuzzing = false;
@@ -1511,7 +1550,7 @@ function buzz () {
   if (barPhase !== 'reading' || paused || currentlyBuzzing) return;
   // A buzz before the question finishes reading is an interrupt.
   wasInterrupted = !questionFullyRead;
-  clearTimeout(timeoutID);
+  stopReadingLoop();
   stopTossupTimer();
   lockoutStarted = false;
   currentlyBuzzing = true;
@@ -1526,6 +1565,8 @@ function buzz () {
   questionEl.appendChild(document.createTextNode(' '));
   questionEl.appendChild(buzSpan);
   questionEl.appendChild(document.createTextNode(' '));
+
+  if (tossupReader) tossupReader.textNode = null;
 
   const tossup = tossups[questionNumber - 1];
   if (settings.typeToAnswer) {
@@ -1779,9 +1820,8 @@ async function next () {
 async function loadNextQuestion () {
   stopTossupTimer();
   stopBonusTimer();
-  clearTimeout(timeoutID);
+  resetTossupReader();
   readGeneration++;
-  typing = null;
   currentlyBuzzing = false;
   tossupRevealed = false;
   aiPlan = null;
@@ -1810,6 +1850,7 @@ async function loadNextQuestion () {
   previous.givenAnswer = '';
 
   // Smoothly collapse previous answer & bonus cards
+  cancelTossupAnswerReveal();
   setReveal(answerRevealEl, false);
   answerEl.textContent = '';
   ppSlotEl.innerHTML = '';
@@ -1844,7 +1885,7 @@ function pause () {
     resumeTossupTimer();
   } else {
     paused = true;
-    clearTimeout(timeoutID);
+    stopReadingLoop();
     pauseTossupTimer();
     setBarPhase('reading');
   }
@@ -1856,65 +1897,191 @@ function letterDelayMs () {
   return Math.max(10, 95 - s * 0.85);
 }
 
+function resetTossupReader () {
+  if (tossupReader?.frame) window.cancelAnimationFrame(tossupReader.frame);
+  tossupReader = null;
+  finishTossupChoiceTyping();
+}
+
+// Stop the loop but keep the current word/letter position for pause or a wrong buzz.
+function stopReadingLoop () {
+  if (!tossupReader) {
+    finishTossupChoiceTyping();
+    return;
+  }
+  if (tossupReader.frame) window.cancelAnimationFrame(tossupReader.frame);
+  tossupReader.frame = 0;
+  if (!tossupReader.complete) tossupReader.stoppedAt = performance.now();
+  finishTossupChoiceTyping();
+}
+
+function wordPauseMs (word, base) {
+  const last = word.slice(-1);
+  const last2 = word.slice(-2);
+  if (
+    (last === '.' && word.charCodeAt(word.length - 2) > 96 && word.charCodeAt(word.length - 2) < 123) ||
+    last2 === '.\u201d' || last2 === '!\u201d' || last2 === '?\u201d' ||
+    last === '!' || last === '?'
+  ) {
+    return base * 6;
+  }
+  if (last === ',' || last2 === ',\u201d' || last === ';' || last === ':') {
+    return base * 2.5;
+  }
+  return 0;
+}
+
+function loadReaderWord (reader, startAt) {
+  const word = tossupTextSplit.shift();
+  const showWord = tossupWordsShifted < tossupDisplayWords;
+  tossupWordsShifted++;
+  revealTossupChoicesThrough(tossupWordsShifted, startAt);
+  updateCelerity();
+  reader.base = letterDelayMs();
+  reader.word = word;
+  reader.chars = (word + ' ').split('');
+  reader.showWord = showWord;
+  reader.index = 0;
+  reader.wordStart = startAt;
+  reader.wordEnd = startAt + reader.chars.length * reader.base;
+  reader.wordDoneChecked = false;
+  reader.gapEnd = 0;
+}
+
+function completeTossupReading (reader) {
+  reader.complete = true;
+  reader.word = '';
+  reader.frame = 0;
+  pauseBtn.disabled = true;
+  questionFullyRead = true;
+  if (maybeOpponentBuzz({ atEnd: true })) return;
+  if (currentlyBuzzing || paused || tossupRevealed) return;
+  if (barPhase === 'reading') maybeStartLockout();
+}
+
 function readQuestion () {
-  clearTimeout(timeoutID);
-  if (currentlyBuzzing) return;
+  if (currentlyBuzzing || paused) return;
+  if (!tossupReader) {
+    tossupReader = {
+      frame: 0,
+      base: letterDelayMs(),
+      word: '',
+      chars: [],
+      showWord: false,
+      index: 0,
+      wordStart: 0,
+      wordEnd: 0,
+      wordDoneChecked: false,
+      gapEnd: 0,
+      textNode: null,
+      stoppedAt: 0,
+      reduced: prefersReducedMotion(),
+      prefilled: false,
+      pendingStart: 0,
+      complete: false
+    };
+  }
+  const reader = tossupReader;
+  if (reader.complete) return;
+  if (!reader.word && !reader.pendingStart) reader.pendingStart = performance.now();
 
-  if (!typing || typing.index >= typing.chars.length) {
-    if (tossupTextSplit.length === 0) {
-      typing = null;
-      pauseBtn.disabled = true;
-      questionFullyRead = true;
-      if (maybeOpponentBuzz({ atEnd: true })) return;
-      if (barPhase === 'reading') maybeStartLockout();
-      return;
+  if (!reader.textNode || reader.textNode.parentNode !== questionEl) {
+    if (reader.reduced && !reader.prefilled) {
+      // Reduced motion: show the whole display stem at once; word timing still
+      // drives opponent buzzes, choice reveals and the lockout clock.
+      reader.textNode = document.createTextNode(tossupTextSplit.slice(0, tossupDisplayWords).join(' ') + ' ');
+      reader.prefilled = true;
+    } else {
+      reader.textNode = document.createTextNode('');
     }
-    const word = tossupTextSplit.shift();
-    const showWord = tossupWordsShifted < tossupDisplayWords;
-    tossupWordsShifted++;
-    revealTossupChoicesThrough(tossupWordsShifted);
-    updateCelerity();
-    typing = { word, chars: (word + ' ').split(''), index: 0, showWord };
+    questionEl.appendChild(reader.textNode);
   }
 
-  const current = typing;
-  const generation = readGeneration;
-  const base = letterDelayMs();
+  if (reader.stoppedAt) {
+    const now = performance.now();
+    if (reader.word && reader.index < reader.chars.length) {
+      reader.base = letterDelayMs();
+      reader.wordStart = now - reader.index * reader.base;
+      reader.wordEnd = reader.wordStart + reader.chars.length * reader.base;
+      reader.wordDoneChecked = false;
+    } else if (reader.wordDoneChecked) {
+      // Resume skips the rest of a word's punctuation pause, like the old timer did.
+      reader.gapEnd = now;
+    }
+    reader.stoppedAt = 0;
+  }
 
-  function renderNextLetter () {
-    if (currentlyBuzzing || generation !== readGeneration || typing !== current) return;
+  if (!reader.frame) reader.frame = window.requestAnimationFrame(tickTossupReader);
+}
 
-    if (current.index >= current.chars.length) {
-      if (maybeOpponentBuzz()) return;
-      const word = current.word;
-      let extra = 0;
-      const last = word.slice(-1);
-      const last2 = word.slice(-2);
-      if (
-        (last === '.' && word.charCodeAt(word.length - 2) > 96 && word.charCodeAt(word.length - 2) < 123) ||
-        last2 === '.\u201d' || last2 === '!\u201d' || last2 === '?\u201d' ||
-        last === '!' || last === '?'
-      ) {
-        extra = base * 6;
-      } else if (last === ',' || last2 === ',\u201d' || last === ';' || last === ':') {
-        extra = base * 2.5;
+function tickTossupReader (now) {
+  const reader = tossupReader;
+  if (!reader) return;
+  reader.frame = 0;
+  if (currentlyBuzzing || paused || tossupRevealed) {
+    if (!reader.complete) reader.stoppedAt = now;
+    finishTossupChoiceTyping();
+    return;
+  }
+  if (reader.complete) return;
+
+  for (;;) {
+    if (!reader.word) {
+      if (tossupTextSplit.length === 0) {
+        completeTossupReading(reader);
+        return;
       }
-      timeoutID = window.setTimeout(readQuestion, extra);
+      const startAt = reader.pendingStart || now;
+      reader.pendingStart = 0;
+      loadReaderWord(reader, startAt);
+    }
+
+    const length = reader.chars.length;
+    if (reader.reduced) {
+      reader.index = length;
+    } else {
+      const desired = Math.min(length, Math.max(0, Math.floor((now - reader.wordStart) / reader.base) + 1));
+      if (desired > reader.index) {
+        if (reader.showWord && reader.textNode) {
+          reader.textNode.appendData(reader.chars.slice(reader.index, desired).join(''));
+        }
+        reader.index = desired;
+      }
+    }
+    updateTossupChoiceTyping(now);
+
+    if (!reader.wordDoneChecked && now >= reader.wordEnd) {
+      if (reader.index < length) {
+        if (!reader.reduced && reader.showWord && reader.textNode) {
+          reader.textNode.appendData(reader.chars.slice(reader.index).join(''));
+        }
+        reader.index = length;
+      }
+      reader.wordDoneChecked = true;
+      reader.gapEnd = reader.wordEnd + wordPauseMs(reader.word, reader.base);
+      if (maybeOpponentBuzz()) {
+        if (tossupReader === reader) reader.complete = true;
+        return;
+      }
+      if (currentlyBuzzing || paused || tossupRevealed || tossupReader !== reader) {
+        if (tossupReader === reader && !reader.complete) reader.stoppedAt = performance.now();
+        finishTossupChoiceTyping();
+        return;
+      }
+    }
+
+    if (!reader.wordDoneChecked || now < reader.gapEnd) break;
+
+    if (tossupTextSplit.length === 0) {
+      completeTossupReading(reader);
       return;
     }
-
-    if (current.showWord) {
-      const span = document.createElement('span');
-      span.className = 'letter-token';
-      span.textContent = current.chars[current.index];
-      questionEl.appendChild(span);
-    }
-    current.index++;
-
-    timeoutID = window.setTimeout(renderNextLetter, base);
+    const nextStart = reader.gapEnd;
+    reader.word = '';
+    loadReaderWord(reader, nextStart);
   }
 
-  renderNextLetter();
+  reader.frame = window.requestAnimationFrame(tickTossupReader);
 }
 
 // ── Smooth Single-Pass Answer Reveal ────────────────────────────────────────
@@ -1994,11 +2161,15 @@ async function toggleCurrentStar () {
   }
 }
 
+function cancelTossupAnswerReveal () {
+  tossupAnswerReveal?.cancel();
+  tossupAnswerReveal = null;
+}
+
 async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade = false, skipBonus = false } = {}) {
   stopTossupTimer();
-  clearTimeout(timeoutID);
+  resetTossupReader();
   readGeneration++;
-  typing = null;
   tossupRevealed = true;
 
   const t = tossups[questionNumber - 1];
@@ -2018,9 +2189,11 @@ async function revealQuestion ({ verdict = '', recordNow = true, awaitSelfGrade 
     : display.stem;
   questionEl.innerHTML = renderedHtml;
 
+  finishTossupChoiceTyping();
   tossupChoiceList.setVisibleCount(currentTossupDisplay.choices.length);
   syncChoiceButtons();
-  answerEl.innerHTML = 'ANSWER: ' + formatAnswerReveal(t.answer, t.acceptedAnswers, t.matchedAnswerIndex);
+  cancelTossupAnswerReveal();
+  tossupAnswerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(t.answer, t.acceptedAnswers, t.matchedAnswerIndex));
   answerCardEl.dataset.verdict = verdict;
   ppSlotEl.innerHTML = '';
 
@@ -2073,11 +2246,28 @@ function scrollAnswerIntoView () {
 }
 
 // ── Bonus Handling (Dynamic Part Chips + Unified Morph Bar) ─────────────────
+function stopBonusChoiceReveal () {
+  if (bonusChoiceRevealFrame) window.cancelAnimationFrame(bonusChoiceRevealFrame);
+  bonusChoiceRevealFrame = 0;
+  bonusChoiceRevealToken++;
+}
+
+function cancelBonusTextReveals () {
+  bonusQuestionReveal?.cancel();
+  bonusQuestionReveal = null;
+  bonusAnswerReveal?.cancel();
+  bonusAnswerReveal = null;
+}
+
+function revealBonusAnswerHTML (html) {
+  bonusAnswerReveal?.cancel();
+  bonusAnswerReveal = revealHTML(bonusAnswerEl, html);
+}
+
 function hideBonusSection () {
   stopBonusTimer();
-  clearTimeout(bonusChoiceRevealTimer);
-  bonusChoiceRevealTimer = null;
-  bonusChoiceRevealToken++;
+  stopBonusChoiceReveal();
+  cancelBonusTextReveals();
   setReveal(bonusRevealWrapEl, false);
   setReveal(bonusAnswerRevealEl, false);
   bonusAnswerEl.textContent = '';
@@ -2194,17 +2384,18 @@ function showBonusPart () {
   bonusProgressEl.textContent = `(B${partNum} of ${currentBonus.parts.length})`;
   const partText = currentBonus.parts[currentBonusPart];
   const partDisplay = presentQuestion(partText, partText);
-  bonusQuestionEl.textContent = `B${partNum}: ${partDisplay.stem}`;
+  stopBonusChoiceReveal();
+  cancelBonusTextReveals();
+  bonusQuestionReveal = revealPlainText(bonusQuestionEl, `B${partNum}: ${partDisplay.stem}`, {
+    durationMs: revealDurationMs(String(partDisplay.stem || '').length + 6, { perChar: 10, max: 900 })
+  });
   bonusAnswerEl.textContent = '';
   setReveal(bonusAnswerRevealEl, false);
   const partChoices = partDisplay.choices.length > 0
     ? partDisplay.choices
     : (currentBonus.parts.length === 1 && Array.isArray(currentBonus.choices) ? currentBonus.choices : []);
   const placeholder = answerPlaceholderFor(partText, currentBonus.category, { bonus: true, partNum });
-
-  clearTimeout(bonusChoiceRevealTimer);
-  bonusChoiceRevealTimer = null;
-  const revealToken = ++bonusChoiceRevealToken;
+  const revealToken = bonusChoiceRevealToken;
 
   function beginAnswering () {
     if (revealToken !== bonusChoiceRevealToken || !currentBonus) return;
@@ -2228,27 +2419,64 @@ function showBonusPart () {
     return;
   }
 
-  // Multiple-choice bonus: show choices one by one as part of reading the
-  // question. No choice is pickable and the clock does not start until all
-  // choices have appeared.
+  // Multiple-choice bonus: type the choices in order at a steady character
+  // rate that ends at the same moment the old one-by-one reveal did. No choice
+  // is pickable and the answer clock still starts only after all are shown.
   bonusChoiceList.set(partChoices, false, { visibleCount: 0 });
+  const choiceDelayMs = (choice) => Math.max(350, Math.min(900, 250 + String(choice.text || '').length * 20));
+  const totalMs = 300 + partChoices.slice(0, -1).reduce((sum, choice) => sum + choiceDelayMs(choice), 0);
+  const totalChars = partChoices.reduce((sum, choice) => sum + String(choice.text || '').length, 0);
+  const startAt = performance.now();
+  const reduced = prefersReducedMotion();
+  let shownChoices = 0;
   setBarPhase('bonus-reveal-choices');
   scrollBonusIntoView();
-  let shown = 0;
-  const revealNext = () => {
+
+  function showAllChoices () {
+    for (let i = 0; i < partChoices.length; i++) {
+      bonusChoiceList.setChoiceChars(i, String(partChoices[i].text || '').length);
+    }
+    if (shownChoices < partChoices.length) {
+      shownChoices = partChoices.length;
+      bonusChoiceList.setVisibleCount(shownChoices);
+    }
+  }
+
+  function tickChoices (now) {
+    bonusChoiceRevealFrame = 0;
     if (revealToken !== bonusChoiceRevealToken || !currentBonus) return;
-    shown++;
-    bonusChoiceList.setVisibleCount(shown);
-    if (shown >= partChoices.length) {
-      bonusChoiceRevealTimer = null;
+    const elapsed = now - startAt;
+    if (reduced) {
+      if (shownChoices < partChoices.length) showAllChoices();
+      if (elapsed >= totalMs) beginAnswering();
+      else bonusChoiceRevealFrame = window.requestAnimationFrame(tickChoices);
+      return;
+    }
+    const due = Math.min(totalChars, Math.max(0, Math.floor((elapsed / totalMs) * totalChars)));
+    let remaining = due;
+    for (let i = 0; i < partChoices.length; i++) {
+      const length = String(partChoices[i].text || '').length;
+      const chars = Math.min(length, remaining);
+      remaining -= chars;
+      if (chars > 0) {
+        if (i >= shownChoices) {
+          for (let k = shownChoices; k <= i; k++) bonusChoiceList.setChoiceChars(k, 0);
+          shownChoices = i + 1;
+          bonusChoiceList.setVisibleCount(shownChoices);
+        }
+        bonusChoiceList.setChoiceChars(i, chars);
+      }
+      if (remaining <= 0) break;
+    }
+    if (elapsed >= totalMs) {
+      showAllChoices();
       beginAnswering();
       return;
     }
-    const choice = partChoices[shown - 1];
-    const delay = Math.max(350, Math.min(900, 250 + String(choice.text || '').length * 20));
-    bonusChoiceRevealTimer = window.setTimeout(revealNext, delay);
-  };
-  bonusChoiceRevealTimer = window.setTimeout(revealNext, 300);
+    bonusChoiceRevealFrame = window.requestAnimationFrame(tickChoices);
+  }
+
+  bonusChoiceRevealFrame = window.requestAnimationFrame(tickChoices);
 }
 
 async function giveBonusAnswer (givenAnswer) {
@@ -2334,7 +2562,8 @@ function revealBonusAnswer (wasCorrect, { timeUp = false } = {}) {
         ? ' <span class="badge bg-success ms-1">Correct</span>'
         : ' <span class="badge bg-danger ms-1">Incorrect</span>';
   }
-  bonusAnswerEl.innerHTML = html;
+  stopBonusChoiceReveal();
+  revealBonusAnswerHTML(html);
   setReveal(bonusAnswerRevealEl, true);
   scrollBonusIntoView();
 
@@ -2370,9 +2599,9 @@ function markBonusPart (wasCorrect) {
   renderBonusPartChips();
 
   const answer = currentBonus.answers[currentBonusPart];
-  bonusAnswerEl.innerHTML = `ANSWER: <strong>${bonusPartAnswer(answer)}</strong>` + (wasCorrect
+  revealBonusAnswerHTML(`ANSWER: <strong>${bonusPartAnswer(answer)}</strong>` + (wasCorrect
     ? ' <span class="badge bg-success ms-1">Correct</span>'
-    : ' <span class="badge bg-danger ms-1">Incorrect</span>');
+    : ' <span class="badge bg-danger ms-1">Incorrect</span>'));
 
   const isLastPart = currentBonusPart >= currentBonus.parts.length - 1;
   if (isLastPart) {

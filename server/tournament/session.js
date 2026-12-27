@@ -190,7 +190,7 @@ export class RoundSession {
     const bonus = this.phase === 'bonus-reading' || this.phase === 'bonus-answering';
     this.send(this.questionStartMessage(bonus));
     for (let i = 0; i < this.wordIndex; i++) {
-      this.send({ type: 'word', word: this.words[i], index: i });
+      this.send({ type: 'word', word: this.words[i], index: i, instant: true });
     }
     const seconds = this.secondsLeft();
     if (this.phase === 'buzz-window') this.send({ type: 'reading-done', kind: 'tossup', seconds });
@@ -208,6 +208,7 @@ export class RoundSession {
       message.bonusCount = this.questions[this.index].boni.length;
     }
     message.totalWords = this.words.length;
+    message.readingSpeed = this.settings.readingSpeed;
     return message;
   }
 

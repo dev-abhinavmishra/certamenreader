@@ -8,6 +8,7 @@ import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { levelLabel } from '../utilities/levels.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { escapeHTML, formatAnswerReveal, removeParentheses } from '../utilities/strings.js';
+import { createStreamTyper, wordDelayMs, revealHTML } from '../utilities/text-reveal.js';
 import {
   flipLayout,
   nudgeElement,
@@ -193,34 +194,48 @@ function ensureQuestionElement () {
 
 renderLoading(questionStageEl, 'stage', 1, { slowText: 'Connecting to team room…' });
 
-// ── Typewriter Queue ────────────────────────────────────────────────────────
-const typewriter = { queue: [], timer: null };
+// ── Smooth Typewriter ───────────────────────────────────────────────────────
+// Words arrive from the server; each is typed character by character over the
+// same delay the server waits before the next word.
+const typewriter = createStreamTyper(() => ensureQuestionElement());
+let answerReveal = null;
 
-function typeText (text) {
-  typewriter.queue.push(...text);
-  if (typewriter.timer === null) typeNextLetters();
+function readingSpeedValue () {
+  const value = Number(document.getElementById('reading-speed')?.value);
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 50;
 }
 
-function typeNextLetters () {
-  if (typewriter.queue.length === 0) {
-    typewriter.timer = null;
+function typeWord (word) {
+  const value = String(word ?? '');
+  if (value === '(#)') {
+    typewriter.flush();
+    typewriter.enqueue('(#) ', { instant: true });
     return;
   }
-  const count = Math.max(1, Math.ceil(typewriter.queue.length / 12));
-  const qEl = ensureQuestionElement();
-  for (const ch of typewriter.queue.splice(0, count)) {
-    const span = document.createElement('span');
-    span.className = 'letter-token';
-    span.textContent = ch;
-    qEl.appendChild(span);
+  if (value.includes(' ')) {
+    // A reconnected client gets every word already read in one message.
+    typewriter.enqueue(value + ' ', { instant: true });
+    return;
   }
-  typewriter.timer = setTimeout(typeNextLetters, 18);
+  typewriter.enqueue(value + ' ', { durationMs: wordDelayMs(value, readingSpeedValue()) });
 }
 
 function resetTypewriter () {
-  clearTimeout(typewriter.timer);
-  typewriter.timer = null;
-  typewriter.queue = [];
+  typewriter.reset();
+}
+
+function finishTypewriter () {
+  typewriter.flush();
+}
+
+function cancelAnswerReveal () {
+  answerReveal?.cancel();
+  answerReveal = null;
+}
+
+function finishAnswerReveal () {
+  answerReveal?.finish();
+  answerReveal = null;
 }
 
 // ── Rendering: Teams, Header & Morphing Buzz Bar ────────────────────────────
@@ -864,6 +879,7 @@ socket.addEventListener('message', (event) => {
 
     case 'buzz': {
       clearTimeout(state.buzzPendingTimer);
+      finishTypewriter();
       state.lastAnswerTimerMax = 50;
       state.activeBuzzer = {
         userId: data.userId,
@@ -943,7 +959,8 @@ socket.addEventListener('message', (event) => {
       state.lockedTeams.clear();
       ensureQuestionElement().innerHTML = data.question;
       answerEl.dataset.rawAnswer = data.answer;
-      answerEl.innerHTML = 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex);
+      cancelAnswerReveal();
+      answerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex));
       setReveal(answerRevealEl, true);
       renderTeams();
       setBarPhase('resolved');
@@ -951,13 +968,15 @@ socket.addEventListener('message', (event) => {
     }
 
     case 'update-question': {
-      if (typeof data.word === 'string') typeText(data.word + ' ');
+      if (typeof data.word === 'string') typeWord(data.word);
       break;
     }
 
     case 'start':
     case 'next':
     case 'skip': {
+      finishTypewriter();
+      finishAnswerReveal();
       if (data.type !== 'start' && state.tossup && Object.keys(state.tossup).length > 0 && questionEl?.innerHTML) {
         state.tossup.question = questionEl.innerHTML;
         state.tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
@@ -967,6 +986,7 @@ socket.addEventListener('message', (event) => {
         window.requestAnimationFrame(() => railTabsSeg.sync(true));
       }
 
+      cancelAnswerReveal();
       state.tossup = data.tossup || {};
       state.lockedTeams.clear();
       state.activeBuzzer = null;
