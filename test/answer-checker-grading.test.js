@@ -760,4 +760,163 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
       accepts('AN ELECTRON PAIR (ACCEPT: ELECTRONS)', 'electrons', REGULAR);
     });
   });
+
+  mocha.describe('real typing styles with real packet answers (regular stays lenient, strict stays exact)', () => {
+    const data = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../data/nsb-sample-packets.json.gz', import.meta.url))));
+    const bankLines = new Set();
+    for (const set of data.sets) {
+      for (const packet of set.packets || []) {
+        for (const raw of [...(packet.tossups || []), ...(packet.bonuses || [])]) {
+          if (raw.a && raw.t !== 'multiple-choice') bankLines.add(String(raw.a).trim());
+        }
+      }
+    }
+    const hasLine = line => bankLines.has(line);
+
+    const phenotype = 'PHENOTYPE';
+    const brownDwarfs = 'BROWN DWARFS';
+    const eighteenThousand = '18,000';
+    const xray = 'X-RAY';
+    const betaCarotene = 'BETA-CAROTENE';
+    const midAtlantic = 'MID-ATLANTIC RIDGE';
+    const newtons = '784 NEWTONS (must give units)';
+    const kilometers = '50 KILOMETERS';
+    const kmPerSecond = '400 KM/S';
+    const acceleration = '50 METERS PER SECOND SQUARED (ACCEPT: 50 METERS PER SECOND PER SECOND) (Solution: A = F/M; A = 500/10; A = 50m/sec 2 )';
+    const milesPerSecond = '11 KILOMETERS PER SECOND (ACCEPT 7 MILES PER SECOND)';
+    const thousand = '1000';
+    const thousandAlt = '1,000 (ACCEPT: 1 × 10 3 )';
+    const three = '3';
+    const half = '0.5';
+    const plusThree = '+3 (ACCEPT: THREE PLUS)';
+    const sodium = 'SODIUM (ACCEPT: Na +)';
+    const protons = 'PROTONS (ACCEPT: H+)';
+    const oneHalfAlt = '1/2 (ACCEPT: 0.5)';
+    const oneHalf = '1/2';
+    const sulfuric = 'SULFURIC ACID (ACCEPT: H2SO4)';
+    const formula = 'C6H11N2O';
+    const strontium = 'Sr(NO2)2';
+    const bicarbonate = 'NaHCO3';
+    const seaIce = 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE FASTER';
+    const greaterThan = 'GREATER THAN';
+    const glass = 'GLASS';
+    const species = 'SPECIES';
+    const fungi = 'FUNGI';
+    const carbonDioxide = 'CARBON DIOXIDE (CO2)';
+    const planets = 'MARS AND JUPITER (in any order)';
+
+    mocha.it('finds the real packet lines used below', () => {
+      for (const line of [phenotype, brownDwarfs, eighteenThousand, xray, betaCarotene, midAtlantic, newtons, kilometers, kmPerSecond, acceleration, milesPerSecond, thousand, thousandAlt, three, half, plusThree, sodium, protons, oneHalfAlt, oneHalf, sulfuric, formula, strontium, bicarbonate, seaIce, greaterThan, glass, species, fungi, carbonDioxide, planets]) {
+        assert.isTrue(hasLine(line), `expected sample bank to contain "${line}"`);
+      }
+    });
+
+    mocha.it('ignores case, trailing punctuation and comma or hyphen punctuation the player leaves out', () => {
+      accepts(phenotype, 'phenotype', REGULAR);
+      accepts(phenotype, 'PHENOTYPE', REGULAR);
+      accepts(phenotype, 'phenotype.', REGULAR);
+      accepts(phenotype, 'phenotype?', REGULAR);
+      accepts(brownDwarfs, 'brown dwarfs', REGULAR);
+      accepts(eighteenThousand, '18000', REGULAR);
+      accepts(eighteenThousand, '18000.', REGULAR);
+      accepts(eighteenThousand, '18000?', REGULAR);
+      accepts(eighteenThousand, '18,000.', REGULAR);
+      accepts(xray, 'x ray', REGULAR);
+      accepts(xray, 'xray', REGULAR);
+      accepts(xray, 'XRAY', REGULAR);
+      accepts(betaCarotene, 'beta carotene', REGULAR);
+      accepts(betaCarotene, 'betacarotene', REGULAR);
+      accepts(midAtlantic, 'mid atlantic ridge', REGULAR);
+      accepts(midAtlantic, 'midatlantic ridge', REGULAR);
+    });
+
+    mocha.it('accepts extra spaces before units, and km only when the official answer uses km', () => {
+      accepts(newtons, '784  newtons', REGULAR);
+      accepts(newtons, '784   N', REGULAR);
+      accepts(newtons, '784 N.', REGULAR);
+      accepts(newtons, '784 N?', REGULAR);
+      accepts(kilometers, '50 kilometers', REGULAR);
+      accepts(kmPerSecond, '400 km/s', REGULAR);
+      accepts(milesPerSecond, '7 miles per second', REGULAR);
+      // No packet line lists KILOMETERS with ALSO ACCEPT: KM, so km is not
+      // accepted for a spelled-out KILOMETERS answer.
+      rejects(kilometers, '50 km', REGULAR);
+      rejects(milesPerSecond, '11 km/s', REGULAR);
+      rejects(newtons, '784 joules', REGULAR);
+      rejects(acceleration, '50 m/s', REGULAR);
+    });
+
+    mocha.it('accepts scientific notation, decimal and signed forms typed in a hurry', () => {
+      for (const given of ['x10^3', 'X10^3', '10^3', '1e3']) accepts(thousand, given, REGULAR);
+      for (const given of ['1000', 'x10^3', '10^3', '1e3']) accepts(thousandAlt, given, REGULAR);
+      accepts(three, '3.0', REGULAR);
+      accepts(three, '3.', REGULAR);
+      accepts(three, '3?', REGULAR);
+      accepts(half, '.5', REGULAR);
+      accepts(half, '.5.', REGULAR);
+      accepts(half, '.5?', REGULAR);
+      accepts(three, '+3', REGULAR);
+      accepts(plusThree, '+3', REGULAR);
+      accepts(plusThree, 'three plus', REGULAR);
+    });
+
+    mocha.it('accepts charges after the symbol, fractions in words or digits, and formulas without subscripts', () => {
+      accepts(sodium, 'Na+', REGULAR);
+      accepts(sodium, 'na+', REGULAR);
+      accepts(protons, 'H+', REGULAR);
+      accepts(protons, 'H +', REGULAR);
+      accepts(oneHalfAlt, '1/2', REGULAR);
+      accepts(oneHalfAlt, 'one half', REGULAR);
+      accepts(oneHalfAlt, 'one-half', REGULAR);
+      accepts(oneHalf, 'one half', REGULAR);
+      accepts(sulfuric, 'H2SO4', REGULAR);
+      accepts(sulfuric, 'h2so4', REGULAR);
+      accepts(sulfuric, 'sulfuric acid', REGULAR);
+      accepts(formula, 'c6h11n2o', REGULAR);
+      accepts(strontium, 'sr(no2)2', REGULAR);
+      accepts(bicarbonate, 'nahco3', REGULAR);
+      // Unicode-subscript form is not in the sample packet lines, but a typed
+      // plain-digit formula must match the same official formula.
+      accepts('H₂SO₄', 'H2SO4', REGULAR);
+      accepts('H₂SO₄', 'H2SO4', STRICT);
+    });
+
+    mocha.it('rejects near misses: wrong unit, missing qualifier, meaning-changing number words, first word only, wrong item and swapped formula digits', () => {
+      rejects(newtons, '784 joules', REGULAR);
+      rejects(acceleration, '50 m/s', REGULAR);
+      rejects(seaIce, 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE', REGULAR);
+      rejects(greaterThan, 'greater', REGULAR);
+      rejects(glass, 'glasses', REGULAR);
+      rejects(species, 'specie', REGULAR);
+      rejects(fungi, 'fungus', REGULAR);
+      rejects(brownDwarfs, 'brown', REGULAR);
+      rejects(carbonDioxide, 'carbon', REGULAR);
+      rejects(planets, 'MARS AND VENUS', REGULAR);
+      rejects(planets, 'SATURN AND JUPITER', REGULAR);
+      rejects(protons, 'H', REGULAR);
+      accepts(planets, 'JUPITER AND MARS', REGULAR);
+      rejects(sulfuric, 'H4SO2', REGULAR);
+      rejects(sulfuric, 'H2OS4', REGULAR);
+      rejects(formula, 'C2H11N6O', REGULAR);
+    });
+
+    mocha.it('keeps strict mode exact: typed numeric forms outside official text still fail', () => {
+      rejects(three, '3.0', STRICT);
+      rejects(half, '.5', STRICT);
+      rejects(three, '+3', STRICT);
+      rejects(thousand, 'x10^3', STRICT);
+      rejects(thousand, '10^3', STRICT);
+      rejects(thousand, '1e3', STRICT);
+      rejects(oneHalfAlt, 'one half', STRICT);
+      rejects(oneHalfAlt, 'one-half', STRICT);
+      rejects(eighteenThousand, '18000', STRICT);
+      rejects(kilometers, '50 km', STRICT);
+      rejects(sodium, 'Na+', STRICT);
+      rejects(sulfuric, 'H4SO2', STRICT);
+      accepts(phenotype, 'phenotype', STRICT);
+      accepts(kilometers, '50 kilometers', STRICT);
+      accepts(sodium, 'Na +', STRICT);
+      accepts(plusThree, '+3', STRICT);
+    });
+  });
 });

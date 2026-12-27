@@ -1013,6 +1013,177 @@ for (const item of auditItems) {
   }
 }
 
+// ── Typing styles: how players type correct answers in a short window ────────
+// Each line below is a real official answer from the packet data. The same
+// section also checks near misses that regular mode must keep out.
+const typingSpecs = [
+  { line: 'PHENOTYPE', cases: [
+    ['should-pass', 'typing-case', 'phenotype'],
+    ['should-pass', 'typing-case', 'PHENOTYPE'],
+    ['should-pass', 'typing-trailing-punct', 'phenotype.'],
+    ['should-pass', 'typing-trailing-punct', 'phenotype?']
+  ] },
+  { line: 'BROWN DWARFS', cases: [
+    ['should-pass', 'typing-case', 'brown dwarfs'],
+    ['should-pass', 'typing-case', 'BROWN DWARFS'],
+    ['should-fail', 'typing-first-word', 'brown']
+  ] },
+  { line: '18,000', cases: [
+    ['should-pass', 'typing-punctuation', '18000'],
+    ['should-pass', 'typing-trailing-punct', '18000.'],
+    ['should-pass', 'typing-trailing-punct', '18000?'],
+    ['should-pass', 'typing-trailing-punct', '18,000.']
+  ] },
+  { line: 'X-RAY', cases: [
+    ['should-pass', 'typing-punctuation', 'x ray'],
+    ['should-pass', 'typing-punctuation', 'xray'],
+    ['should-pass', 'typing-punctuation', 'XRAY']
+  ] },
+  { line: 'BETA-CAROTENE', cases: [
+    ['should-pass', 'typing-punctuation', 'beta carotene'],
+    ['should-pass', 'typing-punctuation', 'betacarotene']
+  ] },
+  { line: 'MID-ATLANTIC RIDGE', cases: [
+    ['should-pass', 'typing-punctuation', 'mid atlantic ridge'],
+    ['should-pass', 'typing-punctuation', 'midatlantic ridge']
+  ] },
+  { line: '784 NEWTONS (must give units)', cases: [
+    ['should-pass', 'typing-spacing', '784  newtons'],
+    ['should-pass', 'typing-spacing', '784   N'],
+    ['should-pass', 'typing-trailing-punct', '784 N.'],
+    ['should-pass', 'typing-trailing-punct', '784 N?'],
+    ['should-fail', 'typing-wrong-unit', '784 joules']
+  ] },
+  { line: '50 KILOMETERS', cases: [
+    ['should-pass', 'typing-case', '50 kilometers'],
+    ['should-fail', 'typing-km-unlisted', '50 km']
+  ] },
+  { line: '400 KM/S', cases: [
+    ['should-pass', 'typing-km-official', '400 km/s']
+  ] },
+  { line: '11 KILOMETERS PER SECOND (ACCEPT 7 MILES PER SECOND)', cases: [
+    ['should-pass', 'typing-case', '7 miles per second'],
+    ['should-fail', 'typing-km-unlisted', '11 km/s']
+  ] },
+  { line: '1000', cases: [
+    ['should-pass', 'typing-scientific', 'x10^3'],
+    ['should-pass', 'typing-scientific', 'X10^3'],
+    ['should-pass', 'typing-scientific', '10^3'],
+    ['should-pass', 'typing-scientific', '1e3']
+  ] },
+  { line: '1,000 (ACCEPT: 1 × 10 3 )', cases: [
+    ['should-pass', 'typing-scientific', '1000'],
+    ['should-pass', 'typing-scientific', 'x10^3'],
+    ['should-pass', 'typing-scientific', '10^3'],
+    ['should-pass', 'typing-scientific', '1e3']
+  ] },
+  { line: '3', cases: [
+    ['should-pass', 'typing-decimal', '3.0'],
+    ['should-pass', 'typing-sign', '+3'],
+    ['should-pass', 'typing-trailing-punct', '3.'],
+    ['should-pass', 'typing-trailing-punct', '3?']
+  ] },
+  { line: '0.5', cases: [
+    ['should-pass', 'typing-decimal', '.5'],
+    ['should-pass', 'typing-trailing-punct', '.5.'],
+    ['should-pass', 'typing-trailing-punct', '.5?']
+  ] },
+  { line: '+3 (ACCEPT: THREE PLUS)', cases: [
+    ['should-pass', 'typing-sign', '+3'],
+    ['should-pass', 'typing-sign', 'three plus']
+  ] },
+  { line: 'SODIUM (ACCEPT: Na +)', cases: [
+    ['should-pass', 'typing-ion', 'Na+'],
+    ['should-pass', 'typing-ion', 'na+']
+  ] },
+  { line: 'PROTONS (ACCEPT: H+)', cases: [
+    ['should-pass', 'typing-ion', 'H+'],
+    ['should-fail', 'typing-missing-charge', 'H']
+  ] },
+  { line: '1/2 (ACCEPT: 0.5)', cases: [
+    ['should-pass', 'typing-fraction', '1/2'],
+    ['should-pass', 'typing-fraction', 'one half'],
+    ['should-pass', 'typing-fraction', 'one-half']
+  ] },
+  { line: '1/2', cases: [
+    ['should-pass', 'typing-fraction', 'one half']
+  ] },
+  { line: 'SULFURIC ACID (ACCEPT: H2SO4)', cases: [
+    ['should-pass', 'typing-formula', 'H2SO4'],
+    ['should-pass', 'typing-formula', 'h2so4'],
+    ['should-pass', 'typing-formula', 'sulfuric acid'],
+    ['should-fail', 'typing-wrong-formula', 'H4SO2'],
+    ['should-fail', 'typing-wrong-formula', 'H2OS4']
+  ] },
+  { line: 'C6H11N2O', cases: [
+    ['should-pass', 'typing-formula', 'c6h11n2o'],
+    ['should-fail', 'typing-wrong-formula', 'C2H11N6O']
+  ] },
+  { line: 'Sr(NO2)2', cases: [
+    ['should-pass', 'typing-formula', 'sr(no2)2']
+  ] },
+  { line: 'NaHCO3', cases: [
+    ['should-pass', 'typing-formula', 'nahco3']
+  ] },
+  { line: 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE FASTER', cases: [
+    ['should-fail', 'typing-missing-qualifier', 'SEA ICE WITH AN UNEVEN SURFACE WILL MOVE']
+  ] },
+  { line: 'GREATER THAN', cases: [
+    ['should-fail', 'typing-missing-qualifier', 'greater']
+  ] },
+  { line: 'GLASS', cases: [
+    ['should-fail', 'typing-number-meaning', 'glasses']
+  ] },
+  { line: 'SPECIES', cases: [
+    ['should-fail', 'typing-number-meaning', 'specie']
+  ] },
+  { line: 'FUNGI', cases: [
+    ['should-pass', 'typing-case', 'fungi'],
+    ['should-fail', 'typing-number-meaning', 'fungus']
+  ] },
+  { line: 'CARBON DIOXIDE (CO2)', cases: [
+    ['should-fail', 'typing-first-word', 'carbon']
+  ] },
+  { line: 'MARS AND JUPITER (in any order)', cases: [
+    ['should-fail', 'typing-unordered-wrong-item', 'MARS AND VENUS'],
+    ['should-fail', 'typing-unordered-wrong-item', 'SATURN AND JUPITER']
+  ] },
+  { line: '50 METERS PER SECOND SQUARED (ACCEPT: 50 METERS PER SECOND PER SECOND) (Solution: A = F/M; A = 500/10; A = 50m/sec 2 )', cases: [
+    ['should-fail', 'typing-wrong-unit', '50 m/s']
+  ] }
+];
+
+const itemByLine = new Map();
+for (const item of allItems) {
+  if (!itemByLine.has(item.answerline)) itemByLine.set(item.answerline, item);
+}
+const typingResults = [];
+for (const spec of typingSpecs) {
+  const item = itemByLine.get(spec.line);
+  if (!item) throw new Error(`Typing audit line not found in packet data: ${spec.line}`);
+  for (const [category, kind, given] of spec.cases) {
+    const res = checkAnswer(item.answerline, given, {
+      category: item.category,
+      question: item.question,
+      gradingMode: 'regular'
+    });
+    const row = {
+      category,
+      kind,
+      mode: 'regular',
+      answerline: item.answerline,
+      given,
+      itemId: item.id,
+      subject: item.category,
+      year: item.year,
+      accepted: res.directive === 'accept',
+      directive: res.directive
+    };
+    typingResults.push(row);
+    results.push(row);
+  }
+}
+
 function summarize (list, category, kindFilter) {
   const rows = new Map();
   for (const r of list) {
@@ -1078,6 +1249,11 @@ const failRows = summarize(results, 'should-fail');
 printTable('SHOULD PASS — regular mode', 'A correct student answer must be accepted.', passRows, 'should-pass');
 printTable('SHOULD PASS — strict mode (official answer + ALSO ACCEPT only)', 'The official answer and its official alternates must pass in both modes.', strictRows, 'should-pass');
 printTable('SHOULD FAIL — regular mode', 'A wrong answer must not be accepted (lower false-accept is better).', failRows, 'should-fail');
+
+const typingPassRows = summarize(typingResults, 'should-pass');
+const typingFailRows = summarize(typingResults, 'should-fail');
+printTable('TYPING STYLES — real official answers (regular mode)', 'Everyday typed forms that should pass.', typingPassRows, 'should-pass');
+printTable('TYPING STYLES — near misses (regular mode)', 'Wrong typed forms that must fail.', typingFailRows, 'should-fail');
 
 const passTotal = passRows.reduce((a, r) => a + r.total, 0);
 const passHit = passRows.reduce((a, r) => a + r.accepted, 0);
