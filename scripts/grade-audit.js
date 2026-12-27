@@ -624,6 +624,12 @@ function generateCases (item) {
     } else {
       wrong = Number((numeric + (numeric >= 1 ? 1 : Math.max(0.1, Math.abs(numeric)))).toPrecision(6));
     }
+    // Stay outside the checker's relative numeric tolerance (1e-9 * scale),
+    // so a generated wrong number is clearly wrong for large integers too.
+    if (Math.abs(wrong - numeric) <= 1e-9 * Math.max(Math.abs(numeric), Math.abs(wrong))) {
+      const step = Math.max(1, Math.ceil(Math.abs(numeric) * 1e-8));
+      wrong = numeric >= 0 ? numeric - step - 1 : numeric + step + 1;
+    }
     if (wrong !== numeric) {
       const suffix = mainTrim.match(/^[+-]?\d*(?:\.\d+)?\s*(.*)$/);
       const tail = suffix ? suffix[1] : '';
@@ -929,7 +935,7 @@ function generateCases (item) {
   if (list && list.length >= 2) {
     for (let i = 0; i < list.length; i++) {
       const remaining = list.filter((_, j) => j !== i).join(', ');
-      if (remaining && !isLegit(remaining)) add('should-fail', 'missing-item', remaining);
+      if (remaining && !isLegit(remaining) && !nearOfficial(remaining)) add('should-fail', 'missing-item', remaining);
     }
     if (parsed.anyOrder !== true && list.length >= 2) {
       const reversedItems = list.slice().reverse();
@@ -951,7 +957,7 @@ function generateCases (item) {
   const shortEnough = mainWords.length >= 2 || main.trim().length >= 4;
   if (shortEnough) {
     for (const given of ['x', 'a', 'the', 'it', 'of']) {
-      if (normKey(given) !== normKey(main)) add('should-fail', 'one-letter-stopword', given);
+      if (normKey(given) !== normKey(main) && !isLegit(given)) add('should-fail', 'one-letter-stopword', given);
     }
   }
 

@@ -19,7 +19,8 @@
         "db:pull": "node tools/pull-db.js",
         "questions:add": "node tools/add-questions.js",
         "questions:push": "node tools/push-new-sets.js",
-        "grade:audit": "node scripts/grade-audit.js"
+        "grade:audit": "node scripts/grade-audit.js",
+    "packets:audit": "node scripts/packet-quality-report.js"
     },
     "dependencies": {
         "@google-cloud/storage": "^9.1.0",
