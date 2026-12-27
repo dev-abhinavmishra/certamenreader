@@ -182,6 +182,7 @@ const state = {
   lastAnswerTimerMax: 50
 };
 let bonusState = null; // { ownerId, ownerName, team, bonus, question, phase, result }
+let resolvedBonusKey = null;
 
 function ensureQuestionElement () {
   clearLoadingTimer(questionStageEl);
@@ -745,8 +746,28 @@ function bonusOtherLabel () {
   return `${team || bonusState?.ownerName || 'The other side'} is answering the bonus…`;
 }
 
+function bonusHistoryKey (b) {
+  return String(b?._id || b?.number || b?.question || '');
+}
+
+function recordRoomBonus (data, b, { fromState = false } = {}) {
+  // Only the player who gave the bonus answer records it. A reconnected client
+  // gets a resolved bonus-state after the header already includes the score.
+  if (fromState || data.userId !== USER_ID) return;
+  const partsCount = Number.isInteger(b?.partsCount) && b.partsCount > 0 ? b.partsCount : 1;
+  const pointsPerPart = new Array(partsCount).fill(0);
+  pointsPerPart[0] = Math.max(0, Number(data.score) || 0);
+  const t = state.tossup || {};
+  questionStats.recordBonus({
+    ...b,
+    tossupNumber: b?.tossupNumber ?? t.number ?? t.questionNumber,
+    packetNumber: b?.packetNumber ?? t.packet?.number ?? t.packetNumber
+  }, pointsPerPart);
+}
+
 function socketOnBonusStart (data) {
   const b = data.bonus || {};
+  resolvedBonusKey = null;
   bonusState = {
     ownerId: data.ownerId,
     ownerName: data.ownerName || state.players[data.ownerId]?.username || 'Player',
@@ -784,12 +805,14 @@ function socketOnBonusAnswering (data) {
   }
 }
 
-function socketOnBonusAnswer (data) {
+function socketOnBonusAnswer (data, opts = {}) {
   if (!bonusState) return;
   finishTypewriter();
   clearTimerDisplay();
   const b = data.bonus || bonusState.bonus || {};
-  if (data.score > 0 && state.players[data.userId]) {
+  const key = bonusHistoryKey(b);
+  const alreadyResolved = resolvedBonusKey === key;
+  if (!alreadyResolved && !opts.fromState && data.score > 0 && state.players[data.userId]) {
     state.players[data.userId].points = (state.players[data.userId].points || 0) + data.score;
   }
   renderTeams();
@@ -803,13 +826,17 @@ function socketOnBonusAnswer (data) {
   const who = data.username || bonusState.ownerName || 'Player';
   const tag = data.directive === 'accept' ? `+${data.score}` : (data.timeout ? 'Time' : 'Incorrect');
   verdictPillEl.textContent = `Bonus · ${who}${data.givenAnswer ? `: “${data.givenAnswer}”` : ''} · ${tag}`;
-  logEvent(data.directive === 'accept'
-    ? `${who} answered the bonus correctly (+${data.score})`
-    : data.timeout ? `${who} ran out of time on the bonus` : `${who} answered the bonus incorrectly`);
-  logBonusHistory(data);
-  if (audio.soundEffects && (data.userId === USER_ID || isBonusOwner())) {
-    if (data.directive === 'accept') audio.correct.play();
-    else audio.incorrect.play();
+  if (!alreadyResolved) {
+    resolvedBonusKey = key;
+    logEvent(data.directive === 'accept'
+      ? `${who} answered the bonus correctly (+${data.score})`
+      : data.timeout ? `${who} ran out of time on the bonus` : `${who} answered the bonus incorrectly`);
+    logBonusHistory(data);
+    recordRoomBonus(data, b, opts);
+    if (audio.soundEffects && (data.userId === USER_ID || isBonusOwner())) {
+      if (data.directive === 'accept') audio.correct.play();
+      else audio.incorrect.play();
+    }
   }
   bonusState.phase = 'resolved';
   bonusState.result = data;
@@ -837,7 +864,7 @@ function socketOnBonusState (data) {
     if (isBonusOwner()) setBarPhase('bonus-answering', { placeholder: 'Bonus answer…' });
     else setBarPhase('bonus-other', { text: bonusOtherLabel() });
   } else if (data.phase === 'resolved' && data.result) {
-    socketOnBonusAnswer({ ...data.result, bonus: b });
+    socketOnBonusAnswer({ ...data.result, bonus: b }, { fromState: true });
   }
 }
 
@@ -1254,6 +1281,7 @@ socket.addEventListener('message', (event) => {
       state.lockedTeams.clear();
       state.activeBuzzer = null;
       bonusState = null;
+      resolvedBonusKey = null;
       state.lastQuestionVerdict = null;
       state.isPaused = false;
       resetTypewriter();

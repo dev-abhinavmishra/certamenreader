@@ -214,6 +214,7 @@ let barPhase = 'connecting';
 let buzzPendingTimer = null;
 let lastAnswerTimerMax = 50; // tenths (5.0s)
 let bonusState = null; // { ownerId, ownerName, bonus, question, phase, result }
+let resolvedBonusKey = null;
 
 function normalizeSetNames (value) {
   if (Array.isArray(value)) {
@@ -1556,8 +1557,27 @@ function bonusOtherLabel () {
   return `${name} has the bonus and is answering…`;
 }
 
+function bonusHistoryKey (b) {
+  return String(b?._id || b?.number || b?.question || '');
+}
+
+function recordRoomBonus (data, b, { fromState = false } = {}) {
+  // Only the player who gave the bonus answer records it. A reconnected client
+  // gets a resolved bonus-state after the header already includes the score.
+  if (fromState || data.userId !== USER_ID) return;
+  const partsCount = Number.isInteger(b?.partsCount) && b.partsCount > 0 ? b.partsCount : 1;
+  const pointsPerPart = new Array(partsCount).fill(0);
+  pointsPerPart[0] = Math.max(0, Number(data.score) || 0);
+  questionStats.recordBonus({
+    ...b,
+    tossupNumber: b?.tossupNumber ?? tossup?.number ?? tossup?.questionNumber,
+    packetNumber: b?.packetNumber ?? tossup?.packet?.number ?? tossup?.packetNumber
+  }, pointsPerPart);
+}
+
 function socketOnBonusStart (data) {
   const b = data.bonus || {};
+  resolvedBonusKey = null;
   bonusState = {
     ownerId: data.ownerId,
     ownerName: data.ownerName || players[data.ownerId]?.username || 'Player',
@@ -1592,12 +1612,14 @@ function socketOnBonusAnswering (data) {
   }
 }
 
-function socketOnBonusAnswer (data) {
+function socketOnBonusAnswer (data, opts = {}) {
   if (!bonusState) return;
   finishTypewriter();
   clearTimerDisplay();
   const b = data.bonus || bonusState.bonus || {};
-  if (data.score > 0 && players[data.userId]) {
+  const key = bonusHistoryKey(b);
+  const alreadyResolved = resolvedBonusKey === key;
+  if (!alreadyResolved && !opts.fromState && data.score > 0 && players[data.userId]) {
     players[data.userId].points = (players[data.userId].points || 0) + data.score;
   }
   renderPlayerStrip();
@@ -1611,13 +1633,17 @@ function socketOnBonusAnswer (data) {
   const who = data.username || bonusState.ownerName || 'Player';
   const tag = data.directive === 'accept' ? `+${data.score}` : (data.timeout ? 'Time' : 'Incorrect');
   verdictPillEl.textContent = `Bonus · ${who}${data.givenAnswer ? `: “${data.givenAnswer}”` : ''} · ${tag}`;
-  logEvent(who, data.directive === 'accept'
-    ? `answered the bonus correctly (+${data.score})`
-    : data.timeout ? 'ran out of time on the bonus' : 'answered the bonus incorrectly');
-  logBonusHistory(data);
-  if (audio.soundEffects && (data.userId === USER_ID || isBonusOwner())) {
-    if (data.directive === 'accept') audio.correct.play();
-    else audio.incorrect.play();
+  if (!alreadyResolved) {
+    resolvedBonusKey = key;
+    logEvent(who, data.directive === 'accept'
+      ? `answered the bonus correctly (+${data.score})`
+      : data.timeout ? 'ran out of time on the bonus' : 'answered the bonus incorrectly');
+    logBonusHistory(data);
+    recordRoomBonus(data, b, opts);
+    if (audio.soundEffects && (data.userId === USER_ID || isBonusOwner())) {
+      if (data.directive === 'accept') audio.correct.play();
+      else audio.incorrect.play();
+    }
   }
   bonusState.phase = 'resolved';
   bonusState.result = data;
@@ -1645,7 +1671,7 @@ function socketOnBonusState (data) {
     if (isBonusOwner()) setBarPhase('bonus-answering', { placeholder: 'Bonus answer…' });
     else setBarPhase('bonus-other', { text: bonusOtherLabel() });
   } else if (data.phase === 'resolved' && data.result) {
-    socketOnBonusAnswer({ ...data.result, bonus: b });
+    socketOnBonusAnswer({ ...data.result, bonus: b }, { fromState: true });
   }
 }
 
@@ -1680,6 +1706,7 @@ function socketOnStart (message) {
   clearTimerDisplay();
   activeBuzzer = null;
   bonusState = null;
+  resolvedBonusKey = null;
   lastQuestionVerdict = null;
   canBuzz = true;
   isPaused = false;
@@ -1707,6 +1734,7 @@ function socketOnNext (message) {
   tossup = message.tossup || {};
   activeBuzzer = null;
   bonusState = null;
+  resolvedBonusKey = null;
   lastQuestionVerdict = null;
   canBuzz = true;
   isPaused = false;

@@ -885,6 +885,7 @@ export default class TossupRoom {
       difficulty: b.difficulty,
       questionType: b.questionType,
       choices: b.choices,
+      partsCount: Array.isArray(b.parts) ? b.parts.length : 1,
       question: b.parts?.[0] || ''
     };
   }
