@@ -25,8 +25,6 @@ import { RANKED_ENABLED } from '../constants.js';
 import { Router } from 'express';
 const router = Router();
 
-// Before the static files below, so the section's scripts are covered as well.
-router.use('/tournaments', betaGate.pages);
 router.use('/api/tournaments', betaGate.api);
 
 // The home page splits by session. Guests get index.html — a landing page
@@ -81,6 +79,11 @@ router.get('/*.png', (req, res) => {
 router.get('/*.scss', (req, res) => {
   res.sendFile(req.url.substring(5), { root: './scss' });
 });
+
+// Pages are gated, but the static asset routes above must serve the section's
+// scripts and styles first. Otherwise a signed-out request for a tournament
+// asset gets the beta gate's 404 and every tournament page fails to load.
+router.use('/tournaments', betaGate.pages);
 
 /**
  * Redirects:
