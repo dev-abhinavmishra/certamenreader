@@ -194,6 +194,69 @@ mocha.describe('answer-checker', () => {
     });
   });
 
+  mocha.describe('typing tolerance for equivalent answers', () => {
+    mocha.it('accepts leading articles and rejects a different answer', () => {
+      accepts('MITOCHONDRIA', 'the mitochondria');
+      accepts('MITOCHONDRIA', 'a mitochondria');
+      accepts('AMPERE', 'an ampere');
+      rejects('MITOCHONDRIA', 'the chloroplast');
+    });
+    mocha.it('ignores hyphens, spaces and trailing punctuation', () => {
+      for (const given of ['x-ray', 'xray', 'x ray', 'x-ray.', 'x-ray,']) accepts('X-RAY', given);
+      for (const given of ['non-metal', 'nonmetal', 'non metal', 'nonmetal,']) accepts('NON-METAL', given);
+      for (const given of ['N-type', 'n type', 'n-type.']) accepts('N-TYPE', given);
+      rejects('X-RAY', 'ray');
+      rejects('NON-METAL', 'metal');
+      rejects('N-TYPE', 'n type material');
+    });
+    mocha.it('matches numbers in words and digits but keeps bare parts wrong', () => {
+      accepts('TWO', 'two');
+      accepts('TWO', '2');
+      accepts('ONE HALF', 'one half');
+      accepts('ONE HALF', '1/2');
+      accepts('NEGATIVE TWO', 'negative two');
+      accepts('NEGATIVE TWO', '-2');
+      rejects('ONE HALF', 'half');
+      rejects('NEGATIVE TWO', 'negative');
+      rejects('NEGATIVE TWO', '2');
+      rejects('TWO WINGS', 'two');
+    });
+    mocha.it('matches spelled units, powers, roots and percent forms', () => {
+      for (const given of ['50 meters per second squared', '50 m/s^2', '50 m s^-2', '50 m/s/s']) {
+        accepts('50 METERS PER SECOND SQUARED', given);
+      }
+      accepts('x^2', 'x squared');
+      accepts('x squared', 'x^2');
+      accepts('10^-6', 'ten to the minus six');
+      accepts('10^-6', '1e-6');
+      accepts('SQUARE ROOT OF 2', 'sqrt(2)');
+      accepts('SQUARE ROOT OF 2', '√2');
+      accepts('√2', 'square root of 2');
+      accepts('20%', '20 per cent');
+      accepts('20%', '20 percent');
+      rejects('50 METERS PER SECOND SQUARED', '50 m/s');
+      rejects('50 METERS PER SECOND SQUARED', '50 m/s^3');
+      rejects('x^2', 'x^3');
+      rejects('10^-6', 'ten to the minus five');
+      rejects('10^-6', '1e-5');
+      rejects('SQUARE ROOT OF 2', 'sqrt(3)');
+      rejects('SQUARE ROOT OF 2', '2');
+      rejects('20%', '21%');
+    });
+    mocha.it('matches word lists in any order and rejects partial or wrong lists', () => {
+      accepts('SODIUM, POTASSIUM', 'sodium, potassium');
+      accepts('SODIUM, POTASSIUM', 'potassium and sodium');
+      accepts('SODIUM, POTASSIUM', 'potassium, sodium');
+      accepts('MARS AND JUPITER', 'JUPITER AND MARS');
+      rejects('SODIUM, POTASSIUM', 'sodium');
+      rejects('SODIUM, POTASSIUM', 'potassium');
+      rejects('SODIUM, POTASSIUM', 'sodium and calcium');
+      rejects('1 AND 2', '2, 1');
+      rejects('D, B, A, C', 'B, D, A, C');
+      rejects('RESPIRATION AND PHOTOSYNTHESIS (IN THIS ORDER)', 'PHOTOSYNTHESIS AND RESPIRATION');
+    });
+  });
+
   mocha.describe('chemical formulas and scientific text', () => {
     mocha.it('ignores subscripts and spacing in formulas', () => {
       accepts('H2SO4', 'H2SO4');

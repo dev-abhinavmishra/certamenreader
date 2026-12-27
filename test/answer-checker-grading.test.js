@@ -210,14 +210,14 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
         accepts('1 AND 2 (ACCEPT: THE PRESSURE OF THE GAS, THE AVERAGE KINETIC ENERGY OF THE GAS)', '1,2', REGULAR);
       });
 
-      mocha.it('keeps reversed lists wrong unless the official answer says any order', () => {
+      mocha.it('matches word lists in any order and keeps numeric and letter lists ordered', () => {
         rejects('1 AND 2', '2,1', REGULAR);
         rejects('1 AND 2', '2 and 1', REGULAR);
         rejects('1 AND 2', '2 & 1', REGULAR);
         rejects('1 AND 2', '2; 1', REGULAR);
         rejects('1 AND 2', '2 1', REGULAR);
         rejects('1, 2, AND 3', '3; 2; 1', REGULAR);
-        rejects('MARS AND JUPITER', 'JUPITER AND MARS', REGULAR);
+        accepts('MARS AND JUPITER', 'JUPITER AND MARS', REGULAR);
         accepts('MARS AND JUPITER (in any order)', 'JUPITER AND MARS', REGULAR);
       });
 

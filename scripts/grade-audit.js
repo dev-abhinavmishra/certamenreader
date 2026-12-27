@@ -386,6 +386,15 @@ function splitList (text) {
   if (parts.some(p => words(p).length > 4)) return null;
   return parts;
 }
+function listOrderMatters (list) {
+  if (!list || list.length < 2) return false;
+  if (list.some(item => /\d/.test(item))) return true;
+  return list.every(item => {
+    const key = normKey(item);
+    return /^[a-z]$/.test(key) || /^[ivxlcdm]+$/.test(key);
+  });
+}
+
 function joinList (items, sep) {
   return items.join(sep);
 }
@@ -653,7 +662,7 @@ function generateCases (item) {
   }
 
   // ── SHOULD FAIL: reversed ordered list ──
-  if (list && list.length >= 2 && parsed.anyOrder !== true) {
+  if (list && list.length >= 2 && parsed.anyOrder !== true && (parsed.inOrder === true || listOrderMatters(list))) {
     const reversedList = list.slice().reverse();
     const reversed = reversedList.join(', ');
     const sameItems = reversedList.every((item, i) => normKey(item) === normKey(list[i]));
@@ -799,8 +808,9 @@ function generateCases (item) {
     if (singular && singular !== last) {
       add('should-pass', 'multiword-plural-singular', `${prefix} ${singular}`);
       if (!VERBS.baseByForm.has(last)) {
+        const withoutArticle = normKey(mainText.replace(/^(?:the|a|an)\s+/i, ''));
         for (const given of [last, prefix]) {
-          if (given && given.length >= 2 && /^[a-z0-9\s-]+$/i.test(given) && !isLegit(given) && !nearOfficial(given) && !listEqualsOfficial(given)) {
+          if (given && given.length >= 2 && /^[a-z0-9\s-]+$/i.test(given) && !isLegit(given) && !nearOfficial(given) && !listEqualsOfficial(given) && normKey(given) !== withoutArticle) {
             add('should-fail', 'missing-word', given);
           }
         }
@@ -941,7 +951,7 @@ function generateCases (item) {
       const remaining = list.filter((_, j) => j !== i).join(', ');
       if (remaining && !isLegit(remaining) && !nearOfficial(remaining)) add('should-fail', 'missing-item', remaining);
     }
-    if (parsed.anyOrder !== true && list.length >= 2) {
+    if (parsed.anyOrder !== true && (parsed.inOrder === true || listOrderMatters(list))) {
       const reversedItems = list.slice().reverse();
       const sameItems = reversedItems.every((entry, i) => normKey(entry) === normKey(list[i]));
       const reversedJoined = reversedItems.join('; ');
@@ -1276,6 +1286,92 @@ const typingSpecs = [
   ] },
   { line: '50 METERS PER SECOND SQUARED (ACCEPT: 50 METERS PER SECOND PER SECOND) (Solution: A = F/M; A = 500/10; A = 50m/sec 2 )', cases: [
     ['should-fail', 'typing-wrong-unit', '50 m/s']
+  ] },
+  { answerline: 'MITOCHONDRIA', cases: [
+    ['should-pass', 'typing-leading-article', 'the mitochondria'],
+    ['should-pass', 'typing-leading-article', 'a mitochondria'],
+    ['should-fail', 'typing-leading-article-wrong', 'the chloroplast']
+  ] },
+  { answerline: 'AMPERE', cases: [
+    ['should-pass', 'typing-leading-article', 'an ampere'],
+    ['should-fail', 'typing-leading-article-wrong', 'an volt']
+  ] },
+  { answerline: 'X-RAY', cases: [
+    ['should-pass', 'typing-hyphen-punct', 'x-ray'],
+    ['should-pass', 'typing-hyphen-punct', 'xray'],
+    ['should-pass', 'typing-hyphen-punct', 'x ray'],
+    ['should-pass', 'typing-hyphen-punct', 'x-ray.'],
+    ['should-pass', 'typing-hyphen-punct', 'x-ray,'],
+    ['should-fail', 'typing-hyphen-punct-wrong', 'ray']
+  ] },
+  { answerline: 'NON-METAL', cases: [
+    ['should-pass', 'typing-hyphen-punct', 'non-metal'],
+    ['should-pass', 'typing-hyphen-punct', 'nonmetal'],
+    ['should-pass', 'typing-hyphen-punct', 'non metal'],
+    ['should-pass', 'typing-hyphen-punct', 'nonmetal.'],
+    ['should-fail', 'typing-hyphen-punct-wrong', 'metal']
+  ] },
+  { answerline: 'N-TYPE', cases: [
+    ['should-pass', 'typing-hyphen-punct', 'N-type'],
+    ['should-pass', 'typing-hyphen-punct', 'n type'],
+    ['should-pass', 'typing-hyphen-punct', 'n-type,'],
+    ['should-fail', 'typing-hyphen-punct-wrong', 'n type material']
+  ] },
+  { answerline: 'TWO', cases: [
+    ['should-pass', 'typing-number-word', 'two'],
+    ['should-pass', 'typing-number-word', '2'],
+    ['should-fail', 'typing-number-word-wrong', 'three']
+  ] },
+  { answerline: 'ONE HALF', cases: [
+    ['should-pass', 'typing-number-word', 'one half'],
+    ['should-pass', 'typing-number-word', '1/2'],
+    ['should-fail', 'typing-number-word-wrong', 'half']
+  ] },
+  { answerline: 'NEGATIVE TWO', cases: [
+    ['should-pass', 'typing-number-word', 'negative two'],
+    ['should-pass', 'typing-number-word', '-2'],
+    ['should-fail', 'typing-number-word-wrong', 'negative'],
+    ['should-fail', 'typing-number-word-wrong', '2']
+  ] },
+  { answerline: '50 METERS PER SECOND SQUARED', cases: [
+    ['should-pass', 'typing-spelled-unit', '50 meters per second squared'],
+    ['should-pass', 'typing-spelled-unit', '50 m/s^2'],
+    ['should-pass', 'typing-spelled-unit', '50 m s^-2'],
+    ['should-pass', 'typing-spelled-unit', '50 m/s/s'],
+    ['should-fail', 'typing-spelled-unit-wrong', '50 m/s'],
+    ['should-fail', 'typing-spelled-unit-wrong', '50 m/s^3']
+  ] },
+  { answerline: 'x^2', cases: [
+    ['should-pass', 'typing-math-power', 'x squared'],
+    ['should-pass', 'typing-math-power', 'x^2'],
+    ['should-fail', 'typing-math-power-wrong', 'x^3']
+  ] },
+  { answerline: '10^-6', cases: [
+    ['should-pass', 'typing-math-power', 'ten to the minus six'],
+    ['should-pass', 'typing-math-power', '10^-6'],
+    ['should-pass', 'typing-math-power', '1e-6'],
+    ['should-fail', 'typing-math-power-wrong', '10^-5'],
+    ['should-fail', 'typing-math-power-wrong', 'ten to the minus five']
+  ] },
+  { answerline: 'SQUARE ROOT OF 2', cases: [
+    ['should-pass', 'typing-sqrt', 'square root of 2'],
+    ['should-pass', 'typing-sqrt', 'sqrt(2)'],
+    ['should-pass', 'typing-sqrt', '√2'],
+    ['should-fail', 'typing-sqrt-wrong', 'sqrt(3)'],
+    ['should-fail', 'typing-sqrt-wrong', '2']
+  ] },
+  { answerline: '20%', cases: [
+    ['should-pass', 'typing-percent', '20 per cent'],
+    ['should-pass', 'typing-percent', '20 percent'],
+    ['should-pass', 'typing-percent', '20%'],
+    ['should-fail', 'typing-percent-wrong', '21%']
+  ] },
+  { answerline: 'SODIUM, POTASSIUM', cases: [
+    ['should-pass', 'typing-unordered-list', 'sodium, potassium'],
+    ['should-pass', 'typing-unordered-list', 'potassium and sodium'],
+    ['should-pass', 'typing-unordered-list', 'potassium, sodium'],
+    ['should-fail', 'typing-list-wrong', 'sodium'],
+    ['should-fail', 'typing-list-wrong', 'sodium and calcium']
   ] }
 ];
 
