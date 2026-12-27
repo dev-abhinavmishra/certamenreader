@@ -159,6 +159,12 @@ class TeamTossupRoom extends TossupRoom {
     return this.questionProgress === 2;
   }
 
+  // The bonus belongs to the winning team: any player on that team may answer.
+  canAnswerBonus (userId) {
+    const team = this.playerTeam[userId];
+    return this.bonusTeam != null && team === this.bonusTeam;
+  }
+
   async next (userId, type) {
     // Always clear locks at the start of a fresh question. Calling super after
     // means the new tossup is already lock-free when clients hear about it.
@@ -204,7 +210,9 @@ class TeamTossupRoom extends TossupRoom {
         Number.isInteger(team) &&
         team >= 0 &&
         team < this.teamCount &&
-        !this.buzzedIn // can't team-hop mid-question
+        !this.buzzedIn && // can't team-hop mid-question
+        this.bonusPhase !== 'reading' &&
+        this.bonusPhase !== 'answering'
       ) {
         this.setPlayerTeam(userId, team);
       }

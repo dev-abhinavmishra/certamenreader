@@ -232,6 +232,7 @@ let bonusCorrect = 0;
 let bonusTotal = 0;
 let bonusPointsPerPart = [];
 let bonusPartStates = []; // 'upcoming' | 'active' | 'correct' | 'missed'
+let bonusGivenAnswers = []; // given answer per bonus part
 
 const previous = {
   isCorrect: true,
@@ -1074,6 +1075,55 @@ function logBuzzResult (givenAnswer, directive) {
   label.textContent = 'Your answer';
   li.append(head, label, answerSpan);
 
+  document.getElementById('room-history').prepend(li);
+}
+
+function logBonusHistoryEntry () {
+  if (!currentBonus) return;
+  const scoringOn = scoringIsOn(settings);
+  const points = bonusPointsPerPart.reduce((sum, value) => sum + (Number(value) || 0), 0);
+  const allCorrect = bonusTotal > 0 && bonusCorrect === bonusTotal;
+
+  const kindBadge = document.createElement('span');
+  kindBadge.className = 'hist-tag';
+  kindBadge.textContent = 'Bonus';
+  const resultBadge = document.createElement('span');
+  resultBadge.className = 'hist-tag ' + (allCorrect ? 'hist-tag--correct' : 'hist-tag--incorrect');
+  resultBadge.textContent = allCorrect ? 'Correct' : 'Incorrect';
+  const pointsBadge = document.createElement('span');
+  pointsBadge.className = 'hist-tag';
+  pointsBadge.textContent = scoringOn ? `+${points} pts` : 'Practice';
+
+  const head = document.createElement('div');
+  head.className = 'hist-buzz__head';
+  head.append(kindBadge, resultBadge, pointsBadge);
+
+  const qLabel = document.createElement('span');
+  qLabel.className = 'hist-label';
+  qLabel.textContent = 'Bonus question';
+  const qText = document.createElement('span');
+  qText.className = 'hist-buzz__answer';
+  qText.textContent = currentBonus.parts.map(stripHtml).join(' / ');
+
+  const aLabel = document.createElement('span');
+  aLabel.className = 'hist-label';
+  aLabel.textContent = 'Your answer';
+  const aText = document.createElement('span');
+  aText.className = 'hist-buzz__answer';
+  aText.textContent = bonusGivenAnswers.map(answer => answer || '(no answer)').join(' / ');
+
+  const cLabel = document.createElement('span');
+  cLabel.className = 'hist-label';
+  cLabel.textContent = 'Correct answer';
+  const cText = document.createElement('span');
+  cText.className = 'hist-buzz__answer';
+  cText.innerHTML = currentBonus.answers
+    .map((answer, i) => formatAnswerReveal(answer, currentBonus.acceptedAnswers?.[i], currentBonus.matchedAnswerIndex?.[i]))
+    .join(' / ');
+
+  const li = document.createElement('li');
+  li.className = 'hist-buzz hist-buzz--bonus';
+  li.append(head, qLabel, qText, aLabel, aText, cLabel, cText);
   document.getElementById('room-history').prepend(li);
 }
 
@@ -2280,6 +2330,7 @@ function hideBonusSection () {
   currentBonusPart = 0;
   bonusPointsPerPart = [];
   bonusPartStates = [];
+  bonusGivenAnswers = [];
 }
 
 function renderBonusPartChips () {
@@ -2325,6 +2376,7 @@ async function startBonusPhase (wasCorrect) {
   bonusTotal = bonus.parts.length;
   bonusPointsPerPart = new Array(bonus.parts.length).fill(0);
   bonusPartStates = new Array(bonus.parts.length).fill('upcoming');
+  bonusGivenAnswers = new Array(bonus.parts.length).fill('');
 
   setReveal(bonusRevealWrapEl, true);
   showBonusPart();
@@ -2481,6 +2533,7 @@ function showBonusPart () {
 
 async function giveBonusAnswer (givenAnswer) {
   if (!currentBonus) return;
+  bonusGivenAnswers[currentBonusPart] = givenAnswer;
   stopBonusTimer();
 
   setBarPhase('checking');
@@ -2549,6 +2602,7 @@ function bonusPartAnswer (answer) {
 
 function revealBonusAnswer (wasCorrect, { timeUp = false } = {}) {
   if (!currentBonus) return;
+  if (timeUp && !bonusGivenAnswers[currentBonusPart]) bonusGivenAnswers[currentBonusPart] = '';
   stopBonusTimer();
 
   const answer = currentBonus.answers[currentBonusPart];
@@ -2630,6 +2684,7 @@ async function finishBonusPhase () {
     persistStats();
     updateStatDisplay();
   }
+  logBonusHistoryEntry();
   bonusScoreEl.textContent = scoringOn
     ? `Bonus complete: ${bonusCorrect}/${bonusTotal} correct (${bonusCorrect * scoreBonus({ correct: true }).team} pts)`
     : `Bonus complete: ${bonusCorrect}/${bonusTotal} correct · practice mode`;

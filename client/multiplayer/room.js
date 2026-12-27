@@ -212,6 +212,7 @@ let lastQuestionVerdict = null; // { directive, username, givenAnswer, score }
 let barPhase = 'connecting';
 let buzzPendingTimer = null;
 let lastAnswerTimerMax = 50; // tenths (5.0s)
+let bonusState = null; // { ownerId, ownerName, bonus, question, phase, result }
 
 function normalizeSetNames (value) {
   if (Array.isArray(value)) {
@@ -403,6 +404,32 @@ function setBarPhase (nextPhase, opts = {}) {
         setPromptBanner('');
         break;
       }
+
+      case 'bonus-reading':
+        dataBarState = 'reading';
+        primaryLabel = opts.label || 'Reading bonus…';
+        primaryKbd = '';
+        primaryDisabled = true;
+        setPromptBanner('');
+        setTimerHairline(0, { active: false });
+        break;
+
+      case 'bonus-answering':
+        dataBarState = 'answering';
+        answerInput.placeholder = opts.placeholder || 'Bonus answer…';
+        answerInput.disabled = false;
+        answerSubmitBtn.disabled = false;
+        answerSubmitLabel.textContent = 'Submit';
+        if (opts.clearInput !== false) answerInput.value = '';
+        if (opts.promptText !== undefined) setPromptBanner(opts.promptText);
+        focusInput = true;
+        break;
+
+      case 'bonus-other':
+        dataBarState = 'answering-other';
+        buzzOtherTextEl.textContent = opts.text || `${bonusState?.ownerName || 'The other side'} is answering the bonus…`;
+        setPromptBanner('');
+        break;
 
       case 'resolved':
         dataBarState = 'resolved';
@@ -659,8 +686,9 @@ function appendHistoryCard (t, verdict) {
   const diff = t.set?.difficulty ?? t.difficulty;
   const levelText = levelLabel(diff) || '';
 
+  const isBonusCard = verdict?.kind === 'bonus' || t._kind === 'bonus';
   const li = document.createElement('li');
-  li.className = 'mp-hist-card mp-hist-card--tossup';
+  li.className = `mp-hist-card mp-hist-card--${isBonusCard ? 'bonus' : 'tossup'}`;
 
   const hdr = document.createElement('div');
   hdr.className = 'mp-hist-card__hdr';
@@ -671,7 +699,7 @@ function appendHistoryCard (t, verdict) {
   toggleBtn.setAttribute('aria-expanded', 'false');
   toggleBtn.innerHTML = `
     <span class="mp-hist-card__title-row">
-      <span class="mp-hist-card__kind">Toss-up</span>
+      <span class="mp-hist-card__kind">${isBonusCard ? 'Bonus' : 'Toss-up'}</span>
       <span class="mp-hist-card__title">${escapeHTML(questionPreview || 'Question')}</span>
       <span class="mp-hist-card__chev" aria-hidden="true">▾</span>
     </span>
@@ -726,7 +754,7 @@ function appendHistoryCard (t, verdict) {
   body.className = 'mp-hist-card__body';
   const yourAnswer = verdict && (verdict.givenAnswer || verdict.username)
     ? `<div class="mp-hist-section mp-hist-section--yours">
-        <span class="mp-hist-label">Your answer${verdict.username ? ` · ${escapeHTML(verdict.username)}` : ''}</span>
+        <span class="mp-hist-label">${isBonusCard ? 'Bonus answer' : 'Your answer'}${verdict.username ? ` · ${escapeHTML(verdict.username)}` : ''}</span>
         <div class="mp-hist-value">${escapeHTML(verdict.givenAnswer || '(no answer)')}${verdict.directive === 'accept' ? ' · Correct' : verdict.directive === 'reject' ? ' · Incorrect' : ''}</div>
       </div>`
     : '';
@@ -819,7 +847,7 @@ function appendHistoryCard (t, verdict) {
     verdictPill.textContent = `✓ ${verdict.username} (+${verdict.score})`;
   } else if (verdict?.directive === 'reject') {
     verdictPill.className = 'mp-hist-pill mp-hist-pill--reject';
-    verdictPill.textContent = `✗ ${verdict.username}${verdict.score < 0 ? ` (${verdict.score})` : ''}`;
+    verdictPill.textContent = `✗ ${verdict.username}${verdict.score < 0 || (isBonusCard && verdict.score === 0) ? ` (${verdict.score})` : ''}`;
   } else {
     verdictPill.className = 'mp-hist-pill mp-hist-pill--dead';
     verdictPill.textContent = 'Dead';
@@ -832,13 +860,46 @@ function appendHistoryCard (t, verdict) {
 
 function logCurrentQuestion () {
   if (currentQuestionLogged) return;
-  if (!tossup || Object.keys(tossup).length === 0 || !questionEl?.innerHTML) return;
-  tossup.question = questionEl.innerHTML;
-  tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
+  if (!tossup || Object.keys(tossup).length === 0) return;
+  if (!tossup.question) {
+    if (!questionEl?.innerHTML) return;
+    tossup.question = questionEl.innerHTML;
+  }
+  if (!tossup.answer) {
+    tossup.answer = answerEl.dataset.rawAnswer ?? answerEl.innerHTML.replace('ANSWER: ', '');
+  }
   appendHistoryCard(tossup, lastQuestionVerdict);
   historyCount++;
   historyCountEl.textContent = String(historyCount);
   currentQuestionLogged = true;
+  window.requestAnimationFrame(() => railTabsSeg.sync(true));
+}
+
+function logBonusHistory (data) {
+  const b = data.bonus || bonusState?.bonus || {};
+  const entry = {
+    question: escapeHTML(b.question || bonusState?.question || ''),
+    answer: data.answer || '',
+    acceptedAnswers: data.acceptedAnswers,
+    matchedAnswerIndex: data.matchedAnswerIndex,
+    category: b.category,
+    subcategory: b.subcategory,
+    set: b.set,
+    packet: b.packet,
+    number: b.number,
+    _id: b._id,
+    _kind: 'bonus'
+  };
+  const verdict = {
+    kind: 'bonus',
+    directive: data.directive,
+    username: data.username || data.ownerName || '',
+    givenAnswer: data.givenAnswer || '',
+    score: data.score || 0
+  };
+  appendHistoryCard(entry, verdict);
+  historyCount++;
+  historyCountEl.textContent = String(historyCount);
   window.requestAnimationFrame(() => railTabsSeg.sync(true));
 }
 
@@ -870,7 +931,7 @@ function updateTimerDisplay (time, { phase = null, max = null } = {}) {
   }
 
   const effectivePhase = phase || (activeBuzzer ? 'answer' : 'dead');
-  const defaultMax = effectivePhase === 'answer' ? 50 : 100;
+  const defaultMax = effectivePhase === 'answer' ? 50 : effectivePhase === 'bonus' ? 200 : 100;
   const effectiveMax = max && max > 0
     ? max
     : (effectivePhase === 'answer' ? Math.max(lastAnswerTimerMax, time, defaultMax) : Math.max(defaultMax, time));
@@ -895,7 +956,9 @@ function updateTimerDisplay (time, { phase = null, max = null } = {}) {
 
   if (barPhase === 'answering' && effectivePhase === 'answer') {
     setTimerHairline(ratio, { active: true });
-  } else if (barPhase !== 'answering') {
+  } else if (barPhase === 'bonus-answering' && effectivePhase === 'bonus') {
+    setTimerHairline(ratio, { active: true });
+  } else if (barPhase !== 'answering' && barPhase !== 'bonus-answering') {
     setTimerHairline(0, { active: false });
   }
 }
@@ -1076,6 +1139,37 @@ socket.onmessage = function (event) {
 
     case 'give-answer':
       socketOnGiveAnswer(data);
+      break;
+
+    case 'bonus-start':
+      socketOnBonusStart(data);
+      break;
+
+    case 'bonus-word':
+      typeWord(data.word);
+      break;
+
+    case 'bonus-answering':
+      socketOnBonusAnswering(data);
+      break;
+
+    case 'bonus-prompt':
+      if (barPhase === 'bonus-answering' || barPhase === 'checking') {
+        setBarPhase('bonus-answering', {
+          clearInput: true,
+          promptText: data.directedPrompt || 'Be more specific',
+          placeholder: 'Refine bonus answer…'
+        });
+        nudgeElement(buzzMorphEl);
+      }
+      break;
+
+    case 'bonus-answer':
+      socketOnBonusAnswer(data);
+      break;
+
+    case 'bonus-state':
+      socketOnBonusState(data);
       break;
 
     case 'give-answer-live-update':
@@ -1417,6 +1511,12 @@ function socketOnRevealAnswer (data) {
   resetTypewriter();
   clearTimerDisplay();
   activeBuzzer = null;
+  if (tossup) {
+    tossup.question = data.question;
+    tossup.answer = data.answer;
+    tossup.acceptedAnswers = data.acceptedAnswers;
+    tossup.matchedAnswerIndex = data.matchedAnswerIndex;
+  }
   ensureQuestionElement().innerHTML = data.question;
   answerEl.dataset.rawAnswer = data.answer;
   cancelAnswerReveal();
@@ -1432,6 +1532,108 @@ function socketOnRevealAnswer (data) {
   setReveal(answerRevealEl, true);
   renderPlayerStrip();
   setBarPhase('resolved');
+}
+
+function isBonusOwner () {
+  return Boolean(bonusState) && bonusState.ownerId === USER_ID;
+}
+
+function bonusOtherLabel () {
+  const name = bonusState?.ownerName || 'The other side';
+  return `${name} has the bonus and is answering…`;
+}
+
+function socketOnBonusStart (data) {
+  const b = data.bonus || {};
+  bonusState = {
+    ownerId: data.ownerId,
+    ownerName: data.ownerName || players[data.ownerId]?.username || 'Player',
+    team: data.team ?? null,
+    bonus: b,
+    question: b.question || '',
+    phase: 'reading',
+    result: null
+  };
+  activeBuzzer = null;
+  lastAnswerTimerMax = 0;
+  resetTypewriter();
+  cancelAnswerReveal();
+  clearTimerDisplay();
+  ensureQuestionElement().innerHTML = '';
+  setPromptBanner('');
+  verdictPillEl.hidden = true;
+  updateQuestionHeader({ ...(tossup || {}), ...b });
+  logEvent(bonusState.ownerName, 'earned the bonus');
+  setBarPhase('bonus-reading', { label: isBonusOwner() ? 'Reading bonus…' : `${bonusState.ownerName} has the bonus` });
+  setReveal(answerRevealEl, false);
+}
+
+function socketOnBonusAnswering (data) {
+  if (!bonusState) return;
+  bonusState.phase = 'answering';
+  if (data.ownerName) bonusState.ownerName = data.ownerName;
+  if (isBonusOwner()) {
+    setBarPhase('bonus-answering', { clearInput: true, placeholder: 'Bonus answer…', promptText: '' });
+  } else {
+    setBarPhase('bonus-other', { text: bonusOtherLabel() });
+  }
+}
+
+function socketOnBonusAnswer (data) {
+  if (!bonusState) return;
+  finishTypewriter();
+  clearTimerDisplay();
+  const b = data.bonus || bonusState.bonus || {};
+  if (data.score > 0 && players[data.userId]) {
+    players[data.userId].points = (players[data.userId].points || 0) + data.score;
+  }
+  renderPlayerStrip();
+  answerEl.dataset.rawAnswer = data.answer || '';
+  cancelAnswerReveal();
+  answerReveal = revealHTML(answerEl, 'ANSWER: ' + formatAnswerReveal(data.answer, data.acceptedAnswers, data.matchedAnswerIndex));
+  setReveal(answerRevealEl, true);
+  answerCardEl.dataset.verdict = data.directive === 'accept' ? 'correct' : 'incorrect';
+  verdictPillEl.hidden = false;
+  verdictPillEl.dataset.verdict = data.directive === 'accept' ? 'correct' : 'incorrect';
+  const who = data.username || bonusState.ownerName || 'Player';
+  const tag = data.directive === 'accept' ? `+${data.score}` : (data.timeout ? 'Time' : 'Incorrect');
+  verdictPillEl.textContent = `Bonus · ${who}${data.givenAnswer ? `: “${data.givenAnswer}”` : ''} · ${tag}`;
+  logEvent(who, data.directive === 'accept'
+    ? `answered the bonus correctly (+${data.score})`
+    : data.timeout ? 'ran out of time on the bonus' : 'answered the bonus incorrectly');
+  logBonusHistory(data);
+  if (audio.soundEffects && (data.userId === USER_ID || isBonusOwner())) {
+    if (data.directive === 'accept') audio.correct.play();
+    else audio.incorrect.play();
+  }
+  bonusState.phase = 'resolved';
+  bonusState.result = data;
+  setBarPhase('resolved');
+}
+
+function socketOnBonusState (data) {
+  const b = data.bonus || {};
+  bonusState = {
+    ownerId: data.ownerId,
+    ownerName: data.ownerName || players[data.ownerId]?.username || 'Player',
+    team: data.team ?? null,
+    bonus: b,
+    question: data.fullQuestion || data.question || b.question || '',
+    phase: data.phase,
+    result: data.result || null
+  };
+  resetTypewriter();
+  ensureQuestionElement().textContent = bonusState.question;
+  setPromptBanner('');
+  updateQuestionHeader({ ...(tossup || {}), ...b });
+  if (data.phase === 'reading') {
+    setBarPhase('bonus-reading', { label: isBonusOwner() ? 'Reading bonus…' : `${bonusState.ownerName} has the bonus` });
+  } else if (data.phase === 'answering') {
+    if (isBonusOwner()) setBarPhase('bonus-answering', { placeholder: 'Bonus answer…' });
+    else setBarPhase('bonus-other', { text: bonusOtherLabel() });
+  } else if (data.phase === 'resolved' && data.result) {
+    socketOnBonusAnswer({ ...data.result, bonus: b });
+  }
 }
 
 function socketOnJoin (message) {
@@ -1464,6 +1666,7 @@ function socketOnStart (message) {
   cancelAnswerReveal();
   clearTimerDisplay();
   activeBuzzer = null;
+  bonusState = null;
   lastQuestionVerdict = null;
   canBuzz = true;
   isPaused = false;
@@ -1490,6 +1693,7 @@ function socketOnNext (message) {
   currentQuestionLogged = false;
   tossup = message.tossup || {};
   activeBuzzer = null;
+  bonusState = null;
   lastQuestionVerdict = null;
   canBuzz = true;
   isPaused = false;
@@ -1586,12 +1790,17 @@ answerForm.addEventListener('submit', (event) => {
   event.stopPropagation();
   const answer = answerInput.value;
   if (!answer.trim()) return;
+  const sendingBonus = barPhase === 'bonus-answering' || barPhase === 'bonus-other';
   setBarPhase('checking');
-  send({ type: 'give-answer', givenAnswer: answer });
+  send(sendingBonus
+    ? { type: 'give-bonus-answer', givenAnswer: answer }
+    : { type: 'give-answer', givenAnswer: answer });
 });
 
 answerInput.addEventListener('input', () => {
-  send({ type: 'give-answer-live-update', message: answerInput.value });
+  if (barPhase !== 'bonus-answering' && barPhase !== 'bonus-other') {
+    send({ type: 'give-answer-live-update', message: answerInput.value });
+  }
 });
 
 chatForm.addEventListener('submit', (event) => {

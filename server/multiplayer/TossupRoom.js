@@ -15,7 +15,8 @@ import { isPrivateSetOwner, privateSetOwner } from '../../database/sciencebowlre
 import { insertTokensIntoHTML } from '../../client/utilities/insert-tokens-into-html.js';
 import { sanitizeRounds } from '../../client/utilities/rounds.js';
 import { expandDifficultyFilter } from '../../client/utilities/levels.js';
-import { typingSecondsForAnswer } from '../../client/utilities/science-bowl-rules.js';
+import { TIMING, SCORING, typingSecondsForAnswer } from '../../client/utilities/science-bowl-rules.js';
+import getBonusForTossup from '../../database/sciencebowlreader/get-bonus-for-tossup.js';
 
 import checkAnswer from '../../lib/answer-checker.js';
 
@@ -171,6 +172,17 @@ export default class TossupRoom {
     this.timerPhase = 'idle';
     this.timerMax = 0;
 
+    // Bonus state. A correct toss-up starts the linked bonus for the winner.
+    this.currentBonus = null;
+    this.bonusPhase = 'idle'; // idle | reading | answering | resolved
+    this.bonusOwnerId = null;
+    this.bonusOwnerName = '';
+    this.bonusTeam = null;
+    this.bonusSplit = [];
+    this.bonusWordIndex = 0;
+    this.bonusReadGeneration = 0;
+    this.bonusResult = null;
+
     this.DEAD_TIME_LIMIT = 5; // Science Bowl lockout: seconds to buzz after the question is read
     this.ANSWER_TIME_LIMIT = 2; // Science Bowl answer window: seconds to begin the answer
 
@@ -304,6 +316,21 @@ export default class TossupRoom {
         tossup: hidden ? {} : this.tossup
       })
     );
+    if (!hidden && this.bonusPhase !== 'idle' && this.currentBonus) {
+      socket.send(
+        JSON.stringify({
+          type: 'bonus-state',
+          phase: this.bonusPhase,
+          ownerId: this.bonusOwnerId,
+          ownerName: this.bonusOwnerName,
+          team: this.bonusTeam,
+          bonus: this.bonusMeta(),
+          question: this.bonusSplit.slice(0, this.bonusWordIndex).join(' '),
+          fullQuestion: this.bonusSplit.join(' '),
+          result: this.bonusPhase === 'resolved' ? this.bonusResult : null
+        })
+      );
+    }
     this.closePrivateSetIfShared();
 
     if (!hidden && this.questionProgress === QuestionProgressEnum.READING) {
@@ -447,6 +474,14 @@ export default class TossupRoom {
         }
 
         this.giveAnswer(userId, message.givenAnswer);
+        break;
+
+      case 'give-bonus-answer':
+        if (typeof message.givenAnswer !== 'string') {
+          return;
+        }
+
+        this.giveBonusAnswer(userId, message.givenAnswer);
         break;
 
       case 'give-answer-live-update':
@@ -815,10 +850,225 @@ export default class TossupRoom {
       this.tossup = this.randomQuestionCache.pop();
     }
 
+    await this.loadBonusForTossup();
+
     this.questionSplit = this.tossup.question_sanitized
       .split(' ')
       .filter((word) => word !== '');
     return true;
+  }
+
+  async loadBonusForTossup () {
+    this.currentBonus = null;
+    const t = this.tossup;
+    const setName = t?.set?.name;
+    const packetNumber = t?.packet?.number ?? t?.packetNumber;
+    const tossupNumber = t?.number ?? t?.questionNumber;
+    if (!setName || packetNumber == null || tossupNumber == null) return;
+    try {
+      this.currentBonus = await getBonusForTossup({ setName, packetNumber, tossupNumber });
+    } catch (err) {
+      this.currentBonus = null;
+    }
+  }
+
+  bonusMeta () {
+    const b = this.currentBonus || {};
+    return {
+      _id: b._id,
+      number: b.number,
+      tossupNumber: b.tossupNumber,
+      category: b.category,
+      subcategory: b.subcategory,
+      set: b.set,
+      packet: b.packet,
+      difficulty: b.difficulty,
+      questionType: b.questionType,
+      choices: b.choices,
+      question: b.parts?.[0] || ''
+    };
+  }
+
+  canAnswerBonus (userId) {
+    return this.bonusOwnerId != null && userId === this.bonusOwnerId;
+  }
+
+  clearBonus () {
+    this.bonusReadGeneration++;
+    this.bonusPhase = 'idle';
+    this.bonusOwnerId = null;
+    this.bonusOwnerName = '';
+    this.bonusTeam = null;
+    this.bonusSplit = [];
+    this.bonusWordIndex = 0;
+    this.bonusResult = null;
+    this.currentBonus = null;
+  }
+
+  startBonus (ownerId) {
+    const b = this.currentBonus;
+    if (!b || !Array.isArray(b.parts) || b.parts.length === 0 || typeof b.answers?.[0] !== 'string') return false;
+    const question = b.parts_sanitized?.[0] || b.parts[0] || '';
+    if (!String(question).trim()) return false;
+    this.bonusPhase = 'reading';
+    this.bonusOwnerId = ownerId;
+    this.bonusTeam = this.playerTeam?.[ownerId] ?? null;
+    this.bonusOwnerName = this.players[ownerId]?.username || '';
+    this.bonusResult = null;
+    this.bonusSplit = String(question).split(' ').filter((word) => word !== '');
+    this.bonusWordIndex = 0;
+    clearTimeout(this.timeoutID);
+    this.bonusReadGeneration++;
+    this.sendSocketMessage({
+      type: 'bonus-start',
+      ownerId,
+      ownerName: this.bonusOwnerName,
+      team: this.bonusTeam,
+      bonus: this.bonusMeta()
+    });
+    this.readBonusQuestion(Date.now());
+    return true;
+  }
+
+  readBonusQuestion (expectedReadTime) {
+    if (this.bonusPhase !== 'reading' || !this.currentBonus) return;
+    if (this.bonusWordIndex >= this.bonusSplit.length) {
+      this.beginBonusAnswering();
+      return;
+    }
+
+    const word = this.bonusSplit[this.bonusWordIndex];
+    this.bonusWordIndex++;
+
+    this.sendSocketMessage({
+      type: 'bonus-word',
+      word
+    });
+
+    let time = Math.log(word.length) + 1;
+    if (
+      (word.endsWith('.') &&
+        word.charCodeAt(word.length - 2) > 96 &&
+        word.charCodeAt(word.length - 2) < 123) ||
+      word.slice(-2) === '.\u201d' ||
+      word.slice(-2) === '!\u201d' ||
+      word.slice(-2) === '?\u201d'
+    ) {
+      time += 2;
+    } else if (word.endsWith(',') || word.slice(-2) === ',\u201d') {
+      time += 0.75;
+    }
+
+    time = time * 0.9 * (125 - this.settings.readingSpeed);
+    const delay = time - Date.now() + expectedReadTime;
+
+    const generation = this.bonusReadGeneration;
+    clearTimeout(this.timeoutID);
+    this.timeoutID = setTimeout(() => {
+      if (generation !== this.bonusReadGeneration) return;
+      this.readBonusQuestion(time + expectedReadTime);
+    }, delay);
+  }
+
+  beginBonusAnswering () {
+    if (this.bonusPhase !== 'reading') return;
+    this.bonusPhase = 'answering';
+    const maxTime = TIMING.BONUS_SECONDS * 10;
+    this.sendSocketMessage({
+      type: 'bonus-answering',
+      ownerId: this.bonusOwnerId,
+      ownerName: this.bonusOwnerName,
+      team: this.bonusTeam,
+      timeRemaining: maxTime
+    });
+    if (this.settings.timer !== false) {
+      this.startServerTimer(maxTime, () => this.resolveBonusTimeout(), 'bonus', maxTime);
+    }
+  }
+
+  resolveBonusTimeout () {
+    if (this.bonusPhase !== 'answering') return;
+    this.finishBonus({
+      userId: this.bonusOwnerId,
+      givenAnswer: '',
+      directive: 'reject',
+      score: 0,
+      timeout: true
+    });
+  }
+
+  giveBonusAnswer (userId, givenAnswer) {
+    if (this.bonusPhase !== 'answering' || !this.currentBonus) return;
+    if (!this.canAnswerBonus(userId)) return;
+    const maxTime = TIMING.BONUS_SECONDS * 10;
+    const remaining = this.timeRemaining > 0 ? this.timeRemaining : maxTime;
+    this.stopServerTimer({ notify: true });
+
+    const answer = this.currentBonus.answers?.[0] || '';
+    const hasContent = typeof givenAnswer === 'string' && givenAnswer.trim() !== '';
+    const result = hasContent
+      ? checkAnswer(answer, givenAnswer, {
+        category: this.currentBonus.category,
+        question: this.currentBonus.parts?.[0],
+        acceptedAnswers: this.currentBonus.acceptedAnswers?.[0],
+        promptAnswers: this.currentBonus.promptAnswers?.[0],
+        rejectAnswers: this.currentBonus.rejectAnswers?.[0],
+        gradingMode: this.settings.gradingMode
+      })
+      : { directive: 'reject', directedPrompt: undefined };
+
+    if (result.directive === 'prompt') {
+      this.sendPrivateMessage(userId, {
+        type: 'bonus-prompt',
+        directedPrompt: result.directedPrompt || 'Be more specific'
+      });
+      if (this.settings.timer !== false) {
+        this.startServerTimer(remaining, () => this.resolveBonusTimeout(), 'bonus', maxTime);
+      }
+      return;
+    }
+
+    const correct = result.directive === 'accept';
+    const score = correct ? SCORING.BONUS : 0;
+    if (correct && this.players[userId]) {
+      this.players[userId].points += score;
+    }
+    this.finishBonus({
+      userId,
+      givenAnswer,
+      directive: result.directive,
+      score,
+      timeout: false,
+      matchedIndex: result.matchedIndex
+    });
+  }
+
+  finishBonus ({ userId, givenAnswer, directive, score, timeout, matchedIndex }) {
+    this.bonusReadGeneration++;
+    clearTimeout(this.timeoutID);
+    this.stopServerTimer({ notify: true });
+    const b = this.currentBonus;
+    if (!b) return;
+    this.bonusPhase = 'resolved';
+    this.bonusResult = {
+      userId,
+      username: this.players[userId]?.username || this.bonusOwnerName,
+      givenAnswer,
+      directive,
+      score,
+      timeout: Boolean(timeout),
+      answer: b.answers?.[0] || '',
+      acceptedAnswers: b.acceptedAnswers?.[0],
+      matchedAnswerIndex: matchedIndex ?? b.matchedAnswerIndex?.[0]
+    };
+    this.sendSocketMessage({
+      type: 'bonus-answer',
+      ...this.bonusResult,
+      ownerId: this.bonusOwnerId,
+      ownerName: this.bonusOwnerName,
+      team: this.bonusTeam,
+      bonus: this.bonusMeta()
+    });
   }
 
   buzz (userId) {
@@ -958,6 +1208,10 @@ export default class TossupRoom {
       perQuestionCelerity: celerity,
       buzzpointIndex: this.buzzpointIndices[this.buzzpointIndices.length - 1]
     });
+
+    if (directive === 'accept') {
+      this.startBonus(userId);
+    }
   }
 
   /**
@@ -969,6 +1223,7 @@ export default class TossupRoom {
   async next (userId, type) {
     if (this.queryingQuestion) return;
     if (this.buzzedIn) return; // prevents skipping when someone has buzzed in
+    if (this.bonusPhase === 'reading' || this.bonusPhase === 'answering') return;
 
     if (
       this.questionProgress === QuestionProgressEnum.READING &&
@@ -981,6 +1236,7 @@ export default class TossupRoom {
     clearTimeout(this.timeoutID);
     this.stopServerTimer({ notify: true });
     this.readGeneration++;
+    this.clearBonus();
 
     this.buzzedIn = null;
     this.buzzes = [];
