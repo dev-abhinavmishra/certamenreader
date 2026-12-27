@@ -1,9 +1,9 @@
 # Certamen Reader
 
-A web app for practicing Certamen, the classical-language competition. It reads
-packets aloud or on screen for Singleplayer, Multiplayer (solo and team),
-tournaments, and ranked play, with a question database, Source Check,
-leaderboards and reader tools.
+A web app for practicing Certamen, the classical-language competition. It
+supports Singleplayer, Multiplayer (solo and team), tournaments, and ranked
+play, with a question database, Source Check, leaderboards and reader tools.
+Singleplayer also has an optional voice reader that runs in the browser.
 
 Certamen Reader is adapted from [QB Reader](https://github.com/geoffrey-wu)
 and created by [Ribhu Sonthi](https://github.com/ribhusonthi). Packets come
