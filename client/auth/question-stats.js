@@ -1,11 +1,15 @@
 import account from '../accounts.js';
 
 export default class questionStats {
-  static recordBonus (bonus, pointsPerPart) {
+  static recordPresence () {
+    fetch('/auth/question-stats/presence', { method: 'POST' }).catch(() => {});
+  }
+
+  static recordBonus (bonus, pointsPerPart, multiplayer = false) {
     fetch('/auth/question-stats/record-bonus', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bonus, pointsPerPart })
+      body: JSON.stringify({ bonus, pointsPerPart, multiplayer })
     }).then(response => {
       if (response.status === 401) {
         account.deleteUsername();

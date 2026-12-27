@@ -535,6 +535,8 @@ export async function getPlayerLinkActivity (user) {
     correct: stats.correct,
     accuracy: stats.accuracy,
     lastPlayedAt: stats.lastPlayedAt,
+    lastSeenAt: stats.lastSeenAt,
+    activeMode: stats.activeMode,
     byDifficulty: buildByDifficulty(rows),
     stars,
     misses,

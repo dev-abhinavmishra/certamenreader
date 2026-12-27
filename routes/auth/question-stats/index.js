@@ -1,3 +1,4 @@
+import presenceRouter from './presence.js';
 import recordBonusRouter from './record-bonus.js';
 import recordTossupRouter from './record-tossup.js';
 import singleBonusRouter from './single-bonus.js';
@@ -36,6 +37,7 @@ const recordLimit = rateLimit({
   legacyHeaders: false
 });
 
+router.use('/presence', presenceRouter);
 router.use('/record-bonus', recordLimit, recordBonusRouter);
 router.use('/record-tossup', recordLimit, recordTossupRouter);
 router.use('/single-bonus', singleBonusRouter);

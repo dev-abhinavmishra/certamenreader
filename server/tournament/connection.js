@@ -23,8 +23,9 @@ const MESSAGES_PER_SECOND = 20;
  * @param {Function} [deps.grade]
  * @param {Function} [deps.log]
  * @param {Function} [deps.roomHandler] - (ws, req, url, username) for a `matchId` connection (team rooms)
+ * @param {Function} [deps.onActivity] - called with (username, mode) on play actions
  */
-export function createTournamentConnectionHandler ({ store, registry, getUsername, mayUse = async () => true, parseId = id => id, clock, grade, log = console.error, roomHandler = null }) {
+export function createTournamentConnectionHandler ({ store, registry, getUsername, mayUse = async () => true, parseId = id => id, clock, grade, log = console.error, roomHandler = null, onActivity = () => {} }) {
   const now = () => clock ? clock.now() : Date.now();
 
   return async function handleTournamentConnection (ws, req, url) {
@@ -78,6 +79,7 @@ export function createTournamentConnectionHandler ({ store, registry, getUsernam
         clock,
         grade,
         log,
+        onActivity,
         onEnd: session => registry.remove(session)
       });
 

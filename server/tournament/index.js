@@ -16,6 +16,7 @@ import { registry } from './registry.js';
 import { createRoomConnectionHandler } from './room-connection.js';
 import { roomRegistry } from './room-registry.js';
 import { accessOf } from './shape.js';
+import { touchPlayerPresence } from '../../database/account-info/presence.js';
 
 /** The questions a round reads, in order (server memory only). */
 export async function loadRoundQuestions (round) {
@@ -80,7 +81,8 @@ const handleRoomConnection = createRoomConnectionHandler({
   store: roomStore,
   registry: roomRegistry,
   getAccess: tournamentAccess,
-  parseId: parseObjectId
+  parseId: parseObjectId,
+  roomOptions: { onActivity: touchPlayerPresence }
 });
 
 export const handleTournamentConnection = createTournamentConnectionHandler({
@@ -89,7 +91,8 @@ export const handleTournamentConnection = createTournamentConnectionHandler({
   getUsername: req => getVerifiedUsernameFromCookie(req.headers.cookie),
   mayUse: betaGate.mayUse,
   parseId: parseObjectId,
-  roomHandler: handleRoomConnection
+  roomHandler: handleRoomConnection,
+  onActivity: touchPlayerPresence
 });
 
 export { registry, roomRegistry };

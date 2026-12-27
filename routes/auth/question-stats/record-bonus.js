@@ -1,4 +1,5 @@
 import recordBonusData from '../../../database/account-info/question-stats/record-bonus-data.js';
+import { touchPlayerPresence } from '../../../database/account-info/presence.js';
 import { checkToken } from '../../../server/authentication.js';
 
 import { Router } from 'express';
@@ -19,6 +20,9 @@ router.post('/', async (req, res) => {
   }
 
   const results = await recordBonusData(username, req.body);
+  if (results) {
+    await touchPlayerPresence(username, req.body?.multiplayer === true ? 'room' : 'solo');
+  }
   res.json(results);
 });
 

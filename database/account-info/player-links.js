@@ -6,6 +6,7 @@ import { isHidden } from '../../lib/player-bans.js';
 import { namesOf } from '../../lib/category-names.js';
 import { totalPP } from '../../lib/performance-points.js';
 import { CATEGORIES } from '../../constants.js';
+import { presenceForUser } from './presence.js';
 
 import crypto from 'crypto';
 
@@ -16,7 +17,9 @@ const LINKABLE_PROJECTION = {
   usernameSet: 1,
   deactivatedAt: 1,
   ban: 1,
-  playerLink: 1
+  playerLink: 1,
+  lastSeenAt: 1,
+  activeMode: 1
 };
 
 /** SHA-256 hex digest of a link token. Only this is ever stored. */
@@ -120,6 +123,7 @@ export function buildPlayerLinkStats (user, rows) {
     if (at && (!lastPlayedAt || at > lastPlayedAt)) lastPlayedAt = at;
   }
 
+  const presence = presenceForUser(user);
   return {
     username: user.username,
     displayName: user.name || user.username,
@@ -128,7 +132,9 @@ export function buildPlayerLinkStats (user, rows) {
     questionsAnswered,
     correct,
     accuracy: questionsAnswered ? Math.round((correct / questionsAnswered) * 10000) / 10000 : 0,
-    lastPlayedAt
+    lastPlayedAt,
+    lastSeenAt: presence.lastSeenAt,
+    activeMode: presence.activeMode
   };
 }
 

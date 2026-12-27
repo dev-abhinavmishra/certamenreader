@@ -8,7 +8,7 @@ import { DEFAULT_MIN_YEAR, DEFAULT_MAX_YEAR } from '../../constants.js';
 import getRandomTossups from '../../database/sciencebowlreader/get-random-tossups.js';
 import getSet from '../../database/sciencebowlreader/get-set.js';
 import getSetList from '../../database/sciencebowlreader/get-set-list.js';
-import getNumPackets, { getPacketNumbers } from '../../database/sciencebowlreader/get-num-packets.js';
+import { getPacketNumbers } from '../../database/sciencebowlreader/get-num-packets.js';
 import getAvailableLevels from '../../database/sciencebowlreader/get-available-levels.js';
 import { isPrivateSetOwner, privateSetOwner } from '../../database/sciencebowlreader/set-privacy.js';
 
@@ -17,6 +17,7 @@ import { sanitizeRounds } from '../../client/utilities/rounds.js';
 import { expandDifficultyFilter } from '../../client/utilities/levels.js';
 import { TIMING, SCORING, typingSecondsForAnswer } from '../../client/utilities/science-bowl-rules.js';
 import getBonusForTossup from '../../database/sciencebowlreader/get-bonus-for-tossup.js';
+import { touchPlayerPresence } from '../../database/account-info/presence.js';
 
 import checkAnswer from '../../lib/answer-checker.js';
 
@@ -380,6 +381,12 @@ export default class TossupRoom {
       username,
       user: this.players[userId]
     });
+  }
+
+  /** Only a verified signed-in account updates its own presence. */
+  reportPresence (userId) {
+    const username = this.verifiedUsernames?.[userId];
+    if (username) touchPlayerPresence(username, 'room');
   }
 
   async message (userId, message) {
@@ -1001,6 +1008,7 @@ export default class TossupRoom {
   giveBonusAnswer (userId, givenAnswer) {
     if (this.bonusPhase !== 'answering' || !this.currentBonus) return;
     if (!this.canAnswerBonus(userId)) return;
+    this.reportPresence(userId);
     const maxTime = TIMING.BONUS_SECONDS * 10;
     const remaining = this.timeRemaining > 0 ? this.timeRemaining : maxTime;
     this.stopServerTimer({ notify: true });
@@ -1094,6 +1102,7 @@ export default class TossupRoom {
       this.questionSplit.slice(0, this.wordIndex).join(' ').length
     );
     this.paused = false;
+    this.reportPresence(userId);
 
     this.sendSocketMessage({
       type: 'buzz',
@@ -1139,6 +1148,7 @@ export default class TossupRoom {
       this.buzzedIn = null; // nothing to answer; never leave the room locked
       return;
     }
+    this.reportPresence(userId);
 
     const celerity =
       this.questionSplit.slice(this.wordIndex).join(' ').length /

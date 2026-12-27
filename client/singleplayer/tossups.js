@@ -1898,6 +1898,7 @@ async function loadNextQuestion () {
   }
   previous.recorded = false;
   previous.givenAnswer = '';
+  if (!isGuest) questionStats.recordPresence();
 
   // Smoothly collapse previous answer & bonus cards
   cancelTossupAnswerReveal();

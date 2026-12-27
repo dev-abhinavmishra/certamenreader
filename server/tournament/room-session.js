@@ -56,10 +56,11 @@ export class RoomSession {
    * @param {object} [options.clock]
    * @param {Function} [options.grade] - (question, givenAnswer) => { directive, directedPrompt }
    * @param {Function} [options.onEnd] - called once when the room is discarded
+   * @param {Function} [options.onActivity] - called with (username, mode) on play actions
    * @param {Function} [options.log] - error logger
    * @param {number|null} [options.heartbeatMs] - silence that counts as a violation; null turns the check off
    */
-  constructor ({ match, tournament, store, clock = realClock, grade = defaultGrade, onEnd = () => {}, log = console.error, heartbeatMs = HEARTBEAT_TIMEOUT_MS }) {
+  constructor ({ match, tournament, store, clock = realClock, grade = defaultGrade, onEnd = () => {}, onActivity = () => {}, log = console.error, heartbeatMs = HEARTBEAT_TIMEOUT_MS }) {
     this.matchId = String(match._id);
     this.matchDbId = match._id;
     this.tournamentId = tournament._id;
@@ -71,6 +72,7 @@ export class RoomSession {
     this.clock = clock;
     this.grade = grade;
     this.onEnd = onEnd;
+    this.onActivity = onActivity;
     this.log = log;
     this.heartbeatMs = heartbeatMs;
     this.settings = roomSettings(tournament.settings);
@@ -682,6 +684,18 @@ export class RoomSession {
 
   // ---- tossups -------------------------------------------------------------------------
 
+  reportActivity (username) {
+    if (typeof username !== 'string' || !username || username.includes('@')) return;
+    if (typeof this.onActivity !== 'function') return;
+    try { this.onActivity(username, 'tournament'); } catch {}
+  }
+
+  reportActivePlayers () {
+    for (const client of this.clients.values()) {
+      if (client.role === 'player') this.reportActivity(client.username);
+    }
+  }
+
   async startQuestion (index) {
     this.stopTimer();
     const generation = this.generation;
@@ -710,6 +724,7 @@ export class RoomSession {
     if (this.destroyed || generation !== this.generation) return;
 
     this.phase = 'reading';
+    this.reportActivePlayers();
     this.broadcast(this.questionStartMessage(false));
     this.broadcastRoom();
     this.nextWordAt = this.clock.now();
@@ -755,6 +770,7 @@ export class RoomSession {
 
   buzzIn (client) {
     if (!canBuzz(this.ruleState(), client)) return;
+    this.reportActivity(client.username);
     this.readingFinished = this.phase === 'buzz-window';
     this.stopTimer();
     this.buzzWordIndex = this.wordIndex;
@@ -772,6 +788,7 @@ export class RoomSession {
   answer (client, text) {
     if (typeof text !== 'string') return;
     if (!canAnswer(this.ruleState(), client)) return;
+    this.reportActivity(client.username);
     const givenAnswer = text.slice(0, MAX_ANSWER_LENGTH).trim();
     const bonus = this.phase === 'bonus-answering';
     const question = bonus ? this.questions[this.index].boni[this.bonusIndex] : this.questions[this.index];

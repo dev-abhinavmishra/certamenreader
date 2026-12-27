@@ -55,9 +55,10 @@ export class RoundSession {
    * @param {object} [options.clock]
    * @param {Function} [options.grade] - (question, givenAnswer) => { directive, directedPrompt }
    * @param {Function} [options.onEnd] - called once when the session is discarded
+   * @param {Function} [options.onActivity] - called with (username, mode) on play actions
    * @param {Function} [options.log] - error logger
    */
-  constructor ({ key, tournament, round, username, store, clock = realClock, grade = defaultGrade, onEnd = () => {}, log = console.error }) {
+  constructor ({ key, tournament, round, username, store, clock = realClock, grade = defaultGrade, onEnd = () => {}, onActivity = () => {}, log = console.error }) {
     this.key = key;
     this.tournamentId = tournament._id;
     this.tournament = tournament;
@@ -67,6 +68,7 @@ export class RoundSession {
     this.clock = clock;
     this.grade = grade;
     this.onEnd = onEnd;
+    this.onActivity = onActivity;
     this.log = log;
     this.settings = normalizeSettings(tournament.settings);
 
@@ -352,10 +354,17 @@ export class RoundSession {
     this.goBetween();
   }
 
+  reportActivity () {
+    if (typeof this.onActivity === 'function') {
+      try { this.onActivity(this.username, 'tournament'); } catch {}
+    }
+  }
+
   async startQuestion (index) {
     this.stopTimer();
     const generation = this.generation;
     const question = this.questions[index];
+    this.reportActivity();
     this.index = index;
     this.bonusIndex = null;
     this.prompted = false;
@@ -423,6 +432,7 @@ export class RoundSession {
 
   buzz () {
     if (this.phase !== 'reading' && this.phase !== 'buzz-window') return;
+    this.reportActivity();
     this.stopTimer();
     this.buzzWordIndex = this.wordIndex;
     this.phase = 'answering';
@@ -434,6 +444,7 @@ export class RoundSession {
   answer (text) {
     if (this.phase !== 'answering' && this.phase !== 'bonus-answering') return;
     if (typeof text !== 'string') return;
+    this.reportActivity();
     const givenAnswer = text.slice(0, MAX_ANSWER_LENGTH).trim();
     const bonus = this.phase === 'bonus-answering';
     const question = bonus ? this.questions[this.index].boni[this.bonusIndex] : this.questions[this.index];

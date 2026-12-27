@@ -2,6 +2,7 @@ import getRandomTossups from '../../database/sciencebowlreader/get-random-tossup
 import { sanitizeRounds } from '../../client/utilities/rounds.js';
 import { expandDifficultyFilter } from '../../client/utilities/levels.js';
 import { getVerifiedUsername } from '../../server/authentication.js';
+import { touchPlayerPresence } from '../../database/account-info/presence.js';
 
 import { Router } from 'express';
 const router = Router();
@@ -58,9 +59,13 @@ router.get('/', async (req, res) => {
 
   // Always derive the requester from the session — never from the query
   // string — so private uploads stay invisible to everyone but their owner.
-  req.query.username = getVerifiedUsername(req.session);
+  const username = getVerifiedUsername(req.session);
+  req.query.username = username;
 
   const tossups = await getRandomTossups(req.query);
+  if (tossups.length > 0 && username) {
+    await touchPlayerPresence(username, 'solo');
+  }
 
   if (tossups.length === 0) {
     res.status(404);

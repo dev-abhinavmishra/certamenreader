@@ -17,6 +17,11 @@ const { tossupStars, bonusStars } = await import('../database/account-info/colle
 const { tossups, bonuses } = await import('../database/sciencebowlreader/collections.js');
 const { tournaments, tournamentAttempts, tournamentMatches, tournamentRoster } = await import('../database/tournaments/collections.js');
 const { ACTIVITY_CAPS, ACTIVITY_MAX_BYTES } = await import('../database/account-info/player-activity.js');
+const { default: recordTossupRouter } = await import('../routes/auth/question-stats/record-tossup.js');
+const { default: presenceRouter } = await import('../routes/auth/question-stats/presence.js');
+const {
+  touchPlayerPresence, resetPresenceThrottle, PRESENCE_THROTTLE_MS, PRESENCE_ACTIVE_MS
+} = await import('../database/account-info/presence.js');
 
 const users = accountInfo.collection('users');
 const tossupData = accountInfo.collection('tossup-data');
@@ -91,6 +96,7 @@ describe('player link API', () => {
   });
 
   beforeEach(async () => {
+    resetPresenceThrottle();
     await users.deleteMany({});
     await tossupData.deleteMany({});
     await tossupStars.deleteMany({});
@@ -195,7 +201,7 @@ describe('player link API', () => {
     const { res, body } = await getStats(base, link.body.token);
     assert.equal(res.status, 200);
     assert.deepEqual(Object.keys(body).sort(), [
-      'accuracy', 'categoryPp', 'correct', 'displayName', 'lastPlayedAt', 'pp', 'questionsAnswered', 'username'
+      'accuracy', 'activeMode', 'categoryPp', 'correct', 'displayName', 'lastPlayedAt', 'lastSeenAt', 'pp', 'questionsAnswered', 'username'
     ]);
     assert.equal(body.username, 'frank');
     assert.equal(body.displayName, 'Frank Reader');
@@ -212,6 +218,8 @@ describe('player link API', () => {
     assert.equal(body.correct, 3);
     assert.equal(body.accuracy, 0.75);
     assert.equal(body.lastPlayedAt, '2026-02-01T10:00:00.000Z');
+    assert.isNull(body.lastSeenAt);
+    assert.isNull(body.activeMode);
     assert.notInclude(JSON.stringify(body), hashOf(link.body.token));
     assert.notInclude(JSON.stringify(body), 'LinkPass123!');
 
@@ -232,6 +240,8 @@ describe('player link API', () => {
     assert.equal(empty.body.correct, 0);
     assert.equal(empty.body.accuracy, 0);
     assert.isNull(empty.body.lastPlayedAt);
+    assert.isNull(empty.body.lastSeenAt);
+    assert.isNull(empty.body.activeMode);
   });
 
   it('returns activity with totals, difficulty, stars, misses and sessions using only the linked player data', async () => {
@@ -303,10 +313,10 @@ describe('player link API', () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.deepEqual(Object.keys(body).sort(), [
-      'accuracy', 'byDifficulty', 'categoryPp', 'correct', 'displayName', 'lastPlayedAt', 'misses',
+      'accuracy', 'activeMode', 'byDifficulty', 'categoryPp', 'correct', 'displayName', 'lastPlayedAt', 'lastSeenAt', 'misses',
       'pp', 'questionsAnswered', 'sessions', 'stars', 'textShortened', 'username'
     ]);
-    for (const key of ['username', 'displayName', 'pp', 'categoryPp', 'questionsAnswered', 'correct', 'accuracy', 'lastPlayedAt']) {
+    for (const key of ['username', 'displayName', 'pp', 'categoryPp', 'questionsAnswered', 'correct', 'accuracy', 'lastPlayedAt', 'lastSeenAt', 'activeMode']) {
       assert.deepEqual(body[key], stats.body[key], `activity ${key} must match /stats`);
     }
     assert.equal(body.username, 'henry');
@@ -316,6 +326,8 @@ describe('player link API', () => {
     assert.equal(body.accuracy, 0.5);
     assert.equal(body.pp, totalPP([100, 50], 2));
     assert.equal(body.lastPlayedAt, '2026-03-01T12:05:00.000Z');
+    assert.isNull(body.lastSeenAt);
+    assert.isNull(body.activeMode);
     assert.isFalse(body.textShortened);
 
     assert.deepEqual(body.byDifficulty, {
@@ -554,6 +566,8 @@ describe('player link API', () => {
     assert.equal(body.correct, 0);
     assert.equal(body.accuracy, 0);
     assert.isNull(body.lastPlayedAt);
+    assert.isNull(body.lastSeenAt);
+    assert.isNull(body.activeMode);
     assert.deepEqual(body.byDifficulty, {
       'High School': { answered: 0, correct: 0 },
       'Middle School': { answered: 0, correct: 0 },
@@ -593,6 +607,207 @@ describe('player link API', () => {
     assert.isTrue(oldest.questionText.endsWith('…'));
     assert.isBelow(oldest.answerText.length, 300);
     assert.isTrue(oldest.answerText.endsWith('…'));
+  });
+
+  it('records lastSeenAt after a play action and throttles presence writes to once every 30 seconds', async () => {
+    await makeUser('presence_user', 'Presence Tester');
+    const link = await postLink(base, 'presence_user', PASSWORD);
+    const tossup = {
+      _id: new ObjectId(),
+      question: 'What is two plus two?',
+      question_sanitized: 'What is two plus two?',
+      answer: 'four',
+      answer_sanitized: 'four',
+      category: 'Mathematics',
+      difficulty: 5,
+      set: { name: 'Presence Set' },
+      packet: { name: 'ROUND ONE', number: 1 }
+    };
+    await tossups.insertOne(tossup);
+    const playServer = await listen(appWith(
+      recordTossupRouter,
+      '/auth/question-stats/record-tossup',
+      { username: 'presence_user', token: generateToken('presence_user') }
+    ));
+    try {
+      const before = await getStats(base, link.body.token);
+      assert.isNull(before.body.lastSeenAt);
+      assert.isNull(before.body.activeMode);
+
+      const postPlay = () => fetch(`${playServer.base}/auth/question-stats/record-tossup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tossup: { _id: String(tossup._id) },
+          isCorrect: true,
+          pointValue: 4,
+          celerity: 1,
+          multiplayer: false,
+          buzzpointIndex: 0,
+          givenAnswer: 'four'
+        })
+      });
+
+      assert.equal((await postPlay()).status, 200);
+      const first = await users.findOne({ username: 'presence_user' });
+      assert.instanceOf(first.lastSeenAt, Date);
+      assert.equal(first.activeMode, 'solo');
+      const firstSeenMs = first.lastSeenAt.getTime();
+      const afterPlay = await getStats(base, link.body.token);
+      assert.equal(afterPlay.body.lastSeenAt, first.lastSeenAt.toISOString());
+      assert.equal(afterPlay.body.activeMode, 'solo');
+
+      // A second play action inside 30 seconds keeps the first timestamp.
+      await new Promise(resolve => setTimeout(resolve, 20));
+      assert.equal((await postPlay()).status, 200);
+      const throttled = await users.findOne({ username: 'presence_user' });
+      assert.equal(throttled.lastSeenAt.getTime(), firstSeenMs);
+      assert.equal((await getStats(base, link.body.token)).body.lastSeenAt, first.lastSeenAt.toISOString());
+
+      // After the 30-second window a later action writes the new time and mode.
+      const later = new Date(firstSeenMs + PRESENCE_THROTTLE_MS + 1000);
+      assert.isTrue(await touchPlayerPresence('presence_user', 'room', later));
+      const updated = await users.findOne({ username: 'presence_user' });
+      assert.equal(updated.lastSeenAt.getTime(), later.getTime());
+      assert.equal(updated.activeMode, 'room');
+      const statsAfter = await getStats(base, link.body.token);
+      const activityAfter = await getActivity(base, link.body.token);
+      assert.equal(statsAfter.body.lastSeenAt, later.toISOString());
+      assert.equal(statsAfter.body.activeMode, 'room');
+      assert.equal(activityAfter.body.lastSeenAt, statsAfter.body.lastSeenAt);
+      assert.equal(activityAfter.body.activeMode, statsAfter.body.activeMode);
+    } finally {
+      playServer.server.close();
+    }
+  });
+
+  it('sets activeMode from the latest mode and clears it after ten minutes', async () => {
+    await makeUser('mode_user');
+    await makeUser('quiet_user');
+    const link = await postLink(base, 'mode_user', PASSWORD);
+    const quietLink = await postLink(base, 'quiet_user', PASSWORD);
+
+    const t0 = new Date(Date.now() - 60_000);
+    assert.isTrue(await touchPlayerPresence('mode_user', 'solo', t0));
+    let stats = await getStats(base, link.body.token);
+    let activity = await getActivity(base, link.body.token);
+    assert.equal(stats.body.lastSeenAt, t0.toISOString());
+    assert.equal(stats.body.activeMode, 'solo');
+    assert.equal(activity.body.lastSeenAt, stats.body.lastSeenAt);
+    assert.equal(activity.body.activeMode, 'solo');
+
+    const t1 = new Date(t0.getTime() + PRESENCE_THROTTLE_MS + 1000);
+    assert.isTrue(await touchPlayerPresence('mode_user', 'room', t1));
+    stats = await getStats(base, link.body.token);
+    activity = await getActivity(base, link.body.token);
+    assert.equal(stats.body.activeMode, 'room');
+    assert.equal(activity.body.activeMode, 'room');
+
+    await users.updateOne({ username: 'mode_user' }, { $set: { lastSeenAt: new Date(Date.now() - 9 * 60 * 1000), activeMode: 'tournament' } });
+    stats = await getStats(base, link.body.token);
+    activity = await getActivity(base, link.body.token);
+    assert.equal(stats.body.activeMode, 'tournament');
+    assert.equal(activity.body.activeMode, 'tournament');
+
+    const old = new Date(Date.now() - PRESENCE_ACTIVE_MS - 60_000);
+    await users.updateOne({ username: 'mode_user' }, { $set: { lastSeenAt: old } });
+    stats = await getStats(base, link.body.token);
+    activity = await getActivity(base, link.body.token);
+    assert.equal(stats.body.lastSeenAt, old.toISOString());
+    assert.isNull(stats.body.activeMode);
+    assert.equal(activity.body.lastSeenAt, old.toISOString());
+    assert.isNull(activity.body.activeMode);
+
+    const quietStats = await getStats(base, quietLink.body.token);
+    const quietActivity = await getActivity(base, quietLink.body.token);
+    assert.isNull(quietStats.body.lastSeenAt);
+    assert.isNull(quietStats.body.activeMode);
+    assert.isNull(quietActivity.body.lastSeenAt);
+    assert.isNull(quietActivity.body.activeMode);
+    assert.notInclude(JSON.stringify(quietStats.body), 'mode_user');
+    assert.notInclude(JSON.stringify(quietActivity.body), 'mode_user');
+  });
+
+  it('does not change stats, PP or question data when presence is written', async () => {
+    const user = await makeUser('stats_unchanged');
+    await makeUser('other_stats_unchanged');
+    const link = await postLink(base, 'stats_unchanged', PASSWORD);
+    await tossupData.insertOne({
+      user_id: user._id,
+      tossup_id: new ObjectId(),
+      pp: 75,
+      category: 'Biology',
+      difficulty: 5,
+      isCorrect: true,
+      pointValue: 4,
+      multiplayer: false,
+      setName: 'Set A',
+      packetName: 'ROUND ONE',
+      questionText: 'Q?',
+      answerText: 'A',
+      recordedAt: new Date('2026-04-01T10:00:00Z')
+    });
+
+    const rowsBefore = await tossupData.find({ user_id: user._id }).toArray();
+    const userBefore = await users.findOne({ username: 'stats_unchanged' });
+    const otherBefore = await users.findOne({ username: 'other_stats_unchanged' });
+    const statsBefore = await getStats(base, link.body.token);
+    const activityBefore = await getActivity(base, link.body.token);
+
+    assert.isTrue(await touchPlayerPresence('stats_unchanged', 'room'));
+
+    const rowsAfter = await tossupData.find({ user_id: user._id }).toArray();
+    assert.deepEqual(rowsAfter, rowsBefore);
+    const userAfter = await users.findOne({ username: 'stats_unchanged' });
+    const otherAfter = await users.findOne({ username: 'other_stats_unchanged' });
+    assert.deepEqual(otherAfter, otherBefore);
+    const beforeRest = { ...userBefore };
+    const afterRest = { ...userAfter };
+    delete beforeRest.lastSeenAt;
+    delete beforeRest.activeMode;
+    delete afterRest.lastSeenAt;
+    delete afterRest.activeMode;
+    assert.deepEqual(afterRest, beforeRest);
+    assert.instanceOf(userAfter.lastSeenAt, Date);
+    assert.equal(userAfter.activeMode, 'room');
+
+    const statsAfter = await getStats(base, link.body.token);
+    const activityAfter = await getActivity(base, link.body.token);
+    for (const key of ['pp', 'categoryPp', 'questionsAnswered', 'correct', 'accuracy', 'lastPlayedAt', 'byDifficulty', 'stars', 'misses', 'sessions']) {
+      assert.deepEqual(statsAfter.body[key], statsBefore.body[key], `stats ${key} must not change`);
+      assert.deepEqual(activityAfter.body[key], activityBefore.body[key], `activity ${key} must not change`);
+    }
+    assert.equal(statsAfter.body.lastSeenAt, userAfter.lastSeenAt.toISOString());
+    assert.equal(statsAfter.body.activeMode, 'room');
+    assert.equal(activityAfter.body.lastSeenAt, statsAfter.body.lastSeenAt);
+    assert.equal(activityAfter.body.activeMode, statsAfter.body.activeMode);
+  });
+
+  it('accepts solo presence events only from the signed-in player session', async () => {
+    await makeUser('solo_event');
+    const link = await postLink(base, 'solo_event', PASSWORD);
+    const signedIn = await listen(appWith(
+      presenceRouter,
+      '/auth/question-stats/presence',
+      { username: 'solo_event', token: generateToken('solo_event') }
+    ));
+    const guest = await listen(appWith(presenceRouter, '/auth/question-stats/presence', {}));
+    try {
+      const ok = await fetch(`${signedIn.base}/auth/question-stats/presence`, { method: 'POST' });
+      assert.equal(ok.status, 204);
+      const stats = await getStats(base, link.body.token);
+      assert.isNotNull(stats.body.lastSeenAt);
+      assert.equal(stats.body.activeMode, 'solo');
+
+      const denied = await fetch(`${guest.base}/auth/question-stats/presence`, { method: 'POST' });
+      assert.equal(denied.status, 401);
+      assert.equal((await getStats(base, link.body.token)).body.activeMode, 'solo');
+      const missing = await fetch(`${base}/auth/question-stats/presence`, { method: 'POST' });
+      assert.equal(missing.status, 404);
+    } finally {
+      signedIn.server.close();
+      guest.server.close();
+    }
   });
 
   it('revokes a token and stays idempotent when called twice', async () => {

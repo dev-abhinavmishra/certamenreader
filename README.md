@@ -118,14 +118,17 @@ the reader. The other app's server calls these endpoints; browsers do not need C
   SHA-256 hash of `token` is stored on the player's record. A new link replaces the old token.
   Wrong credentials and disabled or banned accounts get the same `401 { "error": "Wrong username or password." }`.
 - `GET /api/player-links/stats` with `Authorization: Bearer <token>` returns
-  `{ "username", "displayName", "pp", "categoryPp", "questionsAnswered", "correct", "accuracy", "lastPlayedAt" }`.
+  `{ "username", "displayName", "pp", "categoryPp", "questionsAnswered", "correct", "accuracy", "lastPlayedAt", "lastSeenAt", "activeMode" }`.
   `pp` and `categoryPp` use the same PP formula as the player's profile and category leaderboards;
-  `accuracy` is a fraction from 0 to 1; `lastPlayedAt` is an ISO date or `null`. A missing or bad
-  token gets `401 { "error": "A valid link token is required." }`.
+  `accuracy` is a fraction from 0 to 1; `lastPlayedAt` is an ISO date or `null`; `lastSeenAt` is
+  the ISO date of the player's latest play action or `null` when they have never played since
+  presence started; `activeMode` is `"solo"`, `"room"`, `"tournament"` or `null` (see Presence
+  below). A missing or bad token gets `401 { "error": "A valid link token is required." }`.
 - `GET /api/player-links/activity` with `Authorization: Bearer <token>` returns the player's own
   activity using the same token checks as `/stats`. It returns the same `username`, `displayName`,
-  `pp`, `categoryPp`, `questionsAnswered`, `correct`, `accuracy` and `lastPlayedAt` totals as
-  `/stats`, plus `byDifficulty`, `stars`, `misses`, `sessions` and `textShortened`:
+  `pp`, `categoryPp`, `questionsAnswered`, `correct`, `accuracy`, `lastPlayedAt`, `lastSeenAt` and
+  `activeMode` fields as `/stats`, plus `byDifficulty`, `stars`, `misses`, `sessions` and
+  `textShortened`:
   - `byDifficulty` has keys `High School` (difficulty 4-6), `Middle School` (difficulty 1-3) and
     `College` (difficulty 7-10), always present. Each is `{ "answered", "correct" }`: `answered` counts all of the
     player's tossup-data rows at that level; `correct` counts rows with `isCorrect: true`. (The
@@ -169,6 +172,26 @@ the reader. The other app's server calls these endpoints; browsers do not need C
 - `DELETE /api/player-links` with the same bearer token revokes it and returns `204`. Calling it
   again with the same token also returns `204`.
 
+### Presence
+
+- `lastSeenAt` is stored on the player's own user row and updated when they actively play while
+  signed in: a solo toss-up is served or answered (solo reader's `/api/random-tossup` or
+  `/api/packet-tossups`, `/auth/question-stats/record-tossup`, and the authenticated solo reader
+  start/advance event `POST /auth/question-stats/presence`), a bonus is submitted
+  (`/auth/question-stats/record-bonus`), a live room buzz or answer happens (including team rooms
+  and ranked rooms), or a tournament toss-up is served/buzzed/answered (individual and team
+  tournament rooms). The write is throttled to at most once every 30 seconds per player, using an
+  in-process check and a database condition on the previous `lastSeenAt`, and only `$set`s
+  `lastSeenAt` and `activeMode` on that user row. It does not touch scores, PP, stats,
+  tossup-data, bonus-data or question rows. There is no public heartbeat endpoint; a visitor who
+  is not signed in cannot update it, and a player can only update their own row.
+- `activeMode` is the mode of the most recent presence write: `"solo"`, `"room"` or `"tournament"`.
+  It is returned as `null` when `lastSeenAt` is `null`, the stored mode is missing, or `lastSeenAt`
+  is older than 10 minutes. `lastSeenAt` itself stays the old ISO date. The reader only reports
+  these two fields; the team app decides whether to show "practicing now".
+- Both `/stats` and `/activity` read `lastSeenAt` and `activeMode` from the player row that token
+  lookup already loads, so no extra database read is added.
+
 Example `GET /api/player-links/activity` response (all fields are real field names; the player's
 other totals and `categoryPp` are the normal `/stats` values):
 
@@ -189,6 +212,8 @@ other totals and `categoryPp` are the normal `/stats` values):
   "correct": 2,
   "accuracy": 0.5,
   "lastPlayedAt": "2026-03-01T12:05:00.000Z",
+  "lastSeenAt": "2026-03-03T16:29:40.000Z",
+  "activeMode": "tournament",
   "byDifficulty": {
     "High School": { "answered": 2, "correct": 0 },
     "Middle School": { "answered": 1, "correct": 1 },
@@ -295,6 +320,30 @@ other totals and `categoryPp` are the normal `/stats` values):
     }
   ],
   "textShortened": false
+}
+```
+
+Example presence fields in `GET /api/player-links/stats`:
+
+```json
+{
+  "username": "henry",
+  "displayName": "Henry Reader",
+  "pp": 148,
+  "categoryPp": {
+    "Biology": 100,
+    "Chemistry": 0,
+    "Physics": 50,
+    "Mathematics": 0,
+    "Earth and Space Science": 0,
+    "Energy": 0
+  },
+  "questionsAnswered": 4,
+  "correct": 2,
+  "accuracy": 0.5,
+  "lastPlayedAt": "2026-03-01T12:05:00.000Z",
+  "lastSeenAt": "2026-03-03T16:29:40.000Z",
+  "activeMode": "tournament"
 }
 ```
 

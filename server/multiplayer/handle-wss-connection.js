@@ -75,7 +75,8 @@ export default function handleWssConnection (ws, req) {
     rankedConnection.room.connection(
       ws,
       rankedConnection.userId,
-      rankedConnection.username
+      rankedConnection.username,
+      verifiedUsername
     );
     return true;
   }

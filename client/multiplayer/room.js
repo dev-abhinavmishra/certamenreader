@@ -10,7 +10,7 @@ import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { levelLabel } from '../utilities/levels.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { arrayToRange } from '../utilities/index.js';
-import { escapeHTML, formatAnswerReveal, removeParentheses } from '../utilities/strings.js';
+import { escapeHTML, formatAnswerReveal } from '../utilities/strings.js';
 import { buzzPointHtmlHTML, buzzPointNoteHTML, hasBuzzPoint } from '../utilities/buzz-point.js';
 import { createStreamTyper, wordDelayMs, revealHTML } from '../utilities/text-reveal.js';
 import {
@@ -1572,7 +1572,7 @@ function recordRoomBonus (data, b, { fromState = false } = {}) {
     ...b,
     tossupNumber: b?.tossupNumber ?? tossup?.number ?? tossup?.questionNumber,
     packetNumber: b?.packetNumber ?? tossup?.packet?.number ?? tossup?.packetNumber
-  }, pointsPerPart);
+  }, pointsPerPart, true);
 }
 
 function socketOnBonusStart (data) {
