@@ -176,6 +176,8 @@ function officialTexts (parsed, rawMain) {
   push(parsed.main);
   for (const alt of parsed.alternates) push(alt);
   for (const part of splitTopLevel(rawMain ?? parsed.main, 'OR')) push(part);
+  const raw = String(rawMain ?? parsed.main);
+  if (/\s+\/\s+/.test(raw) && !/[()`(),]/.test(raw)) raw.split(/\s+\/\s+/).forEach(push);
   return out;
 }
 function matchesAnyOfficial (parsed, rawMain, given) {
@@ -563,9 +565,11 @@ function generateCases (item) {
   // official form; that case belongs to the typo rule, not to truncation.
   if (alphaPlain && mainWords.length >= 2 && mainWords.length <= 5) {
     const first = mainWords[0];
-    const nearOfficial = official.some(o =>
-      levenshtein(o, first) <= 1 || keyNoSpace(o).startsWith(keyNoSpace(first)));
-    if (first.length >= 2 && !isLegit(first) && !nearOfficial) add('should-fail', 'subject-alone', first);
+    // Skip when the first word is itself an official form (OR list, slash
+    // alternate, ALSO ACCEPT) or a one-letter typo of one.
+    if (first.length >= 2 && !nearOfficial(first) && !listEqualsOfficial(first)) {
+      add('should-fail', 'subject-alone', first);
+    }
   }
 
   // ── SHOULD FAIL: extra wrong item or word ──
