@@ -36,7 +36,7 @@ import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
 import { MongoClient, ObjectId } from 'mongodb';
-import { computePP, totalPP } from '../lib/performance-points.js';
+import { ACCURACY_WINDOW, computePP, recentAccuracy, totalPP } from '../lib/performance-points.js';
 import { GIVEN_ANSWER_LOGGED_SINCE, plainText, ppBlockReason } from '../lib/pp-rules.js';
 
 const args = process.argv.slice(2);
@@ -95,6 +95,7 @@ async function main () {
   const playedAt = row => row.recordedAt ? new Date(row.recordedAt).getTime() : 0;
   plays.sort((a, b) => playedAt(a) - playedAt(b) || (String(a._id) < String(b._id) ? -1 : 1));
 
+  const latest = new Map(); // user → newest counted buzzes first (true correct, false wrong)
   const seen = new Set();
   const reasons = {};
   const before = new Map(); // user → { pps, correct }
@@ -102,11 +103,17 @@ async function main () {
   const changes = [];
   let processed = 0;
 
-  const tally = (map, user, pp, correct) => {
+  const tally = (map, user, pp) => {
     if (!map.has(user)) map.set(user, { pps: [], correct: 0 });
     const m = map.get(user);
     m.pps.push(pp);
-    if (correct) m.correct++;
+    if (pp > 0) m.correct++;
+  };
+  const remember = (user, right) => {
+    const history = latest.get(user) ?? [];
+    history.unshift(right);
+    history.length = Math.min(history.length, ACCURACY_WINDOW);
+    latest.set(user, history);
   };
 
   for await (const row of plays) {
@@ -133,15 +140,22 @@ async function main () {
     let pp = 0;
     if (!reason) {
       const setDiff = row.set_id ? setDifficulty.get(String(row.set_id)) : undefined;
-      pp = computePP({ isCorrect: true, celerity: row.celerity, difficulty: setDiff ?? row.difficulty, packetName: row.packetName });
+      const accuracy = recentAccuracy([true, ...(latest.get(user) ?? [])]);
+      pp = computePP({ isCorrect: true, celerity: row.celerity, accuracy, difficulty: setDiff ?? row.difficulty, packetName: row.packetName });
+      remember(user, true);
+    } else if (!isCorrect && !punctuationOnly && row.privateSet !== true && Number(row.celerity) > 0.01) {
+      // A real wrong buzz counts in the accuracy window but earns no PP and
+      // never subtracts from the total. Private sets and tossups heard to the
+      // end are left out.
+      remember(user, false);
     }
     const label = punctuationOnly ? 'punctuation-answer' : (reason ?? 'scored');
     reasons[label] = reasons[label] || { rows: 0, ppBefore: 0 };
     reasons[label].rows++;
     reasons[label].ppBefore += row.pp || 0;
 
-    tally(before, user, row.pp || 0, !!row.isCorrect);
-    tally(after, user, pp, isCorrect);
+    tally(before, user, row.pp || 0);
+    tally(after, user, pp);
 
     const next = {
       pp,

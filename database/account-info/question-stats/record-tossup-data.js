@@ -2,7 +2,7 @@ import { tossupData } from '../collections.js';
 import { tossups } from '../../sciencebowlreader/collections.js';
 import { getBuiltInTossupById } from '../../../server/nsb-packets.js';
 import getUserId from '../get-user-id.js';
-import { computePP } from '../../../lib/performance-points.js';
+import { ACCURACY_WINDOW, computePP, recentAccuracy } from '../../../lib/performance-points.js';
 import { celerityAt, gradeTossupAnswer, plainText, ppBlockReason } from '../../../lib/pp-rules.js';
 import { clampNumber, parseObjectId } from '../../../server/validate.js';
 
@@ -101,11 +101,30 @@ async function recordTossupData (username, data) {
   // Read position for PP comes from where the buzz landed, never more than the
   // browser reported.
   const ppCelerity = Math.min(newData.celerity, celerityAt(buzzpointIndex, readText) ?? 0);
+  // Accuracy uses earlier correct PP buzzes and earlier real wrong buzzes
+  // (celerity > 0.01). Private sets, self-graded rows and tossups heard to the
+  // end are left out. Wrong answers earn 0 and never subtract PP.
+  let accuracy = 0;
+  if (!ppReason) {
+    const earlier = await tossupData.find(
+      {
+        user_id: userId,
+        privateSet: { $ne: true },
+        $or: [
+          { pp: { $gt: 0 } },
+          { isCorrect: false, celerity: { $gt: 0.01 } }
+        ]
+      },
+      { projection: { isCorrect: 1 } }
+    ).sort({ recordedAt: -1 }).limit(ACCURACY_WINDOW - 1).toArray();
+    accuracy = recentAccuracy([true, ...earlier.map(b => b.isCorrect === true)]);
+  }
   newData.pp = ppReason
     ? 0
     : computePP({
       isCorrect,
       celerity: ppCelerity,
+      accuracy,
       difficulty: tossup.set?.difficulty ?? tossup.difficulty,
       packetName: tossup.packet?.name || tossup.packetName
     });
