@@ -11,6 +11,7 @@ import { levelLabel } from '../utilities/levels.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { arrayToRange } from '../utilities/index.js';
 import { escapeHTML, formatAnswerReveal, removeParentheses } from '../utilities/strings.js';
+import { buzzPointHtmlHTML, buzzPointNoteHTML, hasBuzzPoint } from '../utilities/buzz-point.js';
 import { createStreamTyper, wordDelayMs, revealHTML } from '../utilities/text-reveal.js';
 import {
   flipLayout,
@@ -752,6 +753,16 @@ function appendHistoryCard (t, verdict) {
 
   const body = document.createElement('div');
   body.className = 'mp-hist-card__body';
+  let questionHtml = t.question || '';
+  let buzzNote = '';
+  if (!isBonusCard && verdict?.username) {
+    if (hasBuzzPoint(verdict.buzzpointIndex)) {
+      const clean = t.question_sanitized || stripHtmlToText(t.question || '');
+      questionHtml = buzzPointHtmlHTML(t.question || '', clean, verdict.buzzpointIndex);
+    } else {
+      buzzNote = buzzPointNoteHTML();
+    }
+  }
   const yourAnswer = verdict && (verdict.givenAnswer || verdict.username)
     ? `<div class="mp-hist-section mp-hist-section--yours">
         <span class="mp-hist-label">${isBonusCard ? 'Bonus answer' : 'Your answer'}${verdict.username ? ` · ${escapeHTML(verdict.username)}` : ''}</span>
@@ -761,7 +772,8 @@ function appendHistoryCard (t, verdict) {
   body.innerHTML = `
     <div class="mp-hist-section">
       <span class="mp-hist-label">Question</span>
-      <div class="mp-hist-card__question">${t.question || ''}</div>
+      <div class="mp-hist-card__question">${questionHtml}</div>
+      ${buzzNote}
     </div>
     ${yourAnswer}
     <div class="mp-hist-section mp-hist-section--correct">
@@ -1439,7 +1451,8 @@ async function socketOnGiveAnswer (message) {
     directive,
     directedPrompt,
     score,
-    celerity
+    celerity,
+    buzzpointIndex
   } = message;
 
   logBuzzVerdict(actor, givenAnswer, directive, score);
@@ -1475,7 +1488,7 @@ async function socketOnGiveAnswer (message) {
   verdictPillEl.hidden = false;
   verdictPillEl.dataset.verdict = directive === 'accept' ? 'correct' : 'incorrect';
   verdictPillEl.textContent = `${actor}: “${givenAnswer}” · ${directive === 'accept' ? `+${score}` : 'Incorrect'}`;
-  lastQuestionVerdict = { directive, username: actor, givenAnswer, score };
+  lastQuestionVerdict = { directive, username: actor, givenAnswer, score, buzzpointIndex };
 
   if (directive === 'accept') {
     canBuzz = false;
@@ -1496,7 +1509,7 @@ async function socketOnGiveAnswer (message) {
       score,
       message.perQuestionCelerity,
       true,
-      score > 0 ? message.buzzpointIndex : undefined,
+      message.buzzpointIndex,
       givenAnswer
     );
   }

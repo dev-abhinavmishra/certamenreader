@@ -121,11 +121,12 @@ async function recordTossupData (username, data) {
   newData.questionNumber = tossup.questionNumber ?? tossup.number ?? null;
   newData.recordedAt = new Date();
 
-  // Store buzzpoint data + question/answer text only when we have it (correct answers).
-  const questionText = typeof tossup.question === 'string' ? tossup.question : '';
-  if (isCorrect && typeof buzzpointIndex === 'number' && buzzpointIndex >= 0) {
-    newData.buzzpointIndex = Math.min(buzzpointIndex, questionText.length);
-    newData.questionText = questionText;
+  // Store the buzz position and the plain text it points into whenever the
+  // reader reported one. The index is measured in readText, so the two always
+  // line up when the profile marks the buzz later.
+  if (typeof buzzpointIndex === 'number' && buzzpointIndex >= 0 && readText) {
+    newData.buzzpointIndex = Math.min(buzzpointIndex, readText.length);
+    newData.questionText = readText;
     newData.answerText = typeof tossup.answer === 'string' ? tossup.answer : '';
   }
 

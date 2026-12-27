@@ -1,9 +1,53 @@
 import { tossupData, users } from './collections.js';
+import { tossups } from '../sciencebowlreader/collections.js';
 import {
   weightedTopSum, activityBonus, PP_TOP_N, PP_WEIGHT_DECAY
 } from '../../lib/performance-points.js';
 import { isHidden } from '../../lib/player-bans.js';
+import { plainText } from '../../lib/pp-rules.js';
+import { getBuiltInTossupById } from '../../server/nsb-packets.js';
 import getSetList from '../sciencebowlreader/get-set-list.js';
+
+const HTML_TAG = /<\/?(?:em|i|b|strong|sub|sup|br|p|span|div|u|small|mark|math|mrow|mi|mn|mo|msup|msub|mfrac|mtext)\b[^>]*>/i;
+
+function displayQuestionText (text) {
+  const value = String(text ?? '');
+  return HTML_TAG.test(value) ? plainText(value) : value;
+}
+
+async function tossupForBuzz (tossupId) {
+  if (!tossupId) return null;
+  let tossup = null;
+  try {
+    tossup = await tossups.findOne(
+      { _id: tossupId },
+      { projection: { question: 1, question_sanitized: 1, answer: 1 } }
+    );
+  } catch { /* fall through to built-in sets */ }
+  return tossup ?? getBuiltInTossupById(String(tossupId));
+}
+
+async function buzzDetails (b, visible) {
+  if (!visible) return { questionText: null, answerText: null, buzzpointIndex: null };
+  let questionText = b.questionText ? displayQuestionText(b.questionText) : '';
+  let answerText = typeof b.answerText === 'string' ? b.answerText : '';
+  // Older rows have no saved text: read it from the tossup they point to.
+  if (!questionText) {
+    const tossup = await tossupForBuzz(b.tossup_id);
+    if (tossup) {
+      questionText = displayQuestionText(tossup.question_sanitized || tossup.question || '');
+      if (!answerText) answerText = typeof tossup.answer === 'string' ? tossup.answer : '';
+    }
+  }
+  const buzzpointIndex = typeof b.buzzpointIndex === 'number' && Number.isFinite(b.buzzpointIndex) && b.buzzpointIndex >= 0
+    ? Math.floor(b.buzzpointIndex)
+    : null;
+  return {
+    questionText: questionText || null,
+    answerText: answerText || null,
+    buzzpointIndex
+  };
+}
 
 /**
  * Public profile: identity + osu-style weighted PP totals + best buzzes.
@@ -44,6 +88,8 @@ async function getUserProfile (username, { topN = 15, viewerUsername = null } = 
         questionNumber: 1,
         questionText: 1,
         answerText: 1,
+        buzzpointIndex: 1,
+        tossup_id: 1,
         recordedAt: 1
       }
     }
@@ -69,9 +115,10 @@ async function getUserProfile (username, { topN = 15, viewerUsername = null } = 
 
   // Mark the top N for display, with their weighted contribution shown
   // alongside the raw PP so the decay is transparent.
-  const topBuzzes = allBuzzes.slice(0, topN).map((b, i) => {
+  const topBuzzes = await Promise.all(allBuzzes.slice(0, topN).map(async (b, i) => {
     const weight = i < PP_TOP_N ? Math.pow(PP_WEIGHT_DECAY, i) : 0;
     const visible = !b.setName || visibleSetNames.has(b.setName);
+    const details = await buzzDetails(b, visible);
     return {
       pp: Math.round(b.pp || 0),
       weightedPP: Math.round((b.pp || 0) * weight),
@@ -82,12 +129,13 @@ async function getUserProfile (username, { topN = 15, viewerUsername = null } = 
       setName: visible ? b.setName : null,
       packetName: visible ? b.packetName : null,
       questionNumber: visible ? b.questionNumber : null,
-      questionText: visible ? b.questionText : null,
-      answerText: visible ? b.answerText : null,
+      questionText: details.questionText,
+      answerText: details.answerText,
+      buzzpointIndex: details.buzzpointIndex,
       privateRedacted: !visible,
       recordedAt: b.recordedAt
     };
-  });
+  }));
 
   return {
     user: {

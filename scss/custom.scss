@@ -5298,6 +5298,54 @@ a.ed-level-chip { text-decoration: none; }
     border-bottom: 1px dotted color-mix(in oklab, var(--accent) 45%, transparent);
 }
 
+/* Where a player buzzed: read text stays normal, the rest is dimmed, and a
+   small label sits at the exact point. Used on profile cards and room history. */
+.sb-buzz-read {
+    color: var(--ink);
+    font-weight: 500;
+}
+.sb-buzz-unread {
+    color: var(--ink-muted);
+    opacity: 0.82;
+}
+.sb-buzz-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22em;
+    margin: 0 0.3em;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.sb-buzz-mark::before {
+    content: "";
+    display: inline-block;
+    width: 2px;
+    height: 1.2em;
+    border-radius: 2px;
+    background: var(--accent);
+    vertical-align: middle;
+}
+.sb-buzz-mark__label {
+    display: inline-block;
+    padding: 0.06em 0.42em;
+    border-radius: 4px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-family: var(--font-mono);
+    font-size: 0.68em;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.35;
+    text-transform: uppercase;
+}
+.sb-buzz-note {
+    margin-top: 0.35rem;
+    font-family: var(--font-sans);
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    font-style: italic;
+}
+
 @media (max-width: 720px) {
     .profile-stats { grid-template-columns: repeat(2, 1fr); }
     .profile-buzz { grid-template-columns: 28px 1fr; grid-template-rows: auto auto; }

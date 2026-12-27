@@ -1,4 +1,5 @@
 import { avatarHTML } from '../utilities/avatar.js';
+import { buzzPointNoteHTML, buzzPointTextHTML, hasBuzzPoint } from '../utilities/buzz-point.js';
 import { levelLabel } from '../utilities/levels.js';
 import { clearLoadingTimer, renderLoadError, renderLoading } from '../utilities/motion.js';
 
@@ -12,12 +13,6 @@ function difficultyLabel (d) {
   if (d == null) return '';
   if (typeof d === 'string') return d;
   return levelLabel(d);
-}
-
-function snippet (text, n = 220) {
-  const t = String(text || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-  if (t.length <= n) return t;
-  return t.slice(0, n).trimEnd() + '…';
 }
 
 const root = document.getElementById('profile-root');
@@ -38,11 +33,21 @@ function renderBuzzCard (b, i) {
   }
 
   const diff = difficultyLabel(b.difficulty);
-  const questionText = snippet(b.questionText);
+  const questionText = String(b.questionText || '');
   const answerText = String(b.answerText || '').trim();
-  const bodyHtml = isRedacted
-    ? '<div class="profile-buzz-redacted">Question &amp; answer text hidden for private uploaded sets.</div>'
-    : `${questionText ? `<div class="profile-buzz-q">${escapeHtml(questionText)}</div>` : ''}${answerText ? `<div class="profile-buzz-a">→ <em>${escapeHtml(answerText)}</em></div>` : ''}`;
+  const marked = hasBuzzPoint(b.buzzpointIndex) && questionText.length > 0;
+  let bodyHtml;
+  if (isRedacted) {
+    bodyHtml = '<div class="profile-buzz-redacted">Question &amp; answer text hidden for private uploaded sets.</div>';
+  } else {
+    const parts = [];
+    if (questionText) {
+      parts.push(`<div class="profile-buzz-q">${marked ? buzzPointTextHTML(questionText, b.buzzpointIndex) : escapeHtml(questionText)}</div>`);
+    }
+    if (!marked) parts.push(buzzPointNoteHTML());
+    if (answerText) parts.push(`<div class="profile-buzz-a">→ <em>${escapeHtml(answerText)}</em></div>`);
+    bodyHtml = parts.join('');
+  }
 
   return `
     <div class="profile-buzz${isRedacted ? ' profile-buzz--redacted' : ''}">

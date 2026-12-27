@@ -9,6 +9,7 @@ import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { levelLabel } from '../utilities/levels.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { escapeHTML, formatAnswerReveal, removeParentheses } from '../utilities/strings.js';
+import { buzzPointHtmlHTML, buzzPointNoteHTML, hasBuzzPoint } from '../utilities/buzz-point.js';
 import { createStreamTyper, wordDelayMs, revealHTML } from '../utilities/text-reveal.js';
 import {
   flipLayout,
@@ -562,6 +563,16 @@ function appendHistoryCard (t, verdict) {
 
   const body = document.createElement('div');
   body.className = 'mp-hist-card__body';
+  let questionHtml = t.question || '';
+  let buzzNote = '';
+  if (!isBonusCard && verdict?.username) {
+    if (hasBuzzPoint(verdict.buzzpointIndex)) {
+      const clean = t.question_sanitized || stripHtmlToText(t.question || '');
+      questionHtml = buzzPointHtmlHTML(t.question || '', clean, verdict.buzzpointIndex);
+    } else {
+      buzzNote = buzzPointNoteHTML();
+    }
+  }
   const yourAnswer = verdict && (verdict.givenAnswer || verdict.username)
     ? `<div class="mp-hist-section mp-hist-section--yours">
         <span class="mp-hist-label">${isBonusCard ? 'Bonus answer' : 'Your answer'}${verdict.username ? ` · ${escapeHTML(verdict.username)}` : ''}</span>
@@ -571,7 +582,8 @@ function appendHistoryCard (t, verdict) {
   body.innerHTML = `
     <div class="mp-hist-section">
       <span class="mp-hist-label">Question</span>
-      <div class="mp-hist-card__question">${t.question || ''}</div>
+      <div class="mp-hist-card__question">${questionHtml}</div>
+      ${buzzNote}
     </div>
     ${yourAnswer}
     <div class="mp-hist-section mp-hist-section--correct">
@@ -1146,7 +1158,7 @@ socket.addEventListener('message', (event) => {
       verdictPillEl.hidden = false;
       verdictPillEl.dataset.verdict = data.directive === 'accept' ? 'correct' : 'incorrect';
       verdictPillEl.textContent = `${data.username}: “${data.givenAnswer}” · ${data.directive === 'accept' ? `+${data.score}` : 'Incorrect'}`;
-      state.lastQuestionVerdict = { directive: data.directive, username: data.username, givenAnswer: data.givenAnswer, score: data.score };
+      state.lastQuestionVerdict = { directive: data.directive, username: data.username, givenAnswer: data.givenAnswer, score: data.score, buzzpointIndex: data.buzzpointIndex };
 
       if (data.userId === USER_ID) {
         questionStats.recordTossup(
@@ -1155,7 +1167,7 @@ socket.addEventListener('message', (event) => {
           data.score,
           data.perQuestionCelerity,
           true,
-          data.score > 0 ? data.buzzpointIndex : undefined,
+          data.buzzpointIndex,
           data.givenAnswer
         ).catch(() => {});
       }

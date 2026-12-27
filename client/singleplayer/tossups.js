@@ -1892,7 +1892,7 @@ async function loadNextQuestion () {
       pointValue,
       previous.celerity,
       false,
-      previous.isCorrect ? buzzpointIndex : undefined,
+      buzzpointIndex,
       previous.givenAnswer
     );
   }
@@ -2151,7 +2151,7 @@ async function recordAndRenderPP (t) {
       previous.isCorrect ? SCORING.TOSS_UP : 0,
       previous.celerity,
       false,
-      previous.isCorrect ? buzzpointIndex : undefined,
+      buzzpointIndex,
       previous.givenAnswer
     );
   } catch {
