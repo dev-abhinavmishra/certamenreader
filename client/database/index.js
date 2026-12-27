@@ -494,9 +494,7 @@ function AnswerLine({
   highlightedAnswer,
   acceptedAnswers,
   promptAnswers,
-  hideAnswerline,
-  revealed,
-  onReveal,
+  answersVisible,
   othersOpen,
   onToggleOthers,
   hasSearchQuery
@@ -505,19 +503,15 @@ function AnswerLine({
   const prompts = (Array.isArray(promptAnswers) ? promptAnswers : []).filter(a => typeof a === 'string' && a.trim());
   const others = accepted.length > 1 ? accepted.slice(1) : [];
   const hasMore = others.length > 0 || prompts.length > 0;
-  const isBlurred = hideAnswerline && !revealed;
+  const isHidden = answersVisible === false;
   let mainHtml = highlightedAnswer ?? rawAnswer ?? '';
   if (!hasSearchQuery) {
     const directives = String(rawAnswer ?? '').match(/\[[^\]]+\]/g) ?? [];
     mainHtml = others.length ? formatAnswerline([accepted[0], ...directives].join(' ')) : formatAnswerline(rawAnswer ?? '');
   }
   function handleClick(e) {
-    if (e.target.closest('a')) return;
-    if (isBlurred) {
-      onReveal();
-    } else if (hasMore) {
-      onToggleOthers();
-    }
+    if (e.target.closest('a') || isHidden) return;
+    if (hasMore) onToggleOthers();
   }
   function handleKeyDown(e) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -526,30 +520,30 @@ function AnswerLine({
     }
   }
   return /*#__PURE__*/React.createElement("div", {
-    className: `db-answer ${isBlurred ? 'is-blurred' : ''} ${hasMore ? 'has-more' : ''}`,
-    role: isBlurred || hasMore ? 'button' : undefined,
-    tabIndex: isBlurred || hasMore ? 0 : undefined,
-    "aria-expanded": hasMore ? othersOpen ? 'true' : 'false' : undefined,
-    "aria-label": isBlurred ? 'Reveal answer' : hasMore ? 'Toggle accepted and prompt answers' : undefined,
+    className: `db-answer ${isHidden ? 'is-hidden' : ''} ${hasMore ? 'has-more' : ''}`,
+    role: hasMore && !isHidden ? 'button' : undefined,
+    tabIndex: hasMore && !isHidden ? 0 : undefined,
+    "aria-expanded": hasMore && !isHidden ? othersOpen ? 'true' : 'false' : undefined,
+    "aria-label": hasMore && !isHidden ? 'Toggle accepted and prompt answers' : undefined,
     onClick: handleClick,
     onKeyDown: handleKeyDown
   }, /*#__PURE__*/React.createElement("div", {
     className: "db-answer__row"
   }, /*#__PURE__*/React.createElement("span", {
     className: "db-answer__label"
-  }, "ANSWER"), /*#__PURE__*/React.createElement("span", {
+  }, "ANSWER"), isHidden ? /*#__PURE__*/React.createElement("span", {
+    className: "db-answer__hidden"
+  }, "Hidden") : /*#__PURE__*/React.createElement("span", {
     className: "db-answer__text"
   }, /*#__PURE__*/React.createElement("span", {
     dangerouslySetInnerHTML: {
       __html: mainHtml
     }
-  }), hasMore && !isBlurred && /*#__PURE__*/React.createElement("span", {
+  }), hasMore && /*#__PURE__*/React.createElement("span", {
     className: "db-answer__more"
-  }, othersOpen ? 'Hide alternates' : others.length ? `+${others.length} more` : 'Prompts')), isBlurred && /*#__PURE__*/React.createElement("span", {
-    className: "db-answer__reveal-hint"
-  }, "Click or press ", /*#__PURE__*/React.createElement("kbd", null, "A"))), hasMore && /*#__PURE__*/React.createElement("div", {
+  }, othersOpen ? 'Hide alternates' : others.length ? `+${others.length} more` : 'Prompts'))), hasMore && !isHidden && /*#__PURE__*/React.createElement("div", {
     className: "m-reveal db-answer__others-wrap",
-    "data-open": !isBlurred && othersOpen ? 'true' : 'false'
+    "data-open": othersOpen ? 'true' : 'false'
   }, /*#__PURE__*/React.createElement("div", {
     className: "m-reveal__inner"
   }, /*#__PURE__*/React.createElement("div", {
@@ -633,8 +627,7 @@ function RoundLink({
 function TossupCard({
   tossup,
   highlightedTossup,
-  hideAnswerline,
-  revealGeneration,
+  answersVisible,
   fontSize = 16,
   isFocused,
   onFocusCard,
@@ -646,43 +639,18 @@ function TossupCard({
 }) {
   const _id = tossup._id;
   const [copied, setCopied] = React.useState(false);
-  const [revealed, setRevealed] = React.useState(false);
   const [othersOpen, setOthersOpen] = React.useState(false);
   const [boniOpen, setBoniOpen] = React.useState(false);
   const [boniLoading, setBoniLoading] = React.useState(false);
   const [boniError, setBoniError] = React.useState(null);
   const [linkedBonus, setLinkedBonus] = React.useState(undefined); // undefined = not fetched, null = none
-  const [boniRevealed, setBoniRevealed] = React.useState({});
-
-  // Reset per-card reveal whenever global hideAnswerline toggles or "Reveal all" fires
-  React.useEffect(() => {
-    setRevealed(false);
-    setBoniRevealed({});
-  }, [hideAnswerline]);
-  React.useEffect(() => {
-    if (revealGeneration > 0) {
-      setRevealed(true);
-      if (linkedBonus?.parts) {
-        const all = {};
-        linkedBonus.parts.forEach((_, idx) => {
-          all[idx] = true;
-        });
-        setBoniRevealed(all);
-      }
-    }
-  }, [revealGeneration]);
+  const [boniOthersOpen, setBoniOthersOpen] = React.useState({});
 
   // Keyboard action signals routed to this focused card
   React.useEffect(() => {
     if (!actionSignal || actionSignal.id !== _id) return;
     if (actionSignal.type === 'answer') {
-      if (hideAnswerline && !revealed) {
-        setRevealed(true);
-      } else if (hideAnswerline && revealed) {
-        setRevealed(false);
-      } else {
-        setOthersOpen(prev => !prev);
-      }
+      setOthersOpen(prev => !prev);
     } else if (actionSignal.type === 'boni') {
       handleToggleBoni();
     } else if (actionSignal.type === 'copy') {
@@ -887,9 +855,7 @@ function TossupCard({
     highlightedAnswer: highlightedTossup.answer,
     acceptedAnswers: tossup.acceptedAnswers,
     promptAnswers: tossup.promptAnswers,
-    hideAnswerline: hideAnswerline,
-    revealed: revealed,
-    onReveal: () => setRevealed(true),
+    answersVisible: answersVisible,
     othersOpen: othersOpen,
     onToggleOthers: () => setOthersOpen(prev => !prev),
     hasSearchQuery: hasSearchQuery
@@ -972,14 +938,9 @@ function TossupCard({
     highlightedAnswer: linkedBonus.answers[idx],
     acceptedAnswers: linkedBonus.acceptedAnswers?.[idx],
     promptAnswers: linkedBonus.promptAnswers?.[idx],
-    hideAnswerline: hideAnswerline,
-    revealed: Boolean(boniRevealed[idx]),
-    onReveal: () => setBoniRevealed(prev => ({
-      ...prev,
-      [idx]: true
-    })),
-    othersOpen: Boolean(boniRevealed[`more-${idx}`]),
-    onToggleOthers: () => setBoniRevealed(prev => ({
+    answersVisible: answersVisible,
+    othersOpen: Boolean(boniOthersOpen[`more-${idx}`]),
+    onToggleOthers: () => setBoniOthersOpen(prev => ({
       ...prev,
       [`more-${idx}`]: !prev[`more-${idx}`]
     })),
@@ -991,8 +952,7 @@ function TossupCard({
 function BonusCard({
   bonus,
   highlightedBonus,
-  hideAnswerline,
-  revealGeneration,
+  answersVisible,
   fontSize = 16,
   isFocused,
   onFocusCard,
@@ -1004,36 +964,10 @@ function BonusCard({
 }) {
   const _id = bonus._id;
   const [copied, setCopied] = React.useState(false);
-  const [revealedParts, setRevealedParts] = React.useState({});
   const [othersOpenParts, setOthersOpenParts] = React.useState({});
   React.useEffect(() => {
-    setRevealedParts({});
-  }, [hideAnswerline]);
-  React.useEffect(() => {
-    if (revealGeneration > 0) {
-      const all = {};
-      bonus.parts.forEach((_, idx) => {
-        all[idx] = true;
-      });
-      setRevealedParts(all);
-    }
-  }, [revealGeneration]);
-  React.useEffect(() => {
     if (!actionSignal || actionSignal.id !== _id) return;
-    if (actionSignal.type === 'answer') {
-      if (hideAnswerline) {
-        // Progressively reveal next hidden part, or hide all if all revealed
-        const nextHidden = bonus.parts.findIndex((_, idx) => !revealedParts[idx]);
-        if (nextHidden !== -1) {
-          setRevealedParts(prev => ({
-            ...prev,
-            [nextHidden]: true
-          }));
-        } else {
-          setRevealedParts({});
-        }
-      }
-    } else if (actionSignal.type === 'copy') {
+    if (actionSignal.type === 'copy') {
       handleCopy();
     }
   }, [actionSignal]);
@@ -1211,12 +1145,7 @@ function BonusCard({
     highlightedAnswer: highlightedBonus.answers[i],
     acceptedAnswers: bonus.acceptedAnswers?.[i],
     promptAnswers: bonus.promptAnswers?.[i],
-    hideAnswerline: hideAnswerline,
-    revealed: Boolean(revealedParts[i]),
-    onReveal: () => setRevealedParts(prev => ({
-      ...prev,
-      [i]: true
-    })),
+    answersVisible: answersVisible,
     othersOpen: Boolean(othersOpenParts[i]),
     onToggleOthers: () => setOthersOpenParts(prev => ({
       ...prev,
@@ -1296,7 +1225,7 @@ function ShortcutsDialog({
   onClose
 }) {
   if (!open) return null;
-  const rows = [['/', 'Focus search bar'], ['J / K', 'Move to next / previous card'], ['A', 'Reveal answer (or toggle alternates) on focused card'], ['B', 'Show / hide linked bonus on focused tossup'], ['S', 'Star / unstar focused question'], ['C', 'Copy focused question to clipboard'], ['Shift + H', 'Toggle Quiz / Hide-answers mode'], ['?', 'Toggle this shortcuts guide'], ['Esc', 'Close guide or unfocus search']];
+  const rows = [['/', 'Focus search bar'], ['J / K', 'Move to next / previous card'], ['A', 'Toggle alternates on focused card'], ['B', 'Show / hide linked bonus on focused tossup'], ['S', 'Star / unstar focused question'], ['C', 'Copy focused question to clipboard'], ['?', 'Toggle this shortcuts guide'], ['Esc', 'Close guide or unfocus search']];
   return /*#__PURE__*/React.createElement("div", {
     className: "db-shortcuts-backdrop",
     role: "dialog",
@@ -1348,9 +1277,8 @@ function QueryForm() {
   const [randomize, setRandomize] = React.useState(initial.randomize);
   const [maxReturnLength, setMaxReturnLength] = React.useState(initial.maxReturnLength);
 
-  // View & quiz mode state
-  const [hideAnswerlines, setHideAnswerlines] = React.useState(false);
-  const [revealGeneration, setRevealGeneration] = React.useState(0);
+  // Answer visibility state (one control for the whole result set)
+  const [answersVisible, setAnswersVisible] = React.useState(true);
   const [activeTab, setActiveTab] = React.useState(initial.activeTab);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
 
@@ -1970,18 +1898,6 @@ function QueryForm() {
         setShortcutsOpen(prev => !prev);
         return;
       }
-      if (e.shiftKey && (e.key === 'H' || e.key === 'h')) {
-        e.preventDefault();
-        setHideAnswerlines(prev => {
-          const next = !prev;
-          showToast(next ? 'Quiz mode: answerlines blurred' : 'Answerlines visible', {
-            type: 'info',
-            duration: 1800
-          });
-          return next;
-        });
-        return;
-      }
       if (!hasSearched || visibleItems.length === 0) return;
       if (e.key === 'j' || e.key === 'J') {
         e.preventDefault();
@@ -2577,15 +2493,12 @@ function QueryForm() {
     className: "db-results-bar__right"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: `db-tool-btn m-pressable ${hideAnswerlines ? 'is-active' : ''}`,
-    "aria-pressed": hideAnswerlines ? 'true' : 'false',
-    onClick: () => setHideAnswerlines(prev => !prev),
-    title: "Blur answerlines for self-quizzing (Shift+H)"
-  }, hideAnswerlines ? 'Quiz mode: ON' : 'Hide answers'), hideAnswerlines && /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: "db-tool-btn m-pressable",
-    onClick: () => setRevealGeneration(g => g + 1)
-  }, "Reveal all"), /*#__PURE__*/React.createElement("button", {
+    className: `db-tool-btn m-pressable ${answersVisible ? '' : 'is-active'}`,
+    "aria-pressed": answersVisible ? 'false' : 'true',
+    "aria-label": answersVisible ? 'Hide answers' : 'Reveal answers',
+    onClick: () => setAnswersVisible(prev => !prev),
+    title: answersVisible ? 'Hide answers' : 'Reveal answers'
+  }, answersVisible ? 'Hide answers' : 'Reveal answers'), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "db-tool-btn db-tool-btn--icon m-pressable",
     onClick: () => setShortcutsOpen(true),
@@ -2606,8 +2519,7 @@ function QueryForm() {
     key: tossup._id,
     tossup: tossup,
     highlightedTossup: highlightedTossups[idx] || tossup,
-    hideAnswerline: hideAnswerlines,
-    revealGeneration: revealGeneration,
+    answersVisible: answersVisible,
     fontSize: fontSize,
     isFocused: focusedIndex === idx,
     onFocusCard: () => setFocusedIndex(idx),
@@ -2636,8 +2548,7 @@ function QueryForm() {
     key: bonus._id,
     bonus: bonus,
     highlightedBonus: highlightedBonuses[idx] || bonus,
-    hideAnswerline: hideAnswerlines,
-    revealGeneration: revealGeneration,
+    answersVisible: answersVisible,
     fontSize: fontSize,
     isFocused: focusedIndex === idx,
     onFocusCard: () => setFocusedIndex(idx),

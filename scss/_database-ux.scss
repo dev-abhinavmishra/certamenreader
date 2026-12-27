@@ -447,7 +447,6 @@
 
 .db-kbd-strip kbd,
 .db-boni-toggle kbd,
-.db-answer__reveal-hint kbd,
 .db-shortcuts-row kbd {
   display: inline-block;
   padding: 0.08rem 0.38rem;
@@ -748,12 +747,10 @@
   transition: background-color var(--dur-1, 120ms) ease, border-color var(--dur-1, 120ms) ease;
 }
 
-.db-answer.is-blurred,
 .db-answer.has-more {
   cursor: pointer;
 }
 
-.db-answer.is-blurred:hover,
 .db-answer.has-more:hover {
   border-color: color-mix(in oklab, var(--accent) 45%, transparent);
   background: color-mix(in oklab, var(--accent) 5%, var(--bg-sunken));
@@ -786,20 +783,6 @@
   font-weight: 500;
   color: var(--ink);
   transition: filter var(--dur-2, 180ms) var(--ease-standard, ease), opacity var(--dur-2, 180ms) ease;
-}
-
-.db-answer.is-blurred .db-answer__text {
-  filter: blur(7px);
-  opacity: 0.65;
-  user-select: none;
-}
-
-.db-answer__reveal-hint {
-  font-family: var(--font-sans);
-  font-size: 0.74rem;
-  color: var(--accent);
-  font-weight: 500;
-  margin-left: auto;
 }
 
 .db-answer__more {

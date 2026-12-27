@@ -142,4 +142,124 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
       assert.isAbove(checked, 50, 'expected real bank lines with ALSO ACCEPT');
     });
   });
+
+  mocha.describe('regular-mode leniency with real bank answers (strict stays exact)', () => {
+    const data = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../data/nsb-sample-packets.json.gz', import.meta.url))));
+    const bankLines = [];
+    for (const set of data.sets) {
+      for (const packet of set.packets || []) {
+        for (const t of packet.tossups || []) if (t.a) bankLines.push(t.a.trim());
+        for (const b of packet.bonuses || []) {
+          const answers = Array.isArray(b.a) ? b.a : String(b.a || '').split(/\n/);
+          for (const a of answers) if (a.trim()) bankLines.push(a.trim());
+        }
+      }
+    }
+    const hasLine = line => bankLines.includes(line);
+
+    mocha.it('finds the real bank answerlines used below', () => {
+      for (const line of ['pH INCREASES', 'IT INCREASES', 'IT DECREASES', '1 AND 2', 'MARS AND JUPITER (in any order)']) {
+        assert.isTrue(hasLine(line), `expected sample bank to contain "${line}"`);
+      }
+    });
+
+    mocha.describe('a. filler wording at the front and simple verb forms', () => {
+      mocha.it('accepts leading fillers and "it will X" against "it Xs"', () => {
+        accepts('IT DECREASES', 'decreases', REGULAR);
+        accepts('IT DECREASES', 'it decreases', REGULAR);
+        accepts('IT DECREASES', 'they decrease', REGULAR);
+        accepts('IT DECREASES', 'it will decrease', REGULAR);
+        accepts('IT INCREASES', 'it will increase', REGULAR);
+        accepts('pH INCREASES', 'the pH increases', REGULAR);
+        accepts('pH INCREASES', 'that pH increase', REGULAR);
+      });
+
+      mocha.it('accepts simple verb forms when the rest matches', () => {
+        accepts('pH DECREASES', 'pH decrease', REGULAR);
+        accepts('pH DECREASES', 'pH decreasing', REGULAR);
+        accepts('THE ANGLE DECREASES', 'the angle decrease', REGULAR);
+        accepts('THE ANGLE DECREASES', 'the angle decreasing', REGULAR);
+        accepts('IT INCREASES', 'they increasing', REGULAR);
+      });
+
+      mocha.it('keeps strict mode exact for these forms', () => {
+        rejects('IT DECREASES', 'decreases', STRICT);
+        rejects('IT DECREASES', 'they decrease', STRICT);
+        rejects('IT DECREASES', 'it will decrease', STRICT);
+        rejects('pH DECREASES', 'pH decreasing', STRICT);
+        rejects('pH INCREASES', 'the pH increases', STRICT);
+      });
+
+      mocha.it('never matches opposites', () => {
+        rejects('pH INCREASES', 'decreases', REGULAR);
+        rejects('pH INCREASES', 'decreasing', REGULAR);
+        rejects('pH INCREASES', 'it decreases', REGULAR);
+        rejects('INCREASES', 'decreases', REGULAR);
+        rejects('DECREASES', 'increases', REGULAR);
+        rejects('INCREASES', 'decreasing', REGULAR);
+        rejects('DECREASES', 'increasing', REGULAR);
+      });
+    });
+
+    mocha.describe('b. list separators compare as equal in the same order', () => {
+      mocha.it('treats and / comma / ampersand / semicolon / space as the same separator', () => {
+        for (const given of ['1,2', '1, 2', '1 & 2', '1; 2', '1 2']) {
+          accepts('1 AND 2', given, REGULAR);
+        }
+        accepts('1, 2, AND 3', '1; 2; 3', REGULAR);
+        accepts('1 AND 2 (ACCEPT: THE PRESSURE OF THE GAS, THE AVERAGE KINETIC ENERGY OF THE GAS)', '1,2', REGULAR);
+      });
+
+      mocha.it('keeps reversed lists wrong unless the official answer says any order', () => {
+        rejects('1 AND 2', '2,1', REGULAR);
+        rejects('1 AND 2', '2 and 1', REGULAR);
+        rejects('1 AND 2', '2 & 1', REGULAR);
+        rejects('1 AND 2', '2; 1', REGULAR);
+        rejects('1 AND 2', '2 1', REGULAR);
+        rejects('1, 2, AND 3', '3; 2; 1', REGULAR);
+        rejects('MARS AND JUPITER', 'JUPITER AND MARS', REGULAR);
+        accepts('MARS AND JUPITER (in any order)', 'JUPITER AND MARS', REGULAR);
+      });
+
+      mocha.it('keeps strict mode exact for list separators and order', () => {
+        for (const given of ['1,2', '1, 2', '1 & 2', '1; 2', '1 2']) {
+          rejects('1 AND 2', given, STRICT);
+        }
+        rejects('MARS AND JUPITER (in any order)', 'JUPITER AND MARS', STRICT);
+        rejects('1 AND 2', '2,1', STRICT);
+      });
+    });
+
+    mocha.describe('c. whole final phrase of a short official answer', () => {
+      mocha.it('accepts the final verb phrase for real bank answers', () => {
+        accepts('pH INCREASES', 'increases', REGULAR);
+        accepts('pH INCREASES', 'Increase', REGULAR);
+        accepts('pH INCREASES', 'it increases', REGULAR);
+        accepts('IT INCREASES', 'increases', REGULAR);
+        accepts('IT DECREASES', 'decreases', REGULAR);
+        accepts('THE ANGLE DECREASES', 'decreases', REGULAR);
+      });
+
+      mocha.it('never accepts one letter or a stopword alone', () => {
+        for (const given of ['x', 'a', 'an', 'the', 'it', 'this', 'that', 'of', 'to']) {
+          rejects('pH INCREASES', given, REGULAR);
+        }
+        rejects('pH INCREASES', 'pH', REGULAR);
+        rejects('IT INCREASES', 'it', REGULAR);
+      });
+
+      mocha.it('never accepts the opposite verb as a final phrase', () => {
+        rejects('pH INCREASES', 'decreases', REGULAR);
+        rejects('THE ANGLE DECREASES', 'increases', REGULAR);
+        rejects('THE ANGLE DECREASES', 'it increases', REGULAR);
+      });
+
+      mocha.it('keeps strict mode exact for final-phrase answers', () => {
+        rejects('pH INCREASES', 'increases', STRICT);
+        rejects('IT DECREASES', 'decreases', STRICT);
+        rejects('THE ANGLE DECREASES', 'decreases', STRICT);
+        accepts('pH INCREASES', 'pH INCREASES', STRICT);
+      });
+    });
+  });
 });

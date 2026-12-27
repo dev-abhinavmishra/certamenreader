@@ -23,55 +23,47 @@ h1, h2, h3, .land-title, .dash-title, #question, #bonus-question, .tossup,
 .land-title { letter-spacing: -0.026em !important; }
 .dash-title, .db-hdr h1, .lb-hdr h1, .mp-hdr h1, .about-hero h1 { letter-spacing: -0.02em; }
 
-// ── 1. Exposed grid ground on dense app pages (never the reader) ────────────
-html body :is(main.dash, main.db-page, main.mp, main.lb-page, main.settings-page,
-  main.profile-page, main.stats-page, main.tn-page, main.src-page:not(.round-doc)) {
-  background-color: var(--bg) !important;
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) !important;
-  background-size: var(--grid-step) var(--grid-step) !important;
-  background-position: top center !important;
-}
-html body main.db-page.round-doc { background-image: none !important; }
-html body.auth-page {
-  background-color: var(--bg) !important;
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) !important;
-  background-size: var(--grid-step) var(--grid-step) !important;
-  background-position: center top !important;
-}
-.reader-wrap, .reader-main, .mp-stage-wrap, .mp-stage-main, .sp-question-stage {
-  background-image: none !important;
-}
-
-// Landing: a quiet ruled masthead band with one soft accent wash. It fades
-// out before the tables so the page stays a clean packet.
-.land {
+// ── 1. One ambient grid ground for every page ───────────────────────────────
+// A single faint ruled band starts at the top of the page and fades smoothly
+// into the solid paper colour. Same on every page; no accent wash, no glow.
+html body {
   position: relative;
   isolation: isolate;
-  counter-reset: land-sec;
+  background-color: var(--bg) !important;
+  background-image: none !important;
 }
-.land::before {
+html body::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 580px;
-  z-index: 0;
+  height: clamp(420px, 62vh, 640px);
+  z-index: -1;
   pointer-events: none;
+  background-color: transparent;
   background-image:
     linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
-    radial-gradient(ellipse 70% 80% at 84% 2%, var(--grid-accent), transparent 68%);
-  background-size: 32px 32px, 32px 32px, 100% 100%;
-  background-position: top right, top right, top right;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 52%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 52%, transparent 100%);
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: var(--grid-step) var(--grid-step);
+  background-position: top center;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.72) 20%, rgba(0, 0, 0, 0.32) 50%, transparent 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.72) 20%, rgba(0, 0, 0, 0.32) 50%, transparent 80%, transparent 100%);
 }
-.land > * { position: relative; z-index: 1; }
+html body main:not(#a#b#c),
+html body .land:not(#a#b#c),
+html body .about-page:not(#a#b#c),
+html body .settings-page:not(#a#b#c),
+html body .reader-wrap:not(#a#b#c),
+html body .reader-main:not(#a#b#c),
+html body .mp-stage-wrap:not(#a#b#c),
+html body .sp-question-stage:not(#a#b#c),
+html body .container-xl:not(#a#b#c) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+html body .land { position: relative; isolation: isolate; counter-reset: land-sec; }
+html body .land::before { content: none !important; display: none !important; background-image: none !important; }
 .land-section { counter-increment: land-sec; }
 .land-section-head h2::before {
   content: '0' counter(land-sec) ' / ';
@@ -1722,4 +1714,363 @@ main.dash .dash-cols > .dash-col:last-child { gap: 20px; }
         font-size: 0.68rem !important;
         text-align: center;
     }
+}
+
+// ── 14. Rounded-round clean-up: solid bars, quieter side panels ─────────────
+
+// Results bar and every sticky header / filter strip: solid paper, no blur.
+html body .db-results-bar {
+  background-color: var(--bg-raised) !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  border: var(--bw) solid var(--border-strong) !important;
+  border-radius: var(--r-xs) !important;
+  padding: 10px 12px !important;
+}
+@media (min-width: 768px) {
+  html body .db-results-bar { position: sticky; top: 0; z-index: 30; }
+}
+html body .db-answer.is-hidden { cursor: default; }
+html body .db-answer.is-hidden:hover { border-color: inherit; background: inherit; }
+.db-answer__hidden {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+html body .round-doc-toolbar {
+  background: var(--bg) !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: var(--bw) solid var(--border-strong) !important;
+  z-index: 30 !important;
+}
+html body .docs-side { background: var(--bg) !important; }
+html body .navbar.bg-custom,
+html body .buzz-bar-fixed,
+html body .src-composer {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body .navbar.bg-custom,
+html body .buzz-bar-fixed {
+  background-color: var(--bg) !important;
+  background-image: none !important;
+}
+
+// Solo reader sidebar: tidy rhythm, clear headings, crisp two-column chips.
+html body .reader-wrap > .sidebar-col {
+  background: var(--bg-sunken) !important;
+  border-left: 1px solid var(--border) !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+html body .sidebar { padding: 16px 16px 28px !important; gap: 0 !important; }
+html body .sidebar .sb-sec { gap: 8px; padding: 12px 0; }
+html body .sidebar .sb-sec:first-child { padding-top: 2px; }
+html body .sidebar .sb-sec:last-child { padding-bottom: 4px; }
+html body .sidebar .sb-sec-hdr {
+  margin: 0 !important;
+  padding-bottom: 6px !important;
+  min-height: 26px;
+}
+html body .sidebar .sb-sec-toggle {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+html body .sidebar .sb-sec-toggle:hover { color: var(--ink); }
+html body .sidebar .sb-sec-hdr .link,
+html body .sidebar .sb-sec-hdr a {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+html body .sidebar .set-card,
+html body .mp-settings-body .set-card {
+  border: 1px solid var(--border) !important;
+  background: var(--bg-raised) !important;
+}
+html body .sidebar .set-card__open,
+html body .mp-settings-body .set-card__open { padding: 10px 12px !important; }
+html body .sidebar .set-card-title,
+html body .mp-settings-body .set-card-title {
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  line-height: 1.35;
+  margin-bottom: 6px;
+}
+html body .sidebar .set-card-meta,
+html body .mp-settings-body .set-card-meta { gap: 6px; }
+html body .sidebar .cat-grid { gap: 6px !important; grid-auto-rows: 1fr; }
+html body .sidebar .cat-chip {
+  min-height: 34px;
+  height: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  padding: 6px 8px !important;
+  font-family: var(--font-sans);
+  font-size: 0.78rem !important;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html body .sidebar .toggle-row {
+  min-height: 38px;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 0.82rem !important;
+}
+html body .sidebar .toggle-row > span:first-child { min-width: 0; line-height: 1.35; }
+html body .sidebar .slider-row,
+html body .mp-settings-body .slider-row { gap: 6px; }
+html body .sidebar .slider-row .slider-label,
+html body .mp-settings-body .slider-row .slider-label {
+  align-items: baseline;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+html body .sidebar .sb-actions { margin-top: 2px !important; }
+html body .sidebar .timer-field--select .form-select {
+  border: 1px solid var(--border) !important;
+  background-color: var(--bg-raised) !important;
+  min-height: 36px;
+  padding: 6px 10px !important;
+}
+
+// Multiplayer / team room rail: one panel, one border, readable chat.
+html body .mp-rail {
+  background: var(--bg-sunken) !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 0 !important;
+  border-left: 1px solid var(--border) !important;
+  border-radius: 0 !important;
+}
+html body .mp-rail__panel {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+html body .mp-rail__hdr {
+  padding: 10px 12px !important;
+  min-height: 54px;
+  background: var(--bg-raised) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html body .mp-rail__tabs.m-segmented {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  gap: 4px;
+}
+html body .mp-rail__tabs .m-segmented__btn {
+  min-height: 34px !important;
+  padding: 0 10px !important;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+}
+html body .mp-rail__tabs .m-segmented__btn.is-active {
+  color: var(--ink) !important;
+  border-bottom-color: var(--ink) !important;
+}
+html body .mp-chat-log { padding: 14px 12px !important; gap: 8px !important; }
+html body .mp-chat-msg {
+  gap: 3px;
+  padding: 8px 10px !important;
+  border: 1px solid var(--border-soft) !important;
+  border-radius: var(--r-xs) !important;
+  background: var(--bg-raised) !important;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+html body .mp-chat-msg--self {
+  border-left: 2px solid var(--accent) !important;
+  background: var(--bg-raised) !important;
+}
+html body .mp-chat-msg strong { font-size: 0.66rem; letter-spacing: 0.04em; text-transform: uppercase; }
+html body .mp-chat-event {
+  padding: 4px 0;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+html body .mp-chat-verdict { border-radius: var(--r-xs) !important; padding: 7px 9px !important; font-size: 0.8rem; }
+html body .mp-chat-composer {
+  gap: 8px !important;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  border-top: 1px solid var(--border) !important;
+  background: var(--bg-raised) !important;
+}
+html body .mp-chat-input {
+  min-height: 38px !important;
+  height: 38px !important;
+  padding: 0 10px !important;
+  font-size: 0.88rem !important;
+  border: 1px solid var(--border) !important;
+  background: var(--bg-sunken) !important;
+  border-radius: var(--r-xs) !important;
+}
+html body .mp-chat-composer .btn,
+html body #chat-submit {
+  min-height: 38px !important;
+  padding: 0 14px !important;
+  font-size: 0.76rem !important;
+  white-space: nowrap;
+}
+html body .mp-history-list { padding: 12px !important; gap: 8px !important; }
+
+// Room settings drawer: calm hierarchy, full-width fields, tidy switches.
+html body .m-drawer {
+  background: var(--bg-sunken) !important;
+  border-left: 1px solid var(--border) !important;
+  box-shadow: none !important;
+}
+html body .m-drawer__hdr {
+  min-height: 56px;
+  padding: 12px 18px !important;
+  background: var(--bg-raised) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html body .m-drawer__title {
+  font-family: var(--font-serif) !important;
+  font-size: 1.05rem !important;
+  letter-spacing: 0 !important;
+}
+html body .m-drawer__close {
+  width: 36px !important;
+  height: 36px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--bg-sunken) !important;
+  color: var(--ink-muted) !important;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+html body .m-drawer__close:hover {
+  color: var(--ink) !important;
+  border-color: var(--ink) !important;
+  background: var(--bg) !important;
+}
+html body .m-drawer__body.mp-settings-body {
+  padding: 16px 18px 28px !important;
+  gap: 18px !important;
+}
+html body .mp-settings-body .sb-sec { gap: 8px; }
+html body .mp-settings-body .sb-sec-hdr {
+  margin: 0 !important;
+  padding-bottom: 6px !important;
+  min-height: 24px;
+}
+html body .mp-settings-body .ed-self-username {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 9px 12px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--r-xs) !important;
+  background: var(--bg-raised) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.86rem !important;
+  color: var(--ink) !important;
+  overflow-wrap: anywhere;
+}
+html body .mp-settings-body .form-select {
+  min-height: 38px;
+  padding: 6px 30px 6px 10px !important;
+  font-size: 0.84rem !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--r-xs) !important;
+  background-color: var(--bg-sunken) !important;
+}
+html body .mp-settings-body .toggle-row {
+  min-height: 38px !important;
+  gap: 12px;
+  padding: 6px 0 !important;
+  align-items: center;
+  font-size: 0.84rem !important;
+}
+html body .mp-settings-body .toggle-row > span:first-child { min-width: 0; line-height: 1.35; }
+html body .mp-settings-body .toggle-row .toggle-switch,
+html body .mp-settings-body .toggle-switch {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  flex: none;
+}
+html body .mp-settings-body .toggle-row .toggle-switch::after {
+  left: 5px !important;
+  top: 2px !important;
+}
+html body .mp-settings-body .mp-readonly-chips { gap: 6px; }
+html body .mp-settings-body .mp-ro-chip {
+  padding: 4px 8px !important;
+  border-radius: var(--r-xs) !important;
+  font-size: 0.66rem !important;
+}
+html body .mp-settings-body .timer-field--select {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+html body .mp-settings-body .timer-field--select .form-select { width: 100%; max-width: none; }
+html body .mp-settings-body .timer-field { font-size: 0.8rem; }
+html body .mp-settings-body .mp-locked-banner {
+  padding: 9px 11px !important;
+  border: 1px solid var(--accent-line) !important;
+  border-radius: var(--r-xs) !important;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+html body .mp-settings-body .shortcut-list .row-s { min-height: 34px; align-items: center; }
+
+@media (max-width: 991.98px) {
+  html body .mp-rail {
+    border-left: 0 !important;
+    border-top: 1px solid var(--border-strong) !important;
+  }
+  html body .mp-rail__hdr { padding: 10px 14px !important; }
+  html body .m-drawer--sheet-mobile {
+    border-left: 0 !important;
+    border-top: 1px solid var(--border-strong) !important;
+  }
+}
+@media (max-width: 767.98px) {
+  html body .sidebar { padding: 14px 16px 24px !important; }
+  html body .sidebar .cat-chip { min-height: 40px; justify-content: center; }
+  html body .sidebar .toggle-row { min-height: 44px; }
+  html body .mp-rail__tabs .m-segmented__btn { min-height: 40px !important; }
+  html body .mp-chat-input {
+    min-height: 42px !important;
+    height: 42px !important;
+    font-size: 16px !important;
+  }
+  html body .mp-chat-composer .btn,
+  html body #chat-submit { min-height: 42px !important; }
+  html body .m-drawer__close { width: 40px !important; height: 40px !important; }
+  html body .mp-settings-body .toggle-row { min-height: 44px !important; }
+  html body .mp-settings-body .form-select { min-height: 44px !important; font-size: 0.9rem !important; }
+  html body .mp-settings-body .shortcut-list .row-s { min-height: 38px; }
 }
