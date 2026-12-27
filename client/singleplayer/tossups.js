@@ -529,8 +529,8 @@ function toggleOptions () {
 
 applyOptionsVisibility(settings.hideOptions);
 
-toggleOptionsBtn.addEventListener('click', () => {
-  toggleOptionsBtn.blur();
+toggleOptionsBtn.addEventListener('click', (event) => {
+  if (event.detail) toggleOptionsBtn.blur();
   toggleOptions();
 });
 
@@ -2917,41 +2917,41 @@ document.getElementById('report-question-modal').addEventListener('hidden.bs.mod
   document.getElementById('report-question-description').value = '';
 });
 
-document.getElementById('toggle-show-history').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-show-history').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   settings.showHistory = this.checked;
   document.getElementById('room-history').classList.toggle('d-none', !this.checked);
   saveReaderSettings();
 });
 
-document.getElementById('type-to-answer').addEventListener('click', function () {
-  this.blur();
+document.getElementById('type-to-answer').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   settings.typeToAnswer = this.checked;
   document.getElementById('toggle-rebuzz').disabled = !this.checked;
   saveReaderSettings();
 });
 
-document.getElementById('toggle-rebuzz').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-rebuzz').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   settings.rebuzz = this.checked;
   saveReaderSettings();
 });
 
-document.getElementById('toggle-tossup-timer').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-tossup-timer').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   settings.tossupTimer = this.checked;
   if (!this.checked) stopTossupTimer();
   saveReaderSettings();
 });
 
-document.getElementById('toggle-read-boni').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-read-boni').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   settings.readBoni = this.checked;
   saveReaderSettings();
 });
 
-document.getElementById('toggle-boni-on-drop').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-boni-on-drop').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   settings.boniOnDrop = this.checked;
   saveReaderSettings();
 });

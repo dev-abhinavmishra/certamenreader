@@ -179,6 +179,17 @@
   }
 }
 
+@media (max-width: 360px) {
+  .db-page .db-filters .db-unified-bubble-btn {
+    gap: 0.4rem;
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+  }
+  .db-page .db-unified-bubble-btn .db-set-picker-label {
+    font-size: 0.82rem;
+  }
+}
+
 @media (max-width: 575.98px) {
   .db-dock {
     padding: 0.75rem 0.75rem;
@@ -264,7 +275,7 @@
 
 .db-adv-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
   gap: 1rem 1.5rem;
 }
 
@@ -344,8 +355,8 @@
   border: 0;
   background: transparent;
   color: var(--ink-muted);
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;

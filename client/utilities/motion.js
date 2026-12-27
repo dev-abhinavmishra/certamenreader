@@ -225,6 +225,11 @@ export function createDrawerController (drawerEl, backdropEl, { onOpen, onClose 
     drawerEl.setAttribute('aria-hidden', 'false');
     if (backdropEl) backdropEl.dataset.open = 'true';
     if (typeof onOpen === 'function') onOpen();
+    // Move keyboard focus into the opened drawer so Tab starts inside it.
+    const focusTarget = drawerEl.querySelector('[data-drawer-close], button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    if (focusTarget) {
+      try { focusTarget.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
   }
 
   function close () {

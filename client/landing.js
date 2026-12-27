@@ -95,7 +95,8 @@ if (textEl && pctEl && fillEl) {
   // demo would be mid-question on return either way.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop();
-    else if (!buzzed) run();
+    else if (buzzed) timer = setTimeout(run, 3600);
+    else run();
   });
 
   reduced.addEventListener('change', run);
@@ -120,10 +121,15 @@ try {
   if (setList.length > 0) {
     setText('land-tournaments', setList.length.toLocaleString());
   } else {
-    document.getElementById('land-stat-sets')?.setAttribute('hidden', '');
+    hideSetsStat();
   }
 } catch (_err) {
+  hideSetsStat();
+}
+
+function hideSetsStat () {
   document.getElementById('land-stat-sets')?.setAttribute('hidden', '');
+  document.getElementById('land-stats')?.classList.add('land-stats--two');
 }
 
 // ── Landing-only editorial reveal ───────────────────────────────────────────

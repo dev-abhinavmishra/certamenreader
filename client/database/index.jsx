@@ -1078,6 +1078,51 @@ function Pagination ({ page, totalPages, shift, onSelect, ariaLabel }) {
 
 // ── Keyboard Shortcuts Overlay ────────────────────────────────────────────
 function ShortcutsDialog ({ open, onClose }) {
+  const dialogRef = React.useRef(null);
+  const closeRef = React.useRef(null);
+  const openerRef = React.useRef(null);
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+
+  React.useEffect(() => {
+    if (!open) return undefined;
+    openerRef.current = document.activeElement;
+    try { closeRef.current?.focus({ preventScroll: true }); } catch { /* ignore */ }
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const focusables = Array.from(dialogRef.current.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        .filter(el => el.getClientRects().length > 0);
+      if (focusables.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !dialogRef.current.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      const opener = openerRef.current;
+      if (opener && typeof opener.focus === 'function') {
+        try { opener.focus({ preventScroll: true }); } catch { /* ignore */ }
+      }
+    };
+  }, [open]);
+
   if (!open) return null;
   const rows = [
     ['/', 'Focus search bar'],
@@ -1091,10 +1136,10 @@ function ShortcutsDialog ({ open, onClose }) {
   ];
   return (
     <div className='db-shortcuts-backdrop' role='dialog' aria-modal='true' aria-labelledby='db-shortcuts-title' onClick={onClose}>
-      <div className='db-shortcuts-dialog' onClick={e => e.stopPropagation()}>
+      <div className='db-shortcuts-dialog' ref={dialogRef} onClick={e => e.stopPropagation()}>
         <div className='db-shortcuts-hdr'>
           <h2 id='db-shortcuts-title'>Keyboard shortcuts</h2>
-          <button type='button' className='btn-close' aria-label='Close' onClick={onClose} />
+          <button type='button' className='btn-close' ref={closeRef} aria-label='Close' onClick={onClose} />
         </div>
         <dl className='db-shortcuts-list'>
           {rows.map(([key, desc]) => (
@@ -2076,7 +2121,13 @@ function QueryForm () {
         </div>
 
         {/* Smooth .m-reveal Advanced Options Drawer */}
-        <div id='db-advanced-drawer' className='m-reveal db-adv-drawer' data-open={moreOpen ? 'true' : 'false'}>
+        <div
+          id='db-advanced-drawer'
+          className='m-reveal db-adv-drawer'
+          data-open={moreOpen ? 'true' : 'false'}
+          aria-hidden={!moreOpen}
+          inert={!moreOpen ? '' : undefined}
+        >
           <div className='m-reveal__inner'>
             <div className='db-adv-panel'>
               <div className='db-adv-grid'>
@@ -2339,7 +2390,7 @@ function QueryForm () {
                     ? (
                       <div className='db-empty-results'>
                         <strong>No tossups match this query.</strong>
-                        <p>Try widening your scope to <em>All text</em>, clearing a filter chip, or checking the Bonuses tab.</p>
+                        <p>Try widening your scope to <em>All text</em>, clearing a filter chip{questionType === 'all' ? ', or checking the Bonuses tab.' : ', or trying a different question type.'}</p>
                         {bonusCount > 0 && questionType === 'all' && (
                           <button type='button' className='btn btn-sm btn-primary m-pressable' onClick={() => setActiveTab('bonuses')}>
                             View {bonusCount.toLocaleString()} matching bonuses →
@@ -2378,7 +2429,7 @@ function QueryForm () {
                     ? (
                       <div className='db-empty-results'>
                         <strong>No bonuses match this query.</strong>
-                        <p>Try widening your scope to <em>All text</em>, clearing a filter chip, or checking the Tossups tab.</p>
+                        <p>Try widening your scope to <em>All text</em>, clearing a filter chip{questionType === 'all' ? ', or checking the Tossups tab.' : ', or trying a different type.'}</p>
                         {tossupCount > 0 && questionType === 'all' && (
                           <button type='button' className='btn btn-sm btn-primary m-pressable' onClick={() => setActiveTab('tossups')}>
                             View {tossupCount.toLocaleString()} matching tossups →

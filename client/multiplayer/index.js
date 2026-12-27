@@ -73,6 +73,15 @@ function updateCounts () {
 
 function renderRooms () {
   clearLoadingTimer(roomListEl);
+  // Keep keyboard focus on the same room card or Create button across refreshes.
+  const focusedEl = document.activeElement;
+  let focusedHref = null;
+  let focusedCreate = false;
+  if (focusedEl && roomListEl.contains(focusedEl)) {
+    const roomLink = focusedEl.closest('a.mp-room');
+    if (roomLink) focusedHref = roomLink.getAttribute('href');
+    else if (focusedEl.closest('.mp-create')) focusedCreate = true;
+  }
   roomListEl.innerHTML = '';
 
   const filtered = cachedRooms.filter(room => {
@@ -139,6 +148,12 @@ function renderRooms () {
     input.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
   roomListEl.appendChild(createCard);
+  if (focusedHref) {
+    const nextRoom = Array.from(roomListEl.querySelectorAll('a.mp-room')).find(a => a.getAttribute('href') === focusedHref);
+    if (nextRoom) nextRoom.focus({ preventScroll: true });
+  } else if (focusedCreate) {
+    createCard.focus({ preventScroll: true });
+  }
 }
 
 async function fetchRooms ({ showSkeleton = false } = {}) {

@@ -237,6 +237,9 @@ function myTeamLocked () {
 function renderTeams () {
   teamCountBadgeEl.textContent = `${state.teamCount} teams`;
   stripEl.style.setProperty('--teams', String(state.teamCount));
+  const focusedJoin = document.activeElement?.matches?.('[data-join-team]') && stripEl.contains(document.activeElement)
+    ? document.activeElement.dataset.joinTeam
+    : null;
   stripEl.innerHTML = '';
 
   const sums = new Array(state.teamCount).fill(0);
@@ -291,6 +294,12 @@ function renderTeams () {
     });
 
     stripEl.appendChild(tile);
+  }
+  if (focusedJoin !== null) {
+    const nextBtn = stripEl.querySelector(`[data-join-team="${focusedJoin}"]`);
+    if (nextBtn && !nextBtn.disabled) {
+      try { nextBtn.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
   }
 }
 
@@ -383,6 +392,9 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryKbd = 'S';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
+        if (!questionEl || !questionEl.textContent.trim()) {
+          ensureQuestionElement().innerHTML = '<p class="reader-empty">Press Start to read the first toss-up.</p>';
+        }
         break;
 
       case 'reading': {
@@ -1143,13 +1155,15 @@ document.getElementById('reading-speed').addEventListener('change', function () 
   send({ type: 'reading-speed', value: this.value });
 });
 
-document.getElementById('toggle-skip').addEventListener('click', function () {
+document.getElementById('toggle-skip').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   send({ type: 'toggle-skip', skip: this.checked });
 });
 document.getElementById('grading-mode').addEventListener('change', function () {
   send({ type: 'grading-mode', gradingMode: this.value === 'strict' ? 'strict' : 'regular' });
 });
-document.getElementById('toggle-timer').addEventListener('click', function () {
+document.getElementById('toggle-timer').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   send({ type: 'toggle-timer', timer: this.checked });
 });
 
@@ -1174,6 +1188,8 @@ document.addEventListener('keydown', (e) => {
 
   const tag = (document.activeElement?.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  // Let Space/Enter activate a focused button or link normally.
+  if ((e.key === 'Enter' || e.key === ' ' || e.code === 'Space') && ['button', 'a', 'summary'].includes(tag)) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (e.key === 'Enter') {

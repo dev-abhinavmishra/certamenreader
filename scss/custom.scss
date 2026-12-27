@@ -6318,8 +6318,8 @@ a.ed-level-chip { text-decoration: none; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 2rem;
-    height: 2rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
     border-radius: 6px;
     font-family: var(--font-mono);
     font-size: 0.75rem;
@@ -6354,15 +6354,25 @@ a.ed-level-chip { text-decoration: none; }
 }
 .round-cat { cursor: default; padding: 0.15rem 0.45rem; font-size: 0.72rem; }
 .round-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2rem;
     margin-left: auto;
     font-size: 0.72rem;
-    padding: 0.15rem 0.5rem;
+    padding: 0.25rem 0.6rem;
     border: 1px solid transparent;
     border-radius: 4px;
     background: transparent;
     color: var(--ink-muted);
 }
 .round-copy:hover { border-color: var(--border); color: var(--ink); }
+.round-copy:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (max-width: 600px) {
+    .round-doc-toolbar { position: static; }
+    .round-item { scroll-margin-top: 0.5rem; }
+    .round-copy { min-height: 2.25rem; }
+}
 .round-question,
 .round-bonus-part > span:not(.round-bonus-label),
 .round-bonus-leadin {

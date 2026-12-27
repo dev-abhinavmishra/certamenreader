@@ -1224,6 +1224,56 @@ function ShortcutsDialog({
   open,
   onClose
 }) {
+  const dialogRef = React.useRef(null);
+  const closeRef = React.useRef(null);
+  const openerRef = React.useRef(null);
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+  React.useEffect(() => {
+    if (!open) return undefined;
+    openerRef.current = document.activeElement;
+    try {
+      closeRef.current?.focus({
+        preventScroll: true
+      });
+    } catch {/* ignore */}
+    const onKeyDown = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const focusables = Array.from(dialogRef.current.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter(el => el.getClientRects().length > 0);
+      if (focusables.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !dialogRef.current.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      const opener = openerRef.current;
+      if (opener && typeof opener.focus === 'function') {
+        try {
+          opener.focus({
+            preventScroll: true
+          });
+        } catch {/* ignore */}
+      }
+    };
+  }, [open]);
   if (!open) return null;
   const rows = [['/', 'Focus search bar'], ['J / K', 'Move to next / previous card'], ['A', 'Toggle alternates on focused card'], ['B', 'Show / hide linked bonus on focused tossup'], ['S', 'Star / unstar focused question'], ['C', 'Copy focused question to clipboard'], ['?', 'Toggle this shortcuts guide'], ['Esc', 'Close guide or unfocus search']];
   return /*#__PURE__*/React.createElement("div", {
@@ -1234,6 +1284,7 @@ function ShortcutsDialog({
     onClick: onClose
   }, /*#__PURE__*/React.createElement("div", {
     className: "db-shortcuts-dialog",
+    ref: dialogRef,
     onClick: e => e.stopPropagation()
   }, /*#__PURE__*/React.createElement("div", {
     className: "db-shortcuts-hdr"
@@ -1242,6 +1293,7 @@ function ShortcutsDialog({
   }, "Keyboard shortcuts"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn-close",
+    ref: closeRef,
     "aria-label": "Close",
     onClick: onClose
   })), /*#__PURE__*/React.createElement("dl", {
@@ -2287,7 +2339,9 @@ function QueryForm() {
   }), /*#__PURE__*/React.createElement("span", null, round)))))), /*#__PURE__*/React.createElement("div", {
     id: "db-advanced-drawer",
     className: "m-reveal db-adv-drawer",
-    "data-open": moreOpen ? 'true' : 'false'
+    "data-open": moreOpen ? 'true' : 'false',
+    "aria-hidden": !moreOpen,
+    inert: !moreOpen ? '' : undefined
   }, /*#__PURE__*/React.createElement("div", {
     className: "m-reveal__inner"
   }, /*#__PURE__*/React.createElement("div", {
@@ -2511,7 +2565,7 @@ function QueryForm() {
     className: "db-card-list"
   }, tossups.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "db-empty-results"
-  }, /*#__PURE__*/React.createElement("strong", null, "No tossups match this query."), /*#__PURE__*/React.createElement("p", null, "Try widening your scope to ", /*#__PURE__*/React.createElement("em", null, "All text"), ", clearing a filter chip, or checking the Bonuses tab."), bonusCount > 0 && questionType === 'all' && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("strong", null, "No tossups match this query."), /*#__PURE__*/React.createElement("p", null, "Try widening your scope to ", /*#__PURE__*/React.createElement("em", null, "All text"), ", clearing a filter chip", questionType === 'all' ? ', or checking the Bonuses tab.' : ', or trying a different question type.'), bonusCount > 0 && questionType === 'all' && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn btn-sm btn-primary m-pressable",
     onClick: () => setActiveTab('bonuses')
@@ -2540,7 +2594,7 @@ function QueryForm() {
     className: "db-card-list"
   }, bonuses.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "db-empty-results"
-  }, /*#__PURE__*/React.createElement("strong", null, "No bonuses match this query."), /*#__PURE__*/React.createElement("p", null, "Try widening your scope to ", /*#__PURE__*/React.createElement("em", null, "All text"), ", clearing a filter chip, or checking the Tossups tab."), tossupCount > 0 && questionType === 'all' && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("strong", null, "No bonuses match this query."), /*#__PURE__*/React.createElement("p", null, "Try widening your scope to ", /*#__PURE__*/React.createElement("em", null, "All text"), ", clearing a filter chip", questionType === 'all' ? ', or checking the Tossups tab.' : ', or trying a different type.'), tossupCount > 0 && questionType === 'all' && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn btn-sm btn-primary m-pressable",
     onClick: () => setActiveTab('tossups')

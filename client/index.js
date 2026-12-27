@@ -212,6 +212,7 @@ async function loadPpTile () {
     }
   } catch (_err) {
     setText('tile-pp', '—');
+    setText('tile-pp-sub', 'Could not load · try again');
   }
 }
 

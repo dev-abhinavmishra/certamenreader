@@ -352,6 +352,9 @@ function setBarPhase (nextPhase, opts = {}) {
         primaryKbd = 'S';
         setPromptBanner('');
         setTimerHairline(0, { active: false });
+        if (!questionEl || !questionEl.textContent.trim()) {
+          ensureQuestionElement().innerHTML = '<p class="reader-empty">Press Start to read the first toss-up.</p>';
+        }
         break;
 
       case 'reading':
@@ -438,6 +441,10 @@ function disposePopovers () {
 }
 
 function renderPlayerStrip () {
+  const focusedChip = document.activeElement?.classList?.contains('mp-player-chip') && playerStripEl.contains(document.activeElement)
+    ? document.activeElement
+    : null;
+  const focusedUserId = focusedChip?.dataset.userId || null;
   disposePopovers();
 
   const sorted = Object.values(players).sort((a, b) => {
@@ -503,6 +510,12 @@ function renderPlayerStrip () {
     if (window.bootstrap?.Popover) {
       // eslint-disable-next-line no-new
       new window.bootstrap.Popover(chip);
+    }
+  }
+  if (focusedUserId) {
+    const nextChip = Array.from(playerStripEl.querySelectorAll('.mp-player-chip')).find(chip => chip.dataset.userId === focusedUserId);
+    if (nextChip) {
+      try { nextChip.focus({ preventScroll: true }); } catch { /* ignore */ }
     }
   }
 }
@@ -1581,8 +1594,8 @@ document.getElementById('report-question-submit').addEventListener('click', asyn
   }
 });
 
-document.getElementById('clear-stats').addEventListener('click', function () {
-  this.blur();
+document.getElementById('clear-stats').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   send({ type: 'clear-stats' });
 });
 
@@ -1594,18 +1607,18 @@ document.getElementById('reading-speed').addEventListener('change', function () 
   send({ type: 'reading-speed', value: this.value });
 });
 
-document.getElementById('toggle-lock').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-lock').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   send({ type: 'toggle-lock', lock: this.checked });
 });
 
-document.getElementById('toggle-rebuzz').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-rebuzz').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   send({ type: 'toggle-rebuzz', rebuzz: this.checked });
 });
 
-document.getElementById('toggle-skip').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-skip').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   send({ type: 'toggle-skip', skip: this.checked });
 });
 
@@ -1613,13 +1626,13 @@ document.getElementById('grading-mode').addEventListener('change', function () {
   send({ type: 'grading-mode', gradingMode: this.value === 'strict' ? 'strict' : 'regular' });
 });
 
-document.getElementById('toggle-timer').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-timer').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   send({ type: 'toggle-timer', timer: this.checked });
 });
 
-document.getElementById('toggle-visibility').addEventListener('click', function () {
-  this.blur();
+document.getElementById('toggle-visibility').addEventListener('click', function (event) {
+  if (event.detail) this.blur();
   send({ type: 'toggle-visibility', public: this.checked });
 });
 
@@ -1644,6 +1657,8 @@ document.addEventListener('keydown', (event) => {
   }
 
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  // Let Space/Enter activate a focused button or link normally.
+  if ((event.key === ' ' || event.key === 'Enter') && ['BUTTON', 'A', 'SUMMARY'].includes(document.activeElement?.tagName)) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
 
   if (event.key === 'Enter') {

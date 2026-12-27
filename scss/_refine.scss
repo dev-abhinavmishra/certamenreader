@@ -76,6 +76,19 @@ html body .land::before { content: none !important; display: none !important; ba
   vertical-align: 0.22em;
 }
 .land-stats { grid-template-columns: 1.25fr 1fr 0.75fr !important; }
+@media (min-width: 601px) {
+  .land-stats.land-stats--two { grid-template-columns: 1fr 1fr !important; }
+}
+.land-demo-buzz.is-buzzed {
+  background: var(--bg-raised) !important;
+  color: var(--accent) !important;
+  border-color: var(--accent) !important;
+}
+.land-demo-buzz.is-buzzed:hover {
+  background: var(--bg-sunken) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
 .land-demo-cat { display: inline-flex; align-items: center; gap: 6px; }
 .land-demo-cat::before {
   content: '';
@@ -1259,8 +1272,8 @@ html body #set-modal .sb-seg--name:focus-within {
     flex-direction: column;
     gap: 0.2rem;
     padding: 0.55rem 0.65rem;
-    border: 1px solid var(--bs-border-color, rgba(0, 0, 0, 0.12));
-    border-radius: 0.5rem;
+    border: var(--bw) solid var(--border);
+    border-radius: var(--r-xs);
     margin-bottom: 0.45rem;
     list-style: none;
 }
@@ -1278,8 +1291,8 @@ html body #set-modal .sb-seg--name:focus-within {
     font-weight: 700;
     text-transform: uppercase;
 }
-.hist-tag--correct { background: rgba(25, 135, 84, 0.16); color: #146c43; }
-.hist-tag--incorrect { background: rgba(220, 53, 69, 0.16); color: #b02a37; }
+.hist-tag--correct { background: color-mix(in oklab, var(--correct) 16%, transparent); color: var(--correct); }
+.hist-tag--incorrect { background: color-mix(in oklab, var(--incorrect) 16%, transparent); color: var(--incorrect); }
 .hist-buzz__answer { font-weight: 600; word-break: break-word; }
 
 /* Select settings in timer rows */
@@ -1579,10 +1592,12 @@ main .dash-card > #home-recent .empty-state { padding: 1.6rem 1rem; }
 .buzz-morph__submit { min-height: 38px !important; padding-inline: 1rem !important; }
 
 // Solo play options: opponent row, practice mode and level hint.
-html body .sidebar .toggle-row { position: relative; }
+html body .sidebar .toggle-row,
+html body .mp-settings-body .toggle-row { position: relative; }
 // Keep the checkbox in the tab order: visually hidden, but focusable so
 // Space toggles it and focus-within draws the ring on the switch.
-html body .sidebar .toggle-row input[type="checkbox"] {
+html body .sidebar .toggle-row input[type="checkbox"],
+html body .mp-settings-body .toggle-row input[type="checkbox"] {
   display: block !important;
   position: absolute !important;
   left: 0;
@@ -1633,6 +1648,35 @@ html body .sidebar .opponent-level-row .form-select:disabled { opacity: 0.55; cu
 html body .sb-scoreboard.is-no-opponent .sb-team--b { display: none !important; }
 html body .sb-awards.is-no-opponent .sb-awards__team--opponent { display: none !important; }
 html body .sb-scoreboard.is-no-opponent .score-table thead th:first-child { width: auto; }
+
+// Multiplayer rail: short empty states and keyboard-friendly text buttons.
+html body .mp-chat-log:empty::before,
+html body .mp-history-list:empty::before {
+  display: block;
+  padding: 14px 12px;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+html body .mp-chat-log:empty::before { content: 'No messages yet. Say hello to the room.'; }
+html body .mp-history-list:empty::before { content: 'Finished questions appear here.'; }
+html body .mp-settings-body button.link {
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+html body .mp-settings-body button.link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+// Narrow phones: keep dashboard category names and their numbers readable.
+@media (max-width: 420px) {
+  .dash-cat-top { flex-wrap: wrap; gap: 4px 10px; }
+  .dash-cat-nums { gap: 10px; }
+}
 
 // Leaderboards: tabs wrap in place without a scrollbar gutter.
 main.lb-page .lb-segmented {

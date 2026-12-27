@@ -57,6 +57,15 @@ function updateCounts () {
 
 function renderRooms () {
   clearLoadingTimer(roomListEl);
+  // Keep keyboard focus on the same room card or Create button across refreshes.
+  const focusedEl = document.activeElement;
+  let focusedHref = null;
+  let focusedCreate = false;
+  if (focusedEl && roomListEl.contains(focusedEl)) {
+    const roomLink = focusedEl.closest('a.mp-room');
+    if (roomLink) focusedHref = roomLink.getAttribute('href');
+    else if (focusedEl.closest('.mp-create')) focusedCreate = true;
+  }
   roomListEl.innerHTML = '';
 
   const filtered = cachedRooms.filter(room => {
@@ -67,7 +76,9 @@ function renderRooms () {
   if (filtered.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'mp-empty-card';
-    empty.innerHTML = '<p>No public team rooms are open.</p>';
+    empty.innerHTML = activeFilter === 'active'
+      ? '<p>Nobody is playing right now.</p>'
+      : '<p>No team rooms match this filter yet.</p>';
     roomListEl.appendChild(empty);
   }
 
@@ -122,6 +133,12 @@ function renderRooms () {
     input.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
   roomListEl.appendChild(createCard);
+  if (focusedHref) {
+    const nextRoom = Array.from(roomListEl.querySelectorAll('a.mp-room')).find(a => a.getAttribute('href') === focusedHref);
+    if (nextRoom) nextRoom.focus({ preventScroll: true });
+  } else if (focusedCreate) {
+    createCard.focus({ preventScroll: true });
+  }
 }
 
 async function fetchRooms ({ showSkeleton = false } = {}) {
