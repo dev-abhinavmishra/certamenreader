@@ -415,5 +415,13 @@ mocha.describe('answer-checker', () => {
       rejects('6 m/s', '6 m');
       rejects('6 m/s', '6 s');
     });
+    mocha.it('accepts uppercase M in compound units and rejects a bare Roman part', () => {
+      accepts('4 m/s2', '4 M/S2');
+      accepts('14 M', '14 molar');
+      rejects('14 METERS', '14 M');
+      rejects('Quadrant III (ACCEPT: 3)', 'III');
+      accepts('Quadrant III (ACCEPT: 3)', '3');
+      accepts('Quadrant III (ACCEPT: 3)', 'Quadrant III');
+    });
   });
 });
