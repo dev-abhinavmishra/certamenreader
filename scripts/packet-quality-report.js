@@ -58,6 +58,76 @@ function addIssue (kind, where, detail, extra = {}) {
 }
 
 const normText = s => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+// Choice text can be case-sensitive: genetics alleles such as Bb and BB are
+// different choices even though they read the same when lowercased.
+const choiceKey = s => String(s ?? '').replace(/\s+/g, ' ').trim()
+
+// Tolerant comparison for an official answer that gives the choice text
+// instead of a choice letter. Handles case, punctuation, articles, plurals and
+// a single-letter typo, and never treats a bare number as a typo of another.
+function choiceMatchKey (s) {
+  return String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+}
+function withoutArticle (key) {
+  return key.replace(/^(?:a|an|the)\s+/, '')
+}
+function singularWords (key) {
+  return key.split(' ').map(word =>
+    word.length > 3 && word.endsWith('s') && !word.endsWith('ss')
+      ? word.slice(0, -1)
+      : word).join(' ')
+}
+function oneEditApart (a, b) {
+  if (a === b) return true
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  let j = 0
+  let edits = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++
+      j++
+      continue
+    }
+    if (++edits > 1) return false
+    if (a.length > b.length) i++
+    else if (b.length > a.length) j++
+    else {
+      i++
+      j++
+    }
+  }
+  if (i < a.length || j < b.length) edits++
+  return edits <= 1
+}
+function oneLetterTypo (a, b) {
+  const wordsA = a.split(' ')
+  const wordsB = b.split(' ')
+  if (wordsA.length !== wordsB.length) return false
+  let differences = 0
+  for (let i = 0; i < wordsA.length; i++) {
+    if (wordsA[i] === wordsB[i]) continue
+    // Only match a typo of one letter in an alphabetic word. Never let a
+    // number near another number count as a typo (0 vs 2, IV vs VI).
+    if (!/^[a-z]+$/.test(wordsA[i]) || !/^[a-z]+$/.test(wordsB[i])) return false
+    if (wordsA[i].length < 4 || wordsB[i].length < 4) return false
+    if (!oneEditApart(wordsA[i], wordsB[i])) return false
+    differences++
+  }
+  return differences === 1
+}
+function choiceTextMatches (answer, choice) {
+  const a = choiceMatchKey(answer)
+  const c = choiceMatchKey(choice)
+  if (!a || !c) return false
+  if (a === c) return true
+  const plainA = withoutArticle(a)
+  const plainC = withoutArticle(c)
+  if (plainA === plainC) return true
+  if (singularWords(plainA) === singularWords(plainC)) return true
+  return oneLetterTypo(plainA, plainC)
+}
+
 const sq = s => {
   if (s === null) return 'null'
   if (s === undefined) return 'undefined'
@@ -399,7 +469,7 @@ for (const set of sets) {
           const duplicateChoices = []
           for (const choice of choices) {
             if (!String(choice.text || '').trim()) continue
-            const key = normText(choice.text)
+            const key = choiceKey(choice.text)
             if (seenChoices.has(key)) {
               duplicateChoices.push(`${choice.letter} repeats ${seenChoices.get(key)}: ${sq(choice.text)}`)
             } else {
@@ -422,8 +492,14 @@ for (const set of sets) {
           }
 
           if (!answerLetter) {
-            addIssue('mc-answer-no-choice', where,
-              `official answer does not name a choice: ${sq(q.a)}`, { answerline: q.a })
+            const textMatches = choices.filter(choice => choiceTextMatches(answerStart, choice.text))
+            if (textMatches.length !== 1) {
+              const why = textMatches.length > 1
+                ? `official answer matches more than one choice (${textMatches.map(choice => choice.letter).join('/')}): ${sq(q.a)}`
+                : `official answer does not name or match a choice: ${sq(q.a)}`
+              addIssue('mc-answer-no-choice', where, why,
+                { answerline: q.a, matchedChoices: textMatches.map(choice => choice.letter) })
+            }
           } else if (!choices.some(choice => choice.letter === answerLetter)) {
             addIssue('mc-answer-names-missing-choice', where,
               `official answer names ${answerLetter}, choices are ${choices.map(choice => choice.letter).join('/')}: ${sq(q.a)}`,
@@ -581,3 +657,6 @@ if (JSON_OUT) {
   fs.writeFileSync(JSON_OUT, JSON.stringify(payload, null, 2))
   console.log(`\nJSON report written to ${JSON_OUT}`)
 }
+
+// Exit nonzero only when the report found real problems, not false alarms.
+process.exitCode = totalProblems > 0 ? 1 : 0

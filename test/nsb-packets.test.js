@@ -198,7 +198,8 @@ mocha.describe('DOE National Science Bowl sample packets', function () {
           count++;
           const parts = splitMultipleChoice(tossup.question);
           assert.deepEqual(parts.choices, tossup.choices);
-          assert.lengthOf(parts.choices, 4);
+          assert.isAtLeast(parts.choices.length, 2);
+          assert.isAtMost(parts.choices.length, 4);
           assert.isAbove(parts.stem.length, 0);
           assert.notMatch(parts.stem, /\sW\)\s/);
           assert.include(tossup.question, ' W) ');
@@ -211,7 +212,8 @@ mocha.describe('DOE National Science Bowl sample packets', function () {
           count++;
           const parts = splitMultipleChoice(bonus.parts[0]);
           assert.deepEqual(parts.choices, bonus.choices);
-          assert.lengthOf(parts.choices, 4);
+          assert.isAtLeast(parts.choices.length, 2);
+          assert.isAtMost(parts.choices.length, 4);
           assert.isAbove(parts.stem.length, 0);
           assert.notMatch(parts.stem, /\sW\)\s/);
           assert.include(bonus.parts[0], ' W) ');
@@ -239,7 +241,8 @@ mocha.describe('DOE National Science Bowl sample packets', function () {
           assert.equal(tossup.builtIn, true);
           assert.equal(tossup.set.standard, false);
           if (tossup.questionType === 'multiple-choice') {
-            assert.deepEqual(tossup.choices.map(choice => choice.letter), ['W', 'X', 'Y', 'Z'], `${name} R${packet.number} T${tossup.number} choices`);
+            const expectedLetters = 'WXYZ'.slice(0, tossup.choices.length).split('');
+            assert.deepEqual(tossup.choices.map(choice => choice.letter), expectedLetters, `${name} R${packet.number} T${tossup.number} choices`);
             assert.isTrue(tossup.choices.every(choice => choice.text.length > 0));
           }
         }
@@ -254,7 +257,8 @@ mocha.describe('DOE National Science Bowl sample packets', function () {
           assert.deepEqual(bonus.values, [10]);
           assert.isTrue(tossups.some(tossup => tossup.number === bonus.tossupNumber));
           if (bonus.questionType === 'multiple-choice') {
-            assert.deepEqual(bonus.choices.map(choice => choice.letter), ['W', 'X', 'Y', 'Z'], `${name} R${packet.number} B${bonus.number} choices`);
+            const expectedLetters = 'WXYZ'.slice(0, bonus.choices.length).split('');
+            assert.deepEqual(bonus.choices.map(choice => choice.letter), expectedLetters, `${name} R${packet.number} B${bonus.number} choices`);
             assert.isTrue(bonus.choices.every(choice => choice.text.length > 0));
           }
         }

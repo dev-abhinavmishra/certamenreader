@@ -68,6 +68,14 @@ mocha.describe('answer-checker', () => {
       accepts('Y', 'carbon dioxide', { question });
       rejects('Y', 'oxygen', { question });
     });
+    mocha.it('reads dash and em-dash choice separators in the answerline', () => {
+      const question = 'The symbiotic relationship between sea anemones and shrimp is an example of ( W) mutualism. ( X) parasitism. ( Y) commensalism. ( Z) predation.';
+      accepts('Y-- COMMENSALISM', 'Y', { question });
+      accepts('Y-- COMMENSALISM', 'commensalism', { question });
+      rejects('Y-- COMMENSALISM', 'X', { question });
+      accepts('X—PARASITISM', 'X', { question });
+      rejects('X—PARASITISM', 'Y', { question });
+    });
   });
 
   mocha.describe('computation and numeric answers', () => {
