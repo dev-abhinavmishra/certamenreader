@@ -59,6 +59,72 @@ mocha.describe('DOE National Science Bowl sample packets', function () {
     assert.isFalse(isBuiltInSet('Not a real set'));
   });
 
+  mocha.it('keeps every round listed by each official and third-party source', () => {
+    const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    const expected = {
+      // HS 13 and HS 14 are two halves of the 2019 regional list: 1–6, 15–17 and 7–14.
+      'DOE National Science Bowl High School Sample Set 1': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 2': range(1, 15),
+      'DOE National Science Bowl High School Sample Set 3': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 4': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 5': range(1, 15),
+      'DOE National Science Bowl High School Sample Set 6': range(1, 15),
+      'DOE National Science Bowl High School Sample Set 7': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 8': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 9': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 10': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 11': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 12': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 13': [...range(1, 6), ...range(15, 17)],
+      'DOE National Science Bowl High School Sample Set 14': range(7, 14),
+      'DOE National Science Bowl High School Sample Set 15': range(1, 17),
+      'DOE National Science Bowl High School Sample Set 16': range(1, 10),
+      'DOE National Science Bowl High School Sample Set 17': range(1, 15),
+      'DOE National Science Bowl Middle School Sample Set 1': range(1, 18),
+      'DOE National Science Bowl Middle School Sample Set 2': range(1, 10),
+      'DOE National Science Bowl Middle School Sample Set 3': range(1, 15),
+      'DOE National Science Bowl Middle School Sample Set 4': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 5': range(1, 16),
+      'DOE National Science Bowl Middle School Sample Set 6': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 7': range(1, 15),
+      'DOE National Science Bowl Middle School Sample Set 8': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 9': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 10': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 11': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 12': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 13': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 14': range(1, 17),
+      'DOE National Science Bowl Middle School Sample Set 15': range(1, 10),
+      'DOE National Science Bowl Middle School Sample Set 16': range(1, 9),
+      // Source files are rr2, rr5, de1 and de3 only.
+      'DOE National Science Bowl Middle School Sample Round Robin 2019': [2, 5],
+      'DOE National Science Bowl Middle School Sample Double Elimination 2019': [1, 3],
+      'ScienceBowlPrep MIT Invitational High School 2020': range(1, 13),
+      'ScienceBowlPrep MIT Invitational High School 2021': range(1, 13),
+      'ScienceBowlPrep MIT Invitational High School 2022': range(1, 13),
+      'ScienceBowlPrep MIT Invitational High School 2023': range(1, 13),
+      'ScienceBowlPrep MIT Invitational High School 2024': range(1, 14),
+      // Source files are rr2–rr9, de1–de10 and extra (the tiebreaker).
+      'SciBowlDB National Science Bowl Round Robin High School 1998': range(2, 9),
+      'SciBowlDB National Science Bowl Double Elimination High School 1998': range(1, 10),
+      'SciBowlDB National Science Bowl Tiebreaker High School 1998': [1],
+      // Source files are round2–round17 only.
+      'SciBowlDB National Science Bowl High School 2005': range(2, 17),
+      // CSUB has no round 7; the alternate list has round7A.
+      'SciBowlDB CSUB Regionals High School': [...range(1, 6), ...range(8, 17)],
+      'SciBowlDB CSUB Regionals Alternate High School': range(1, 17),
+      // HW is split into the seven source categories.
+      'SciBowlDB HW High School': range(1, 7),
+      'SciBowlDB 2016 Exchange Stuyvesant High School 2016': range(1, 6),
+      'SciBowlDB 2016 Exchange Team Sets High School 2016': range(1, 59)
+    };
+    assert.sameMembers(Object.keys(expected), setNames);
+    for (const name of setNames) {
+      const rounds = getBuiltInPackets(name).map(packet => packet.number);
+      assert.deepEqual(rounds, expected[name], `${name} rounds`);
+    }
+  });
+
   mocha.it('labels each packet with division, set number and round', () => {
     assert.lengthOf(allPackets, 713);
     const hsPackets = allPackets.filter(p => p.setName.includes('High School'));

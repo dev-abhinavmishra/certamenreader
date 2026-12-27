@@ -953,6 +953,130 @@ html body #ui-tooltip[hidden] { display: none !important; }
 }
 
 // ── 14. Reduced motion: no reveals, no hover lift, no press transforms ──────
+// ── 15. Search clear buttons, segmented filter bars and set-name field ──────
+
+// A search input with its own clear button must not show the browser's
+// second clear X. Hide the native control everywhere the app draws its own.
+html body .db-search-box__input::-webkit-search-cancel-button,
+html body .db-search-box__input::-webkit-search-decoration,
+html body .db-search-box__input::-webkit-search-results-button,
+html body .db-search-box__input::-webkit-search-results-decoration,
+html body .sb-name-input::-webkit-search-cancel-button,
+html body .sb-name-input::-webkit-search-decoration {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  display: none !important;
+}
+
+// One clear X per search field, with the same quiet look on hover and idle.
+html body .db-search-box__clear,
+html body .db-search-box__clear:hover,
+html body .db-search-box__clear:active,
+html body .sb-seg__clear,
+html body .sb-seg__clear:hover,
+html body .sb-seg__clear:active {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ink-muted) !important;
+  box-shadow: none !important;
+}
+
+// Scope and Type bars: one padded field with an inset label and aligned
+// segments. The inner segmented control keeps no underline of its own.
+html body .db-seg-row {
+  gap: 0.65rem 1rem !important;
+  align-items: center !important;
+}
+html body .db-seg-group {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+  padding: 4px 5px 4px 11px !important;
+  min-height: 2.6rem;
+  border: var(--bw) solid var(--border) !important;
+  background: transparent !important;
+  box-sizing: border-box !important;
+}
+html body .db-seg-label {
+  flex: 0 0 auto;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+  color: var(--ink-muted) !important;
+}
+html body .db-seg-group .m-segmented {
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 2px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  max-width: 100%;
+  overflow: visible !important;
+}
+html body .db-seg-group .m-segmented__btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 30px;
+  margin: 0 !important;
+  padding: 0.4rem 0.62rem !important;
+  border: var(--bw) solid transparent !important;
+  border-radius: var(--r-xs) !important;
+  line-height: 1 !important;
+}
+html body .db-seg-group .m-segmented__btn.is-active,
+html body .db-seg-group .m-segmented__btn[aria-selected="true"] {
+  background: var(--ink) !important;
+  border-color: var(--ink) !important;
+  color: var(--bg) !important;
+}
+@media (max-width: 575.98px) {
+  html body .db-seg-group {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 0.3rem !important;
+    padding: 0.4rem 0.45rem 0.42rem !important;
+  }
+  html body .db-seg-label { padding-left: 0.2rem !important; }
+  html body .db-seg-group .m-segmented { width: 100%; }
+  html body .db-seg-group .m-segmented:has(.m-segmented__btn:nth-of-type(4)) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px !important;
+  }
+  html body .db-seg-group .m-segmented:has(.m-segmented__btn:nth-of-type(4)) .m-segmented__btn {
+    width: 100%;
+  }
+  html body .db-seg-group .m-segmented__btn {
+    flex: 0 1 auto;
+    height: auto !important;
+    min-height: 30px;
+    padding: 0.36rem 0.28rem !important;
+    font-size: 0.64rem !important;
+    letter-spacing: 0.04em !important;
+  }
+}
+
+// Set picker NAME field: the input is borderless inside its segment. Focus
+// draws one clean ring around the segment, never a second ring on the input.
+html body #set-modal .sb-name-input,
+html body #set-modal .sb-name-input:hover,
+html body #set-modal .sb-name-input:focus,
+html body #set-modal .sb-name-input:focus-visible {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--ink) !important;
+}
+html body #set-modal .sb-seg--name:focus-within {
+  border-color: var(--focus-ring) !important;
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 0 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .refine-reveal {
     opacity: 1 !important;
