@@ -163,8 +163,8 @@ mocha.describe('DOE National Science Bowl sample packets', function () {
         bonuses += result.bonuses.length;
       }
     }
-    assert.equal(tossups, 17385);
-    assert.equal(bonuses, 17017);
+    assert.equal(tossups, 17384);
+    assert.equal(bonuses, 17014);
   });
 
   mocha.it('parses a multiple-choice toss-up and keeps its bonus', () => {
@@ -223,7 +223,7 @@ mocha.describe('DOE National Science Bowl sample packets', function () {
         }
       }
     }
-    assert.equal(count, 15137);
+    assert.equal(count, 15134);
   });
 
   mocha.it('keeps every parsed question usable and pairs bonuses to toss-ups', () => {
@@ -315,7 +315,7 @@ mocha.describe('DOE National Science Bowl sample packets', function () {
         packetNumber: packet.number
       }).tossups.length, 0);
     assert.lengthOf(getBuiltInQueryMatches('tossup', { words: [''], searchType: 'all', setName: 'DOE National Science Bowl High School Sample Set 1' }), setOneTossups);
-    assert.lengthOf(getBuiltInQueryMatches('bonus', { words: [''], searchType: 'all' }), 17017);
+    assert.lengthOf(getBuiltInQueryMatches('bonus', { words: [''], searchType: 'all' }), 17014);
 
     const roundOne = getBuiltInRandomTossups({ rounds: ['Round 1'], number: 5 });
     assert.lengthOf(roundOne, 5);

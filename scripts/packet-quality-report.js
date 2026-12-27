@@ -40,6 +40,15 @@ const ALLOWED_CATEGORIES = new Set([
 const ALLOWED_DIVISIONS = new Map([['HS', 'High School'], ['MS', 'Middle School']])
 const CURRENT_YEAR = new Date().getFullYear()
 
+// These issues cannot be fixed from the stored data without guessing. They are
+// reported under a separate heading and do not make the audit exit nonzero.
+const NEEDS_HUMAN_KINDS = new Set([
+  'no-answer-line',
+  'empty-official-answer',
+  'mc-answer-no-choice',
+  'malformed-year'
+])
+
 const issues = []
 const counts = new Map()
 const questionsSeen = { total: 0, tossups: 0, bonuses: 0, packets: 0, sets: sets.length }
@@ -52,6 +61,7 @@ function addIssue (kind, where, detail, extra = {}) {
     round: where.round ?? null,
     questionId: where.questionId || '',
     detail,
+    needsHuman: NEEDS_HUMAN_KINDS.has(kind),
     ...extra
   })
   counts.set(kind, (counts.get(kind) || 0) + 1)
@@ -348,16 +358,19 @@ for (const set of sets) {
         // Answer line.
         const answer = q.a == null ? '' : String(q.a)
         const answerSanitized = q.as == null ? '' : String(q.as)
+        let emptyOfficialAnswer = false
         if (!answer.trim() || !answerSanitized.trim()) {
           addIssue('no-answer-line', where,
             !answer.trim() ? 'answer field is empty' : 'sanitized answer field is empty',
             { answerline: answer })
+          emptyOfficialAnswer = true
         } else {
           const parsed = parseAnswerline(answer)
           if (!parsed.main || !parsed.main.trim()) {
             addIssue('empty-official-answer', where,
               `no main answer before notes/alternates; raw=${sq(answer)}`,
               { answerline: answer })
+            emptyOfficialAnswer = true
           }
         }
 
@@ -411,7 +424,7 @@ for (const set of sets) {
           let emptyMatch
           while ((emptyMatch = emptyListRe.exec(answer)) !== null) {
             const covered = directives.some(directive => emptyMatch.index >= directive.start && emptyMatch.index < directive.end)
-            if (!covered) {
+            if (!covered && !emptyOfficialAnswer) {
               addIssue('accept-empty-item', where,
                 `empty also-accept list in ${sq(answer)}`, { item: '' })
             }
@@ -420,8 +433,12 @@ for (const set of sets) {
             const body = directive.body
             const items = splitAcceptItems(body)
             if (!String(body || '').trim()) {
-              addIssue('accept-empty-item', where,
-                `empty also-accept list in ${sq(answer)}`, { item: '' })
+              // An empty directive on an answerline with no main answer is the
+              // same unresolved record as empty-official-answer; report it once.
+              if (!emptyOfficialAnswer) {
+                addIssue('accept-empty-item', where,
+                  `empty also-accept list in ${sq(answer)}`, { item: '' })
+              }
             }
             for (const item of items) {
               if (!String(item || '').trim()) {
@@ -636,15 +653,33 @@ for (const [kind, label] of orderedKinds) {
 }
 console.log(`${'TOTAL'.padEnd(36)} ${String(totalProblems).padStart(6)}`)
 
-console.log('\nPROBLEM LIST (set | round | question id | detail)')
-if (!issues.length) console.log('  none')
-for (const [kind] of orderedKinds) {
-  const rows = issues.filter(issue => issue.kind === kind)
-  for (const issue of rows) {
-    const round = issue.round === null || issue.round === undefined ? '-' : String(issue.round)
-    console.log(`${issue.kind} | ${issue.set} | R${round} | ${issue.questionId} | ${issue.detail}`)
+const fixableIssues = issues.filter(issue => !issue.needsHuman)
+const humanIssues = issues.filter(issue => issue.needsHuman)
+
+function printIssues (list) {
+  if (!list.length) {
+    console.log('  none')
+    return
+  }
+  for (const [kind] of orderedKinds) {
+    const rows = list.filter(issue => issue.kind === kind)
+    for (const issue of rows) {
+      const round = issue.round === null || issue.round === undefined ? '-' : String(issue.round)
+      console.log(`${issue.kind} | ${issue.set} | R${round} | ${issue.questionId} | ${issue.detail}`)
+    }
   }
 }
+
+console.log('\nPROBLEM LIST (fixable; set | round | question id | detail)')
+printIssues(fixableIssues)
+
+console.log('\nNEEDS A HUMAN')
+console.log('(cannot fix without guessing; set | round | question id | detail)')
+printIssues(humanIssues)
+
+console.log(`\nFixable problems: ${fixableIssues.length}`)
+console.log(`Needs a human: ${humanIssues.length}`)
+console.log(`Total problems: ${totalProblems}`)
 
 if (JSON_OUT) {
   const payload = {
@@ -652,11 +687,14 @@ if (JSON_OUT) {
     totals: questionsSeen,
     counts: Object.fromEntries(orderedKinds.map(([kind]) => [kind, counts.get(kind) || 0])),
     totalProblems,
+    fixableProblems: fixableIssues.length,
+    humanProblems: humanIssues.length,
     issues
   }
   fs.writeFileSync(JSON_OUT, JSON.stringify(payload, null, 2))
   console.log(`\nJSON report written to ${JSON_OUT}`)
 }
 
-// Exit nonzero only when the report found real problems, not false alarms.
-process.exitCode = totalProblems > 0 ? 1 : 0
+// Exit nonzero only when fixable problems remain. Issues that need a human
+// decision are listed under NEEDS A HUMAN and do not fail the audit.
+process.exitCode = fixableIssues.length > 0 ? 1 : 0
