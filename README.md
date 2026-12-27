@@ -16,8 +16,9 @@ API. It needs no API key and no extra account features.
 
 In the Singleplayer sidebar, open **Voice reader** and turn on **Read questions
 aloud**. The reader speaks each tossup and each bonus part. It stops when you
-buzz or skip, pauses and resumes with **P**, and repeats the current question
-with **V** or the **Repeat** button. You can choose the reader voice, rate and
+buzz or skip, pauses and resumes with **P** (pausing is off when the Highlight or
+Quick Answer mod is on), and repeats the current question with **V** or the
+**Repeat** button. You can choose the reader voice, rate and
 pitch, hear a sample with **Test voice**, and turn on **Read answers aloud** to
 hear the answer after it is revealed. These settings are saved in your browser
 and also appear on the Settings page.
