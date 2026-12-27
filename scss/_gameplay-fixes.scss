@@ -385,8 +385,14 @@
 }
 
 #settings-drawer .toggle-row:has(input:disabled) {
-  opacity: 0.55;
+  opacity: 1;
   cursor: not-allowed;
+}
+#settings-drawer .toggle-row:has(input:disabled) > span:first-child {
+  color: var(--ink-muted);
+}
+#settings-drawer .toggle-row:has(input:disabled) .toggle-switch {
+  opacity: 0.55;
 }
 
 

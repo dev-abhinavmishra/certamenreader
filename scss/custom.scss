@@ -297,7 +297,7 @@ a.list-group-item:hover {
 
 .btn:disabled,
 .btn.disabled {
-    opacity: 0.45;
+    opacity: 0.65;
     box-shadow: none;
     cursor: not-allowed;
 }
@@ -526,7 +526,7 @@ button.toggle-row.reader-toggle:focus-visible {
     border-radius: var(--r-md);
 }
 button.toggle-row.reader-toggle:disabled {
-    opacity: 0.45;
+    opacity: 0.65;
     cursor: not-allowed;
 }
 .reader-toggle[aria-checked="true"] .toggle-switch {
@@ -4021,7 +4021,7 @@ body:has(#buzz:disabled) .reader-main .btn#next:hover:not(:disabled) {
     border-radius: var(--r-xs);
 }
 .home-setting-row:disabled {
-    opacity: 0.45;
+    opacity: 0.65;
     cursor: not-allowed;
 }
 
@@ -6391,7 +6391,7 @@ a.ed-level-chip { text-decoration: none; }
 }
 .round-answer b { font-size: 0.75rem; letter-spacing: 0.06em; color: var(--ink-muted); }
 /* Optional words, (in parentheses), read as secondary. */
-.round-answer .text-muted { color: var(--ink-muted) !important; opacity: 0.7; font-size: inherit; }
+.round-answer .text-muted { color: var(--ink-muted) !important; opacity: 1; font-size: inherit; }
 .round-answer.has-more { cursor: pointer; }
 .round-answer-more {
     display: inline-block;

@@ -746,7 +746,7 @@ body.rm-body {
 
 .rt-chip[data-kind="out"] {
   background: var(--incorrect, #dc2626);
-  color: #fff;
+  color: var(--accent-ink, #fff);
 }
 
 .rt-chip[data-kind="bonus"] {
@@ -756,7 +756,7 @@ body.rm-body {
 
 .rt-chip[data-kind="done"] {
   background: var(--correct, #15803d);
-  color: #fff;
+  color: var(--accent-ink, #fff);
 }
 
 .rt-chip[data-kind="place-1"] {
@@ -841,9 +841,11 @@ body.rm-body {
   color: var(--ink-faint, #888);
 }
 
-.rt-seat[data-state="offline"] .rt-lamp,
-.rt-seat[data-state="offline"] .rt-name {
+.rt-seat[data-state="offline"] .rt-lamp {
   opacity: 0.42;
+}
+.rt-seat[data-state="offline"] .rt-name {
+  opacity: 0.7;
 }
 
 .rt-seat[data-locked="true"] .rt-lamp::after,
@@ -861,7 +863,7 @@ body.rm-body {
 }
 
 .rt-seat[data-locked="true"] .rt-name {
-  opacity: 0.6;
+  opacity: 0.9;
 }
 
 .rt-seat[data-dq="true"] .rt-lamp {
@@ -872,7 +874,7 @@ body.rm-body {
 
 .rt-seat[data-dq="true"] .rt-name {
   text-decoration: line-through;
-  opacity: 0.6;
+  opacity: 0.9;
 }
 
 .rt-seat[data-dq="true"] .rt-tag {
@@ -1376,12 +1378,12 @@ body.rm-body {
 
 .rm-filed-item[data-status="accepted"] .rm-status {
   background: var(--correct, #15803d);
-  color: #fff;
+  color: var(--accent-ink, #fff);
 }
 
 .rm-filed-item[data-status="rejected"] .rm-status {
   background: var(--incorrect, #dc2626);
-  color: #fff;
+  color: var(--accent-ink, #fff);
 }
 
 .rm-filed-by,

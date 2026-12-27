@@ -162,6 +162,8 @@ kbd {
 }
 
 code, pre, .mono { font-family: var(--font-mono); }
+// Bootstrap's default code colour is pink; keep inline code on paper ink.
+code { color: var(--ink-dim); }
 .serif { font-family: var(--font-serif) !important; }
 .tabnum { font-variant-numeric: tabular-nums; }
 
@@ -379,7 +381,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   transition: background-color var(--dur-1) ease, color var(--dur-1) ease, border-color var(--dur-1) ease;
 }
 .btn:active:not(:disabled):not(.disabled) { transform: none !important; }
-.btn:disabled, .btn.disabled { opacity: 0.45 !important; box-shadow: none !important; }
+.btn:disabled, .btn.disabled { opacity: 0.65 !important; box-shadow: none !important; }
 .btn-sm { font-size: 0.74rem; padding: 0.32rem 0.6rem; }
 
 .btn-primary {
@@ -2481,6 +2483,7 @@ main.dash {
   border-radius: var(--r-xs) !important;
   box-shadow: none !important;
 }
+.tn-item:hover { border-color: var(--accent-line) !important; background: color-mix(in oklab, var(--accent) 3%, var(--bg-card)) !important; }
 .tn-card h2, .tn-card h3, .tn-item h2, .tn-item h3 { font-family: var(--font-serif) !important; font-weight: 600; color: var(--ink); }
 .admin-row { border-bottom: var(--bw) solid var(--border-soft) !important; }
 .admin-toolbar { border-bottom: var(--bw) solid var(--border-strong) !important; }
@@ -2549,7 +2552,8 @@ main header .ed-eyebrow { display: none !important; }
 }
 
 // Links in the app are ink; vermilion is saved for the live question and buzz.
-a:not(.btn):not(.nav-link):not(.dropdown-item):not(.navbar-brand):not(.auth-brand):not(.land-btn):not([class*="chip"]):not([class*="tag"]):not([data-cat]):not(.mp-room):not(.lb-row) { color: var(--ink) !important; }
+a:not(.btn):not(.nav-link):not(.dropdown-item):not(.navbar-brand):not(.auth-brand):not(.land-btn):not([class*="chip"]):not([class*="tag"]):not([data-cat]):not(.mp-room):not(.lb-row):not(.page-link):not(.db-card__round):not(.tn-item-title a) { color: var(--ink) !important; }
+.tn-item-title a:hover { color: var(--accent) !important; }
 .whats-new-list a { color: var(--ink) !important; }
 .whats-new .modal-title em { color: inherit !important; font-style: italic !important; font-weight: 400 !important; }
 .whats-new-list li { border-bottom: var(--bw) solid var(--border-soft); padding-bottom: 10px; }

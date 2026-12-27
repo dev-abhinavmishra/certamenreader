@@ -100,6 +100,9 @@
   // Charts use ink and muted ink only; the accent is for the live question.
   --chart-1: var(--ink);
   --chart-2: var(--ink-muted);
+
+  // Legacy alias: older components read --text-muted; keep it on the theme.
+  --text-muted: var(--ink-muted);
 }
 
 @mixin theme-light {

@@ -126,7 +126,7 @@ kbd {
 }
 
 #hdr-violations[data-level="some"] {
-  color: var(--bs-warning, #b58100);
+  color: var(--power, #b58100);
 }
 
 #hdr-violations[data-level="high"] {
@@ -150,7 +150,7 @@ kbd {
 
 .tp-conn[data-state="reconnecting"]::before,
 .tp-conn[data-state="connecting"]::before {
-  background: var(--bs-warning, #d39e00);
+  background: var(--power, #b58100);
   animation: tp-pulse 1s ease-in-out infinite;
 }
 
@@ -202,7 +202,7 @@ kbd {
 
 .tp-note {
   padding: 0.75rem 1rem;
-  border-left: 3px solid var(--bs-warning, #d39e00);
+  border-left: 3px solid var(--power, #b58100);
   background: var(--bg-sunken, rgba(0, 0, 0, 0.04));
   border-radius: 4px;
 }
@@ -545,7 +545,7 @@ kbd {
   font-size: 1.6rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #fff;
+  color: var(--accent-ink, #fff);
   background: var(--incorrect, #dc2626);
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
   cursor: pointer;
@@ -558,8 +558,11 @@ kbd {
 }
 
 .tp-buzz:disabled {
-  opacity: 0.35;
+  opacity: 1;
   cursor: default;
+  color: var(--ink-muted);
+  background: var(--bg-sunken);
+  border: 1px dashed var(--border);
   box-shadow: none;
 }
 
@@ -591,7 +594,7 @@ kbd {
   padding: 0.5rem 0.75rem;
   border-radius: 6px;
   background: var(--bg-sunken, rgba(0, 0, 0, 0.04));
-  color: var(--bs-warning, #b58100);
+  color: var(--power, #b58100);
   font-weight: 600;
 }
 

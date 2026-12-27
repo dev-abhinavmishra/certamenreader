@@ -1130,15 +1130,13 @@ html body #set-modal .sb-seg--name:focus-within {
     white-space: nowrap;
 }
 .hist-kind--tossup {
-    background: rgba(13, 110, 253, 0.14);
-    color: #0a58ca;
+    background: var(--accent-soft);
+    color: var(--accent);
 }
 .hist-kind--bonus {
-    background: rgba(25, 135, 84, 0.16);
-    color: #146c43;
+    background: color-mix(in oklab, var(--correct) 14%, transparent);
+    color: var(--correct);
 }
-[data-theme="dark"] .hist-kind--tossup { color: #8fb8ff; background: rgba(13, 110, 253, 0.25); }
-[data-theme="dark"] .hist-kind--bonus { color: #8fe0b4; background: rgba(25, 135, 84, 0.25); }
 .hist-preview {
     font-weight: 600;
     overflow: hidden;
@@ -1165,7 +1163,7 @@ html body #set-modal .sb-seg--name:focus-within {
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-muted, #667085);
+    color: var(--ink-muted);
 }
 .hist-question-text {
     line-height: 1.55;
@@ -1177,16 +1175,16 @@ html body #set-modal .sb-seg--name:focus-within {
 }
 .hist-section--correct {
     padding: 0.55rem 0.75rem;
-    border-left: 3px solid var(--bs-success, #198754);
+    border-left: 3px solid var(--correct);
     border-radius: 0.35rem;
-    background: rgba(25, 135, 84, 0.07);
+    background: color-mix(in oklab, var(--correct) 8%, transparent);
 }
 .hist-bonus-part {
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
     padding-top: 0.75rem;
-    border-top: 1px solid var(--bs-border-color, rgba(0, 0, 0, 0.12));
+    border-top: 1px solid var(--border-soft);
 }
 .hist-bonus-part:first-of-type {
     padding-top: 0;
@@ -1209,8 +1207,8 @@ html body #set-modal .sb-seg--name:focus-within {
     align-items: center;
     padding: 0.1rem 0.45rem;
     border-radius: 999px;
-    background: rgba(13, 110, 253, 0.14);
-    color: #0a58ca;
+    background: var(--accent-soft);
+    color: var(--accent);
     font-family: var(--font-mono);
     font-size: 0.66rem;
     font-weight: 700;
@@ -1218,7 +1216,6 @@ html body #set-modal .sb-seg--name:focus-within {
     text-transform: uppercase;
     flex: none;
 }
-[data-theme="dark"] .mp-hist-card__kind { color: #8fb8ff; background: rgba(13, 110, 253, 0.25); }
 .mp-hist-card__title {
     white-space: normal;
     overflow: visible;
@@ -1244,7 +1241,7 @@ html body #set-modal .sb-seg--name:focus-within {
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-muted, #667085);
+    color: var(--ink-muted);
 }
 .mp-hist-value {
     line-height: 1.5;
@@ -1252,15 +1249,15 @@ html body #set-modal .sb-seg--name:focus-within {
 }
 .mp-hist-section--yours {
     padding: 0.5rem 0.7rem;
-    border-left: 3px solid var(--bs-warning, #ffc107);
+    border-left: 3px solid var(--power);
     border-radius: 0.35rem;
-    background: rgba(255, 193, 7, 0.08);
+    background: color-mix(in oklab, var(--power) 10%, transparent);
 }
 .mp-hist-section--correct {
     padding: 0.55rem 0.75rem;
-    border-left: 3px solid var(--bs-success, #198754);
+    border-left: 3px solid var(--correct);
     border-radius: 0.35rem;
-    background: rgba(25, 135, 84, 0.07);
+    background: color-mix(in oklab, var(--correct) 8%, transparent);
 }
 .mp-hist-card__body .mp-hist-card__answer {
     margin-top: 0;
@@ -1614,7 +1611,13 @@ html body .mp-settings-body .toggle-row input[type="checkbox"] {
 }
 .opponent-level-row { padding: 4px 0 6px; border-bottom: var(--bw) solid var(--border-soft); }
 .opponent-level-row .timer-field--select { margin: 0; }
-html body .sidebar .opponent-level-row .form-select:disabled { opacity: 0.55; cursor: not-allowed; }
+html body .sidebar .opponent-level-row .form-select:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  color: var(--ink-muted);
+  background-color: var(--bg-sunken);
+  border-style: dashed;
+}
 .sb-hint {
   margin: 4px 0 0;
   font-family: var(--font-sans);
