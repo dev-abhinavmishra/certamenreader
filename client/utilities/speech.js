@@ -577,7 +577,9 @@ export function speechSupported () {
 //   synth      speechSynthesis-like object (tests inject a fake)
 //   Utterance  SpeechSynthesisUtterance-like constructor (tests inject a fake)
 //   settings   object or function returning the current settings
-//   onStateChange called with { speaking, paused } when state changes
+//   onStateChange called with { speaking, paused, reason } when state changes.
+//              reason is 'started', 'gap', 'finished', 'stopped', 'paused' or
+//              'resumed'. Only 'finished' means the queue ran out by itself.
 //   setTimeout / clearTimeout  injectable for tests
 export class SpeechController {
   constructor ({
@@ -614,8 +616,14 @@ export class SpeechController {
     return this.paused;
   }
 
-  _notify () {
-    this.onStateChange({ speaking: Boolean(this.current), paused: this.paused });
+  get busy () {
+    // True while an utterance, the gap between tossup chunks, or a paused
+    // queue still has speech to deliver.
+    return Boolean(this.current || this.pauseTimer || (this.paused && this.queue.length > 0));
+  }
+
+  _notify (reason = '') {
+    this.onStateChange({ speaking: Boolean(this.current), paused: this.paused, reason });
   }
 
   _voices () {
@@ -683,7 +691,7 @@ export class SpeechController {
     this._clearWatchdog();
     this.current = null;
     if (item.pauseAfterMs > 0 && this.queue.length > 0) {
-      this._notify();
+      this._notify('gap');
       this.pauseTimer = this.setTimeout(() => {
         this.pauseTimer = null;
         if (token === this.token) this._speakNext(token);
@@ -698,7 +706,7 @@ export class SpeechController {
     const item = this.queue.shift();
     if (!item) {
       this.current = null;
-      this._notify();
+      this._notify('finished');
       return;
     }
     this.current = item;
@@ -737,7 +745,7 @@ export class SpeechController {
       return;
     }
     if (this.current === item && token === this.token) this._startWatchdog(token, item);
-    this._notify();
+    this._notify('started');
   }
 
   stop () {
@@ -755,7 +763,7 @@ export class SpeechController {
         this.synth.cancel();
       } catch { /* the browser is shutting speech down */ }
     }
-    this._notify();
+    this._notify('stopped');
   }
 
   // Pause remembers where the reader was (from onboundary events) and stops
@@ -785,7 +793,7 @@ export class SpeechController {
         this.synth.cancel();
       } catch { /* ignore */ }
     }
-    this._notify();
+    this._notify('paused');
     return true;
   }
 
@@ -793,7 +801,7 @@ export class SpeechController {
     if (!this.supported || !this.paused) return false;
     this.paused = false;
     if (!this.current && !this.pauseTimer && this.queue.length > 0) this._speakNext(this.token);
-    this._notify();
+    this._notify('resumed');
     return true;
   }
 }

@@ -381,19 +381,23 @@ voiceInputToggle.disabled = !recognitionAvailable;
 // Speaks questions and answers through the browser's Web Speech API. Text
 // streaming keeps running alongside it, so the page stays readable and
 // usable when speech is unavailable.
+let pageLeaving = false;
 const speech = new SpeechController({
   settings: () => settings,
-  onStateChange: ({ speaking }) => {
+  onStateChange: ({ speaking, reason }) => {
     if (speaking) {
       // Never listen while the reader is talking, including a Repeat.
       recognizer.stop();
       return;
     }
+    // Only a natural finish means it is time to answer. Stop, Pause and the
+    // page-leave handlers must not open the microphone behind the reader.
+    if (reason !== 'finished') return;
     // When the reader finishes a bonus part, start listening for the answer
     // then, so the microphone does not pick up the reader's own voice. The
     // short delay lets a new speak() call start before the mic opens.
     window.setTimeout(() => {
-      if (!speech.speaking) startVoiceAnswer();
+      if (!speech.speaking && !pageLeaving) startVoiceAnswer();
     }, 0);
   }
 });
@@ -412,6 +416,7 @@ function voiceModeOn () {
 }
 
 function startVoiceAnswer () {
+  if (pageLeaving) return;
   if (!settings.voiceInput || !recognizer.supported) return;
   if (barPhase !== 'answering' && barPhase !== 'bonus-input') return;
   if (barPhase === 'answering' && tossupRevealed) return;
@@ -449,7 +454,13 @@ mountVoiceControls(document.getElementById('voice-controls'), {
   showActions: true,
   onRepeat: () => repeatReading(),
   onStop: () => speech.stop(),
-  onPreview: () => speech.speakTossup(SPEECH_PREVIEW_TEXT),
+  onPreview: () => {
+    if (speech.busy) {
+      showToast('Press Stop before you test a voice.', { type: 'info' });
+      return;
+    }
+    speech.speakTossup(SPEECH_PREVIEW_TEXT);
+  },
   onSet: (key, value) => { settings[key] = value; }
 });
 
@@ -1342,7 +1353,13 @@ function pause () {
     paused = false;
     setBarPhase('reading');
     readQuestion();
-    speech.resume();
+    const resumed = speech.resume();
+    // A Stop or a voice toggle while paused clears the controller, so there
+    // is nothing to resume. Read the rest of the tossup from the text stream.
+    if (voiceModeOn() && !resumed) {
+      const remaining = [typing?.word, ...tossupTextSplit].filter(Boolean).join(' ');
+      if (remaining) speech.speakTossup(remaining);
+    }
   } else {
     paused = true;
     pausedThisTossup = true;
@@ -1684,13 +1701,15 @@ function showBonusPart () {
   bonusAnswerEl.textContent = '';
   setReveal(bonusAnswerRevealEl, false);
 
+  // Queue the part before the input appears, so voice answers wait for the
+  // reader to finish instead of listening to it. It also follows the tossup
+  // answer when that is read aloud.
+  if (voiceModeOn()) {
+    const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
+    if (spoken) speech.enqueue(spoken);
+  }
+
   if (settings.typeToAnswer) {
-    // Queue the part before the input appears, so voice answers wait for the
-    // reader to finish instead of listening to it.
-    if (voiceModeOn()) {
-      const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
-      if (spoken) speech.enqueue(spoken);
-    }
     setBarPhase('bonus-input', {
       clearInput: true,
       promptText: '',
@@ -1699,12 +1718,6 @@ function showBonusPart () {
     startVoiceAnswer();
   } else {
     setBarPhase('bonus-reveal-wait');
-  }
-
-  // Queued so a bonus part follows the tossup answer when that is read aloud.
-  if (!settings.typeToAnswer && voiceModeOn()) {
-    const spoken = buildBonusSpeech(currentBonus, currentBonusPart);
-    if (spoken) speech.enqueue(spoken);
   }
 
   scrollBonusIntoView();
@@ -2578,12 +2591,17 @@ initSetSelector({
 
 // Never leave speech or the microphone running after the page is left.
 window.addEventListener('pagehide', () => {
+  pageLeaving = true;
   speech.stop();
   recognizer.stop();
 });
 window.addEventListener('beforeunload', () => {
+  pageLeaving = true;
   speech.stop();
   recognizer.stop();
+});
+window.addEventListener('pageshow', () => {
+  pageLeaving = false;
 });
 
 setBarPhase('idle');

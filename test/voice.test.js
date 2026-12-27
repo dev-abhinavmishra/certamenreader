@@ -429,6 +429,65 @@ mocha.describe('SpeechController', () => {
     assert.lengthOf(synth.spoken, 1);
   });
 
+  mocha.it('says why speech ended, so only a finished reading opens the mic', () => {
+    const synth = new FakeSynth();
+    const states = [];
+    const speech = new SpeechController({
+      synth,
+      Utterance: FakeUtterance,
+      onStateChange: state => states.push(state)
+    });
+    const last = () => states[states.length - 1];
+
+    speech.enqueue('First.');
+    assert.equal(last().reason, 'started');
+    speech.pause();
+    assert.equal(last().reason, 'paused');
+    speech.resume();
+    assert.equal(last().reason, 'resumed');
+    speech.stop();
+    assert.equal(last().reason, 'stopped');
+
+    speech.enqueue('Second.');
+    synth.finish(synth.spoken[synth.spoken.length - 1]);
+    assert.isFalse(last().speaking);
+    assert.equal(last().reason, 'finished');
+    assert.isFalse(speech.busy);
+  });
+
+  mocha.it('stays busy through the pause between tossup chunks', () => {
+    const synth = new FakeSynth();
+    const timers = createTimers();
+    const speech = new SpeechController({
+      synth,
+      Utterance: FakeUtterance,
+      setTimeout: timers.setTimeout,
+      clearTimeout: timers.clearTimeout
+    });
+    speech.speakTossup('Dido was queen. Who was her sister?');
+    assert.isTrue(speech.busy);
+    synth.finish(synth.spoken[0]);
+    assert.isFalse(speech.speaking);
+    assert.isTrue(speech.busy);
+    timers.advance(SPEECH_PAUSE_MS);
+    assert.lengthOf(synth.spoken, 2);
+    assert.isTrue(speech.busy);
+    synth.finish(synth.spoken[1]);
+    assert.isFalse(speech.busy);
+  });
+
+  mocha.it('cannot resume after a stop, so the reader can speak the rest of the text', () => {
+    const synth = new FakeSynth();
+    const speech = new SpeechController({ synth, Utterance: FakeUtterance });
+    speech.enqueue('One two three.');
+    synth.spoken[0].onboundary({ charIndex: 4 });
+    speech.pause();
+    speech.stop();
+    assert.isFalse(speech.resume());
+    assert.isFalse(speech.isPaused);
+    assert.isFalse(speech.busy);
+  });
+
   mocha.it('reports unsupported browsers without throwing', () => {
     const speech = new SpeechController({ synth: null });
     assert.isFalse(speech.supported);
