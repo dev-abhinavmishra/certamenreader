@@ -750,6 +750,8 @@ function TossupCard({
   React.useEffect(() => {
     setRevealed(false);
     setBoniRevealed({});
+    // Do not let already-queued answers play after Quiz mode turns on.
+    if (hideAnswerline && activeListenKey() === `db-tossup-${_id}`) stopListening();
   }, [hideAnswerline]);
   React.useEffect(() => {
     if (revealGeneration > 0) {
@@ -1103,6 +1105,8 @@ function BonusCard({
   const [othersOpenParts, setOthersOpenParts] = React.useState({});
   React.useEffect(() => {
     setRevealedParts({});
+    // Do not let already-queued answers play after Quiz mode turns on.
+    if (hideAnswerline && activeListenKey() === `db-bonus-${_id}`) stopListening();
   }, [hideAnswerline]);
   React.useEffect(() => {
     if (revealGeneration > 0) {

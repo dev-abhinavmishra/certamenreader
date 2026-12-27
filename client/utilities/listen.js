@@ -105,6 +105,8 @@ export function toggleTossupListen (key, { question = '', answer = '' } = {}) {
   if (!controller.speakTossup(question)) return false;
   const answerText = speakAnswers() ? formatAnswerForSpeech(answer) : '';
   if (answerText) controller.enqueue(`Answer: ${answerText}`);
+  // A synth that throws synchronously ends the queue before we get here.
+  if (!controller.busy) return false;
   activeKey = key;
   emit();
   return true;
@@ -121,16 +123,17 @@ export function toggleBonusListen (key, { leadin = '', parts = [], answers = [] 
   controller.stop();
   const bonus = { leadin, parts: Array.isArray(parts) ? parts : [] };
   const answerList = Array.isArray(answers) ? answers : [];
+  const readAnswers = speakAnswers();
   let started = false;
   for (let i = 0; i < bonus.parts.length; i++) {
     const spoken = buildBonusSpeech(bonus, i);
     if (!spoken) continue;
     if (controller.enqueue(spoken)) started = true;
-    const answerText = speakAnswers() ? formatAnswerForSpeech(answerList[i]) : '';
+    const answerText = readAnswers ? formatAnswerForSpeech(answerList[i]) : '';
     if (answerText) controller.enqueue(`Answer: ${answerText}`);
   }
   if (!started && leadin) started = controller.enqueue(leadin);
-  if (!started) return false;
+  if (!started || !controller.busy) return false;
   activeKey = key;
   emit();
   return true;

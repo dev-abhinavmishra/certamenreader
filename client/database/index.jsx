@@ -633,6 +633,8 @@ function TossupCard ({
   React.useEffect(() => {
     setRevealed(false);
     setBoniRevealed({});
+    // Do not let already-queued answers play after Quiz mode turns on.
+    if (hideAnswerline && activeListenKey() === `db-tossup-${_id}`) stopListening();
   }, [hideAnswerline]);
 
   React.useEffect(() => {
@@ -966,6 +968,8 @@ function BonusCard ({
 
   React.useEffect(() => {
     setRevealedParts({});
+    // Do not let already-queued answers play after Quiz mode turns on.
+    if (hideAnswerline && activeListenKey() === `db-bonus-${_id}`) stopListening();
   }, [hideAnswerline]);
 
   React.useEffect(() => {
