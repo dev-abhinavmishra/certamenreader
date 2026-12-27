@@ -113,6 +113,30 @@ mocha.describe('answer-checker', () => {
       accepts('12 N', '12 newtons');
       accepts('25 hours', 'twenty five');
       rejects('12 N', '13');
+      rejects('12 N', '12 joules');
+    });
+    mocha.it('matches unit short forms and full names, and keeps different quantities apart', () => {
+      accepts('14 atomic mass units', '14');
+      accepts('14 atomic mass units', '14 amu');
+      accepts('14 atomic mass units', '14 u');
+      accepts('14 atomic mass units', '14 Da');
+      accepts('14 atomic mass units', '14 dalton');
+      accepts('14 atomic mass units', '14 daltons');
+      accepts('14 amu', '14 atomic mass unit');
+      accepts('50 meters per second', '50 m/s');
+      accepts('50 meters per second', '50 m s^-1');
+      accepts('50 m/s', '50 meters per second');
+      accepts('14 C', '14 coulombs');
+      accepts('14 degrees C', '14 °C');
+      accepts('14 M', '14 molar');
+      accepts('14 M', '14 mol/L');
+      accepts('14 kg', '14 kilograms');
+      rejects('14 atomic mass units', '14 g');
+      rejects('14 kg', '14 g');
+      rejects('14 g', '14 kg');
+      rejects('14 M', '14 m');
+      rejects('14 C', '14 degrees C');
+      rejects('14', '14 g');
     });
     mocha.it('does not accept a rounded or wrong number', () => {
       rejects('25', 'twenty six');

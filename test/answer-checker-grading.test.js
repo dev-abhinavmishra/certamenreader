@@ -781,6 +781,7 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
     const midAtlantic = 'MID-ATLANTIC RIDGE';
     const newtons = '784 NEWTONS (must give units)';
     const kilometers = '50 KILOMETERS';
+    const atomicMassUnits = '14 ATOMIC MASS UNITS';
     const kmPerSecond = '400 KM/S';
     const acceleration = '50 METERS PER SECOND SQUARED (ACCEPT: 50 METERS PER SECOND PER SECOND) (Solution: A = F/M; A = 500/10; A = 50m/sec 2 )';
     const milesPerSecond = '11 KILOMETERS PER SECOND (ACCEPT 7 MILES PER SECOND)';
@@ -806,7 +807,7 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
     const planets = 'MARS AND JUPITER (in any order)';
 
     mocha.it('finds the real packet lines used below', () => {
-      for (const line of [phenotype, brownDwarfs, eighteenThousand, xray, betaCarotene, midAtlantic, newtons, kilometers, kmPerSecond, acceleration, milesPerSecond, thousand, thousandAlt, three, half, plusThree, sodium, protons, oneHalfAlt, oneHalf, sulfuric, formula, strontium, bicarbonate, seaIce, greaterThan, glass, species, fungi, carbonDioxide, planets]) {
+      for (const line of [phenotype, brownDwarfs, eighteenThousand, xray, betaCarotene, midAtlantic, newtons, kilometers, atomicMassUnits, kmPerSecond, acceleration, milesPerSecond, thousand, thousandAlt, three, half, plusThree, sodium, protons, oneHalfAlt, oneHalf, sulfuric, formula, strontium, bicarbonate, seaIce, greaterThan, glass, species, fungi, carbonDioxide, planets]) {
         assert.isTrue(hasLine(line), `expected sample bank to contain "${line}"`);
       }
     });
@@ -830,20 +831,69 @@ mocha.describe('answer-checker grading modes and official alternates', () => {
       accepts(midAtlantic, 'midatlantic ridge', REGULAR);
     });
 
-    mocha.it('accepts extra spaces before units, and km only when the official answer uses km', () => {
+    mocha.it('accepts extra spaces before units and unit short forms or full names', () => {
       accepts(newtons, '784  newtons', REGULAR);
       accepts(newtons, '784   N', REGULAR);
       accepts(newtons, '784 N.', REGULAR);
       accepts(newtons, '784 N?', REGULAR);
       accepts(kilometers, '50 kilometers', REGULAR);
+      accepts(kilometers, '50 km', REGULAR);
       accepts(kmPerSecond, '400 km/s', REGULAR);
+      accepts(kmPerSecond, '400 kilometers per second', REGULAR);
       accepts(milesPerSecond, '7 miles per second', REGULAR);
-      // No packet line lists KILOMETERS with ALSO ACCEPT: KM, so km is not
-      // accepted for a spelled-out KILOMETERS answer.
-      rejects(kilometers, '50 km', REGULAR);
-      rejects(milesPerSecond, '11 km/s', REGULAR);
+      accepts(milesPerSecond, '11 km/s', REGULAR);
       rejects(newtons, '784 joules', REGULAR);
       rejects(acceleration, '50 m/s', REGULAR);
+    });
+
+    mocha.it('accepts atomic mass unit forms and the bare number, and rejects other units', () => {
+      for (const given of ['14 atomic mass units', '14 atomic mass unit', '14 amu', '14 u', '14 Da', '14 dalton', '14 daltons', '14']) {
+        accepts(atomicMassUnits, given, REGULAR);
+      }
+      for (const given of ['14 g', '14 grams', '14 kg', '14 kilograms', '14 newtons', '14 m/s']) {
+        rejects(atomicMassUnits, given, REGULAR);
+      }
+    });
+
+    mocha.it('matches unit short forms, full names, singular and plural by quantity without conflating symbols', () => {
+      const cases = [
+        ['50 METERS PER SECOND', ['50 m/s', '50 m s^-1', '50 m s⁻¹', '50 meters per second', '50 meter per second'], ['50 m/s^2', '50 km/h']],
+        ['784 NEWTONS', ['784 N', '784 newton', '784 newtons', '784 kg m/s^2'], ['784 J', '784 kg', '784 g']],
+        ['14 KILOGRAMS', ['14 kg', '14 kilogram', '14 kilograms', '14'], ['14 g', '14 grams', '14 mg', '14 newtons']],
+        ['14 GRAMS', ['14 g', '14 gram', '14 grams'], ['14 kg', '14 kilograms']],
+        ['14 JOULES', ['14 J', '14 joule', '14 joules', '14 N m'], ['14 W', '14 Pa']],
+        ['14 WATTS', ['14 W', '14 watt', '14 watts'], ['14 J', '14 V']],
+        ['14 PASCALS', ['14 Pa', '14 pascal', '14 pascals'], ['14 N', '14 Hz']],
+        ['14 HERTZ', ['14 Hz', '14 hertz'], ['14 Pa', '14 s']],
+        ['14 VOLTS', ['14 V', '14 volt', '14 volts'], ['14 A', '14 ohm']],
+        ['14 AMPERES', ['14 A', '14 ampere', '14 amperes', '14 amp', '14 amps'], ['14 V', '14 C']],
+        ['14 OHMS', ['14 ohm', '14 ohms', '14 Ω'], ['14 A', '14 V']],
+        ['14 COULOMBS', ['14 C', '14 coulomb', '14 coulombs', '14 A s'], ['14 degrees C', '14 °C', '14 K']],
+        ['14 DEGREES C', ['14 °C', '14 degrees C', '14 degree C', '14 degrees celsius', '14 degC', '14 celsius'], ['14 C', '14 coulombs', '14 K', '14 degrees F']],
+        ['14 KELVIN', ['14 K', '14 kelvin', '14 kelvins'], ['14 °C', '14 degrees C', '14 degrees F']],
+        ['14 MOLES', ['14 mol', '14 mole', '14 moles'], ['14 M', '14 molar', '14 g']],
+        ['14 MOLAR', ['14 M', '14 molar', '14 mol/L', '14 mol L^-1'], ['14 mol', '14 m', '14 meters']],
+        ['14 METERS', ['14 m', '14 meter', '14 meters'], ['14 M', '14 molar', '14 s']],
+        ['14 LITERS', ['14 L', '14 l', '14 liter', '14 liters', '14 litre', '14 litres'], ['14 mL', '14 kg']],
+        ['14 MILLILITERS', ['14 mL', '14 ml', '14 milliliter', '14 milliliters', '14 millilitre', '14 millilitres'], ['14 L', '14 liters']],
+        ['14 KILOMETERS', ['14 km', '14 kilometer', '14 kilometers'], ['14 m', '14 cm']],
+        ['14 CENTIMETERS', ['14 cm', '14 centimeter', '14 centimeters'], ['14 m', '14 mm']],
+        ['14 MILLIMETERS', ['14 mm', '14 millimeter', '14 millimeters'], ['14 cm', '14 nm']],
+        ['14 NANOMETERS', ['14 nm', '14 nanometer', '14 nanometers'], ['14 mm', '14 µm']],
+        ['14 SECONDS', ['14 s', '14 sec', '14 second', '14 seconds'], ['14 min', '14 h']],
+        ['14 MINUTES', ['14 min', '14 minute', '14 minutes'], ['14 s', '14 h']],
+        ['14 HOURS', ['14 h', '14 hr', '14 hour', '14 hours'], ['14 s', '14 min']]
+      ];
+      for (const [official, good, bad] of cases) {
+        for (const given of good) accepts(official, given, REGULAR);
+        for (const given of bad) rejects(official, given, REGULAR);
+      }
+      // A bare official number is not the same quantity as a number with a unit.
+      rejects('14', '14 g', REGULAR);
+      rejects('14', '14 kg', REGULAR);
+      rejects('14', '14 m/s', REGULAR);
+      accepts('14', '14', REGULAR);
+      accepts('14', '14%', REGULAR);
     });
 
     mocha.it('accepts scientific notation, decimal and signed forms typed in a hurry', () => {

@@ -725,6 +725,7 @@ function generateCases (item) {
     if (/^J$/i.test(unit) || /joules?$/i.test(unit)) add('should-pass', 'numeric-unit', `${value} J`);
     if (/^(L|l|liters?|litres?)$/i.test(unit)) add('should-pass', 'numeric-unit', `${value} L`);
     if (/degrees?\s*celsius|°\s*C/i.test(unit)) add('should-pass', 'numeric-unit', `${value} °C`);
+    if (/atomic\s+mass|amu|daltons?|^Da$|^u$/i.test(unit)) add('should-pass', 'numeric-unit', `${value} amu`);
     let wrongUnit = 'kilogram';
     if (/newton|^N$/i.test(unit)) wrongUnit = 'joules';
     else if (/joule|^J$/i.test(unit)) wrongUnit = 'newtons';
@@ -734,6 +735,9 @@ function generateCases (item) {
     else if (/meter|metre/i.test(unit)) wrongUnit = 'seconds';
     else if (/volt/i.test(unit)) wrongUnit = 'amperes';
     else if (/celsius|°C/i.test(unit)) wrongUnit = 'meters';
+    else if (/atomic\s+mass|amu|daltons?|^Da$|^u$/i.test(unit)) wrongUnit = 'grams';
+    else if (/^M$|molar|mol\/L/.test(unit)) wrongUnit = 'meters';
+    else if (/^C$|coulombs?/i.test(unit)) wrongUnit = 'degrees C';
     const wrongGiven = `${value} ${wrongUnit}`;
     if (wrongGiven.toLowerCase() !== mainLower && !isLegit(wrongGiven) && wrongUnit.toLowerCase() !== unit.toLowerCase()) {
       add('should-fail', 'wrong-unit', wrongGiven);
@@ -1062,14 +1066,29 @@ const typingSpecs = [
   ] },
   { line: '50 KILOMETERS', cases: [
     ['should-pass', 'typing-case', '50 kilometers'],
-    ['should-fail', 'typing-km-unlisted', '50 km']
+    ['should-pass', 'typing-unit-short', '50 km'],
+    ['should-pass', 'typing-unit-short', '50 kilometer']
   ] },
   { line: '400 KM/S', cases: [
-    ['should-pass', 'typing-km-official', '400 km/s']
+    ['should-pass', 'typing-km-official', '400 km/s'],
+    ['should-pass', 'typing-unit-short', '400 kilometers per second']
   ] },
   { line: '11 KILOMETERS PER SECOND (ACCEPT 7 MILES PER SECOND)', cases: [
     ['should-pass', 'typing-case', '7 miles per second'],
-    ['should-fail', 'typing-km-unlisted', '11 km/s']
+    ['should-pass', 'typing-unit-short', '11 km/s']
+  ] },
+  { line: '14 ATOMIC MASS UNITS', cases: [
+    ['should-pass', 'typing-unit-short', '14 atomic mass units'],
+    ['should-pass', 'typing-unit-short', '14 atomic mass unit'],
+    ['should-pass', 'typing-unit-short', '14 amu'],
+    ['should-pass', 'typing-unit-short', '14 u'],
+    ['should-pass', 'typing-unit-short', '14 Da'],
+    ['should-pass', 'typing-unit-short', '14 dalton'],
+    ['should-pass', 'typing-unit-short', '14 daltons'],
+    ['should-pass', 'typing-bare-number', '14'],
+    ['should-fail', 'typing-wrong-unit', '14 g'],
+    ['should-fail', 'typing-wrong-unit', '14 grams'],
+    ['should-fail', 'typing-wrong-unit', '14 kg']
   ] },
   { line: '1000', cases: [
     ['should-pass', 'typing-scientific', 'x10^3'],
