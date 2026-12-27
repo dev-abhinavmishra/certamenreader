@@ -2,6 +2,7 @@
 
 import { createChart } from './stats/line-chart.js';
 import { devBadge } from '../utilities/dev-badge.js';
+import { listenButtonHTML, toggleTossupListen } from '../utilities/listen.js';
 import { initSegmented } from '../utilities/motion.js';
 import { escapeHTML, formatAnswerline } from '../utilities/strings.js';
 
@@ -162,7 +163,7 @@ function renderBuzz (b, i) {
             <div class="profile-buzz__question">
               <p>${escapeHTML(plain(b.questionText))}</p>
               <p><b>${formatAnswerline(escapeHTML(plain(b.answerText)))}</b></p>
-              <p class="profile-buzz__more">${b.category ? catBadge(b.category) : ''}<span>Celerity ${(b.celerity ?? 0).toFixed(2)}</span></p>
+              <p class="profile-buzz__more">${listenButtonHTML({ key: `profile-buzz-${i}`, className: 'btn btn-sm btn-outline-secondary m-pressable' })}${b.category ? catBadge(b.category) : ''}<span>Celerity ${(b.celerity ?? 0).toFixed(2)}</span></p>
             </div>
           </details>
         </li>`;
@@ -214,13 +215,20 @@ export function profileDetails ({ topBuzzes, categories, months }) {
       <div class="profile-pair">${renderCategories(categories)}${months.length ? renderMonths(months) : ''}</div>`;
 }
 
-/** Makes "Show more" work in details already on the page. */
-export function wireDetails (container) {
+/** Makes "Show more" and Listen work in details already on the page. */
+export function wireDetails (container, topBuzzes = []) {
   const more = container.querySelector('#more-buzzes');
   more?.addEventListener('click', () => {
     const hidden = [...container.querySelectorAll('.profile-buzz[hidden]')];
     hidden.forEach(el => { el.hidden = false; });
     more.remove();
     hidden[0]?.querySelector('summary')?.focus();
+  });
+  (topBuzzes || []).forEach((b, i) => {
+    if (b.privateRedacted) return;
+    const key = `profile-buzz-${i}`;
+    container.querySelector(`[data-listen-key="${key}"]`)?.addEventListener('click', () => {
+      toggleTossupListen(key, { question: b.questionText, answer: b.answerText });
+    });
   });
 }

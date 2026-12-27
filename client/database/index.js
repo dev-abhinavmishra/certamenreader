@@ -5,6 +5,7 @@ import api from '../api/index.js';
 import star from '../auth/star.js';
 import { getBonusPartLabel } from '../utilities/index.js';
 import { insertTokensIntoHTML } from '../utilities/insert-tokens-into-html.js';
+import { activeListenKey, listenSupported, onListenChange, stopListening, toggleBonusListen, toggleTossupListen } from '../utilities/listen.js';
 import { initSegmented, showToast } from '../utilities/motion.js';
 import { ROUNDS, roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js';
 import { setsInSeries } from '../utilities/set-series.js';
@@ -608,6 +609,40 @@ const CheckIcon = () => /*#__PURE__*/React.createElement("svg", {
 }, /*#__PURE__*/React.createElement("path", {
   d: "M3 8.5 6.5 12 13 4.5"
 }));
+
+// Toggles the shared Listen reader for one card. All cards use the same
+// controller, so starting one question stops whichever question was reading.
+function ListenButton({
+  listenKey,
+  title = 'Listen to question',
+  onToggle,
+  className = 'db-act-btn m-pressable'
+}) {
+  const [listening, setListening] = React.useState(() => activeListenKey() === listenKey);
+  React.useEffect(() => {
+    const update = () => setListening(activeListenKey() === listenKey);
+    update();
+    const unsubscribe = onListenChange(update);
+    return () => {
+      unsubscribe();
+      if (activeListenKey() === listenKey) stopListening();
+    };
+  }, [listenKey]);
+  if (!listenSupported()) return null;
+  const label = listening ? 'Stop reading' : title;
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `${className} ${listening ? 'db-act-btn--accent' : ''}`.trim(),
+    onClick: e => {
+      e.preventDefault();
+      e.stopPropagation();
+      onToggle();
+    },
+    title: label,
+    "aria-label": label,
+    "aria-pressed": listening ? 'true' : 'false'
+  }, /*#__PURE__*/React.createElement("span", null, listening ? 'Stop' : 'Listen'));
+}
 function RoundLink({
   question
 }) {
@@ -876,7 +911,14 @@ function TossupCard({
     "data-d": tossup.difficulty
   }, diffLabel)), /*#__PURE__*/React.createElement("div", {
     className: "db-card__actions"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(ListenButton, {
+    listenKey: `db-tossup-${_id}`,
+    title: "Listen to question",
+    onToggle: () => toggleTossupListen(`db-tossup-${_id}`, {
+      question: tossup.question_sanitized || tossup.question,
+      answer: !hideAnswerline || revealed ? tossup.answer_sanitized || tossup.answer : ''
+    })
+  }), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: `db-act-btn m-pressable ${copied ? 'is-copied' : ''}`,
     onClick: handleCopy,
@@ -1199,7 +1241,15 @@ function BonusCard({
     "data-d": bonus.difficulty
   }, diffLabel)), /*#__PURE__*/React.createElement("div", {
     className: "db-card__actions"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(ListenButton, {
+    listenKey: `db-bonus-${_id}`,
+    title: "Listen to bonus",
+    onToggle: () => toggleBonusListen(`db-bonus-${_id}`, {
+      leadin: bonus.leadin,
+      parts: bonus.parts,
+      answers: bonus.answers.map((answer, i) => !hideAnswerline || revealedParts[i] ? answer : '')
+    })
+  }), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: `db-act-btn m-pressable ${copied ? 'is-copied' : ''}`,
     onClick: handleCopy,

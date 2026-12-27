@@ -32,7 +32,7 @@ async function loadProfile () {
     const profile = await response.json();
     cardEl.innerHTML = profileCard(profile, ACTIONS);
     detailsEl.innerHTML = profileDetails(profile);
-    wireDetails(detailsEl);
+    wireDetails(detailsEl, profile.topBuzzes);
     drawGraph(profile);
   } catch (_err) {
     renderLoadError(cardEl, {

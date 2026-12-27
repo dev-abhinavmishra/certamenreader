@@ -1,6 +1,7 @@
 import star from '../../auth/star.js';
 import api from '../../api/index.js';
 import { getBonusPartLabel } from '../../utilities/index.js';
+import { listenButtonHTML, toggleTossupListen } from '../../utilities/listen.js';
 import { clearLoadingTimer, renderLoadError, renderLoading, setReveal, showToast, skeletonMarkup } from '../../utilities/motion.js';
 import { formatAnswerline } from '../../utilities/strings.js';
 import { roundLabel, roundPageUrl } from '../../utilities/rounds.js';
@@ -65,9 +66,12 @@ async function loadStarredTossups () {
           <b class="clickable" data-bs-toggle="collapse" data-bs-target="#question-${tossup._id}" aria-expanded="true">
             ${tossup.set.name} | ${tossup.category} | ${tossup.subcategory} ${tossup.alternate_subcategory ? ' (' + tossup.alternate_subcategory + ')' : ''} | ${tossup.difficulty}
           </b>
-          <button type="button" class="btn btn-link p-1 clickable selected star-toggle-btn" id="star-tossup-${tossup._id}" aria-label="Unstar tossup">
-            ${STAR_FILLED}
-          </button>
+          <div class="d-flex align-items-center gap-1">
+            ${listenButtonHTML({ key: `star-tossup-${tossup._id}`, className: 'btn btn-sm btn-outline-secondary m-pressable' })}
+            <button type="button" class="btn btn-link p-1 clickable selected star-toggle-btn" id="star-tossup-${tossup._id}" aria-label="Unstar tossup">
+              ${STAR_FILLED}
+            </button>
+          </div>
         </div>
         <div class="card-container collapse show" id="question-${tossup._id}">
           <div class="card-body">
@@ -94,6 +98,14 @@ async function loadStarredTossups () {
     `).join('');
 
     for (const tossup of tossups) {
+      const listenKey = `star-tossup-${tossup._id}`;
+      tossupList.querySelector(`[data-listen-key="${listenKey}"]`)?.addEventListener('click', () => {
+        toggleTossupListen(listenKey, {
+          question: tossup.question_sanitized || tossup.question,
+          answer: tossup.answer_sanitized || tossup.answer
+        });
+      });
+
       const starBtn = document.getElementById(`star-tossup-${tossup._id}`);
       starBtn.addEventListener('click', async function () {
         if (this.classList.contains('selected')) {

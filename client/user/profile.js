@@ -27,7 +27,7 @@ async function loadProfile () {
     document.title = `${profile.user.username} — Profile — Certamen Reader`;
     const edit = profile.user.isViewer ? '<a class="btn btn-sm btn-outline-secondary" href="/settings">Edit profile</a>' : '';
     root.innerHTML = profileCard(profile, edit) + profileDetails(profile);
-    wireDetails(root);
+    wireDetails(root, profile.topBuzzes);
     drawGraph(profile);
   } catch (_err) {
     renderLoadError(root, {
