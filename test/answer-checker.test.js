@@ -76,6 +76,33 @@ mocha.describe('answer-checker', () => {
       accepts('X—PARASITISM', 'X', { question });
       rejects('X—PARASITISM', 'Y', { question });
     });
+    mocha.it('accepts a multiple-choice accept synonym and related text forms', () => {
+      const question = 'Which of the following is the common name for the following compound: toluene with a chlorine molecule on the third carbon W) chlorotoluene X) o-chlorotoluene Y) m-chlorotoluene Z) p-chlorotoluene';
+      const answerline = 'Y) m-CHLOROTOLUENE (ACCEPT: META-CHLOROTOLUENE)';
+      accepts(answerline, 'META-CHLOROTOLUENE', { question });
+      accepts(answerline, 'meta chlorotoluene', { question });
+      accepts(answerline, 'Y) META-CHLOROTOLUENE', { question });
+      accepts(answerline, 'm-chlorotoluene', { question });
+      accepts(answerline, 'the m-chlorotoluene', { question });
+      accepts(answerline, 'META-CHLOROTOLUENE', { question, gradingMode: 'strict' });
+    });
+    mocha.it('rejects a different choice even when its text is close', () => {
+      const question = 'Which of the following is the common name for the following compound: toluene with a chlorine molecule on the third carbon W) chlorotoluene X) o-chlorotoluene Y) m-chlorotoluene Z) p-chlorotoluene';
+      const answerline = 'Y) m-CHLOROTOLUENE (ACCEPT: META-CHLOROTOLUENE)';
+      for (const wrong of ['X', 'Z', 'W', 'o-chlorotoluene', 'p-chlorotoluene', 'chlorotoluene', 'the p-chlorotoluene', 'Y) p-chlorotoluene', 'benzene', 'Y) nonsense']) {
+        rejects(answerline, wrong, { question });
+      }
+    });
+    mocha.it('uses shared article and number matching for multiple-choice text', () => {
+      const articleQuestion = 'Which electrode is positive in an electrolytic cell? W) The anode X) The cathode Y) A membrane Z) An ion';
+      accepts('X) THE CATHODE', 'cathode', { question: articleQuestion });
+      accepts('X) THE CATHODE', 'The cathode', { question: articleQuestion });
+      rejects('X) THE CATHODE', 'the anode', { question: articleQuestion });
+      const numberQuestion = 'Which number is the largest? W) 25.1 X) 44.8 Y) 31.0 Z) 47.3';
+      accepts('Y) 31.0 (accept 31)', '31', { question: numberQuestion });
+      accepts('Y) 31.0 (accept 31)', 'thirty-one', { question: numberQuestion });
+      rejects('Y) 31.0 (accept 31)', '44.8', { question: numberQuestion });
+    });
   });
 
   mocha.describe('computation and numeric answers', () => {

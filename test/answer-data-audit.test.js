@@ -8,12 +8,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // All 17 Kind 1 items were fixed in the answer field.
 const EXPECTED_KIND1 = [];
 
-// The multiple-choice grader rejects a text synonym when it already knows the
-// choice letter. "META-CHLOROTOLUENE" cannot pass without changing the question
-// choices or the multiple-choice grader, so this item is left in place.
-const EXPECTED_KIND2 = [
-  { id: 'HS-SDB-CSUB#16:T2', variant: 'META-CHLOROTOLUENE' }
-];
+// All listed accept variants now pass, including multiple-choice synonyms.
+const EXPECTED_KIND2 = [];
 
 describe('answer data audit', function () {
   this.timeout(120000);
