@@ -6,9 +6,31 @@ import { Router } from 'express';
 
 const router = Router();
 
-router.get('/', async (_req, res) => {
-  const list = await listSchools();
-  res.json({ schools: list });
+function parseLimit (value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return null;
+  return Math.min(200, Math.floor(number));
+}
+
+function parseSkip (value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return 0;
+  return Math.floor(number);
+}
+
+router.get('/', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const limit = parseLimit(req.query.limit);
+  const skip = parseSkip(req.query.skip);
+  // Fetch one extra row to tell the page whether another page exists.
+  const rows = await listSchools({
+    q,
+    limit: limit ? limit + 1 : null,
+    skip,
+    includeStateSearch: true
+  });
+  const hasMore = Boolean(limit && rows.length > limit);
+  res.json({ schools: limit ? rows.slice(0, limit) : rows, hasMore });
 });
 
 router.post('/', async (req, res) => {

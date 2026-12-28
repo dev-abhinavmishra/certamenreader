@@ -34,6 +34,9 @@ rankedMatches.createIndex({ players: 1, createdAt: -1 }).catch(() => {});
 // dedupes display by this same key.
 schools.createIndex({ name: 1, state: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } }).catch(() => {});
 schools.createIndex({ state: 1, name: 1 }).catch(() => {});
+// School search: a case-insensitive name-prefix index and a text index on name.
+schools.createIndex({ name: 1 }, { name: 'school_name_prefix', collation: { locale: 'en', strength: 2 } }).catch(() => {});
+schools.createIndex({ name: 'text' }, { name: 'school_name_text', default_language: 'none' }).catch(() => {});
 
 const usernameToId = {};
 const idToUsername = {};

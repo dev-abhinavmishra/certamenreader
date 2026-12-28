@@ -20,13 +20,19 @@ const STATE_NAMES = Object.fromEntries(US_STATES);
 
 const list = document.getElementById('schools-list');
 const search = document.getElementById('search-schools');
+const loadMore = document.getElementById('load-more-schools');
 const form = document.getElementById('add-school-form');
 const toggle = document.getElementById('add-school-toggle');
 const nameInput = document.getElementById('new-school-name');
 const stateInput = document.getElementById('new-school-state');
 const error = document.getElementById('add-school-error');
 const ERRORS = { duplicate: 'That school is already on the list for that state.', invalid_state: 'Choose a valid state.' };
+const PAGE_SIZE = 50;
+const SEARCH_DEBOUNCE_MS = 220;
 let schools = [];
+let hasMore = false;
+let loadSeq = 0;
+let searchTimer = 0;
 
 stateInput.append(...US_STATES.map(([code, name]) => new window.Option(name, code)));
 
@@ -39,22 +45,53 @@ const row = school => `<div class="admin-row">
   </div>`;
 
 function render () {
-  const term = search.value.trim().toLowerCase();
-  const matches = schools.filter(s => [s.name, s.state, STATE_NAMES[s.state]].some(v => String(v ?? '').toLowerCase().includes(term)));
-  renderList(list, matches, { row, empty: term ? 'No schools match that search.' : 'No schools yet. Add the first one.' });
+  const term = search.value.trim();
+  renderList(list, schools, { row, empty: term ? 'No schools match that search.' : 'No schools yet. Add the first one.' });
+  if (loadMore) loadMore.hidden = !hasMore;
 }
 
-export async function loadSchools () {
-  renderLoading(list, 'rows', 5);
+async function loadPage ({ append = false, showLoading = false } = {}) {
+  const seq = ++loadSeq;
+  if (!append) {
+    schools = [];
+    if (showLoading) renderLoading(list, 'rows', 8);
+  }
+  if (loadMore) loadMore.hidden = true;
+  const term = search.value.trim();
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE), skip: String(append ? schools.length : 0) });
+  if (term) params.set('q', term);
   try {
-    ({ schools } = await request('/admin/api/schools'));
+    const data = await request(`/admin/api/schools?${params.toString()}`);
+    if (seq !== loadSeq) return;
+    const page = Array.isArray(data.schools) ? data.schools : [];
+    schools = append ? schools.concat(page) : page;
+    hasMore = Boolean(data.hasMore);
     render();
   } catch {
-    renderLoadError(list, { title: 'Could not load schools', onRetry: loadSchools });
+    if (seq !== loadSeq) return;
+    if (append) {
+      showToast('Could not load more schools. Try again.', { type: 'error' });
+      if (loadMore) loadMore.hidden = !hasMore;
+    } else {
+      renderLoadError(list, { title: 'Could not load schools', onRetry: loadSchools });
+    }
   }
 }
 
-search.addEventListener('input', render);
+export async function loadSchools () {
+  await loadPage({ showLoading: true });
+}
+
+search.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => loadPage(), SEARCH_DEBOUNCE_MS);
+});
+
+loadMore?.addEventListener('click', async () => {
+  loadMore.disabled = true;
+  await loadPage({ append: true });
+  loadMore.disabled = false;
+});
 
 toggle.addEventListener('click', () => {
   form.hidden = !form.hidden;
@@ -68,10 +105,8 @@ form.addEventListener('submit', async event => {
   const name = nameInput.value.trim();
   const state = stateInput.value;
   try {
-    const { _id } = await request('/admin/api/schools', { method: 'POST', body: { name, state } });
-    schools.push({ _id, name, state });
-    schools.sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name));
-    render();
+    await request('/admin/api/schools', { method: 'POST', body: { name, state } });
+    await loadPage();
     form.reset();
     nameInput.focus();
     showToast(`${name} added.`);

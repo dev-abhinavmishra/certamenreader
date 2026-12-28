@@ -26,6 +26,8 @@ function matches (doc, filter) {
       return Array.isArray(value) ? value.includes(wanted) : same(value, wanted);
     }
     return Object.entries(wanted).every(([operator, operand]) => {
+      if (operator === '$options') return true;
+      if (operator === '$regex') return new RegExp(operand, wanted.$options || '').test(String(value ?? ''));
       if (!OPERATORS[operator]) throw new Error(`fake database: ${operator} is not supported`);
       return OPERATORS[operator](value, operand);
     });
@@ -36,6 +38,40 @@ function change (doc, { $set = {}, $unset = {}, $max = {}, ...rest }) {
   if (Object.keys(rest).length) throw new Error(`fake database: ${Object.keys(rest)} is not supported`);
   Object.assign(doc, $set, $max);
   for (const key of Object.keys($unset)) delete doc[key];
+}
+
+function evalExpr (expr, doc) {
+  if (expr && typeof expr === 'object') {
+    if ('$literal' in expr) return expr.$literal;
+    if ('$cond' in expr) return evalExpr(expr.$cond[0], doc) ? evalExpr(expr.$cond[1], doc) : evalExpr(expr.$cond[2], doc);
+    if ('$regexMatch' in expr) {
+      const { input, regex, options = '' } = expr.$regexMatch;
+      return new RegExp(regex, options).test(String(evalExpr(input, doc) ?? ''));
+    }
+  }
+  if (typeof expr === 'string' && expr.startsWith('$')) return at(doc, expr.slice(1));
+  return expr;
+}
+
+function compareValues (a, b) {
+  if (a === b) return 0;
+  if (a === undefined || a === null) return -1;
+  if (b === undefined || b === null) return 1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  const sa = String(a);
+  const sb = String(b);
+  return sa < sb ? -1 : sa > sb ? 1 : 0;
+}
+
+function sortDocs (docs, spec) {
+  const entries = Object.entries(spec);
+  return docs.sort((a, b) => {
+    for (const [key, direction] of entries) {
+      const cmp = compareValues(a[key], b[key]);
+      if (cmp !== 0) return direction < 0 ? -cmp : cmp;
+    }
+    return 0;
+  });
 }
 
 class Collection {
@@ -50,6 +86,50 @@ class Collection {
   }
 
   find (filter = {}) { return { toArray: async () => this.docs.filter(doc => matches(doc, filter)).map(doc => ({ ...doc })) }; }
+  aggregate (pipeline = []) {
+    return {
+      toArray: async () => {
+        let docs = this.docs.map(doc => ({ ...doc }));
+        for (const stage of pipeline) {
+          if (stage.$match) {
+            docs = docs.filter(doc => matches(doc, stage.$match));
+          } else if (stage.$addFields) {
+            docs = docs.map(doc => {
+              const next = { ...doc };
+              for (const [key, expr] of Object.entries(stage.$addFields)) next[key] = evalExpr(expr, doc);
+              return next;
+            });
+          } else if (stage.$sort) {
+            docs = sortDocs(docs, stage.$sort);
+          } else if (stage.$project) {
+            const includeKeys = Object.entries(stage.$project).filter(([, value]) => value === 1 || value === true).map(([key]) => key);
+            const excludeKeys = Object.entries(stage.$project).filter(([, value]) => value === 0 || value === false).map(([key]) => key);
+            if (includeKeys.length) {
+              docs = docs.map(doc => Object.fromEntries(includeKeys.filter(key => key in doc).map(key => [key, doc[key]])));
+            } else {
+              docs = docs.map(doc => {
+                const next = { ...doc };
+                for (const key of excludeKeys) delete next[key];
+                return next;
+              });
+            }
+          } else if (stage.$skip) {
+            docs = docs.slice(stage.$skip);
+          } else if (stage.$limit) {
+            docs = docs.slice(0, stage.$limit);
+          } else {
+            throw new Error(`fake database: aggregate stage ${Object.keys(stage)} is not supported`);
+          }
+        }
+        return docs;
+      }
+    };
+  }
+
+  async insertMany (docs) {
+    for (const doc of docs) await this.insertOne(doc);
+  }
+
   async findOne (filter) { return (await this.find(filter).toArray())[0] ?? null; }
   async distinct (field) {
     return [...new Set(this.docs.map(doc => at(doc, field)).filter(value => value !== undefined))];
