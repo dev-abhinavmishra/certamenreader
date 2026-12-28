@@ -408,21 +408,37 @@ export function skeletonMarkup (variant = 'cards', count = 4) {
   }
 
   if (variant === 'profile') {
+    const statItems = Array.from({ length: 4 }, (_, i) => `
+      <div class="profile-stat">
+        <span class="m-skeleton m-skeleton--title" style="width:${64 - (i % 2) * 10}%;height:28px"></span>
+        <span class="m-skeleton m-skeleton--line" style="width:${58 + (i % 2) * 8}%;height:17px;margin-top:.35rem"></span>
+      </div>
+    `).join('');
     return `
       <header class="c-page-head profile-page-head" role="status" aria-label="Loading profile">
         <span class="c-page-head__eyebrow">Player profile</span>
-        <div class="profile-hdr-row" style="margin-top:0.75rem">
+        <div class="profile-hdr-row">
           <div class="profile-hdr-left">
-            <span class="m-skeleton m-skeleton--circle" style="width:52px;height:52px;flex-shrink:0"></span>
+            <span class="m-skeleton m-skeleton--circle" style="width:64px;height:64px;flex-shrink:0"></span>
             <div style="display:flex;flex-direction:column;gap:0.45rem;min-width:160px">
               <span class="m-skeleton m-skeleton--title" style="width:180px"></span>
               <span class="m-skeleton m-skeleton--line" style="width:110px"></span>
             </div>
           </div>
+          <div class="profile-hdr-links">
+            <span class="m-skeleton m-skeleton--pill" style="width:92px;height:34px"></span>
+            <span class="m-skeleton m-skeleton--line" style="width:168px;height:20px"></span>
+          </div>
         </div>
       </header>
-      <div style="margin-bottom:1.5rem">${skeletonMarkup('stats', 4)}</div>
-      ${skeletonMarkup('cards', n)}
+      <section class="profile-stats">${statItems}</section>
+      <section class="profile-section">
+        <div class="profile-section-hdr">
+          <span class="m-skeleton m-skeleton--line" style="width:105px;height:14px"></span>
+          <span class="m-skeleton m-skeleton--line" style="width:135px;height:14px"></span>
+        </div>
+        ${skeletonMarkup('cards', n)}
+      </section>
     `;
   }
 
