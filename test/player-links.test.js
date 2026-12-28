@@ -259,9 +259,9 @@ describe('player link API', () => {
     for (const doc of [bonus1, otherBonus]) await bonuses.insertOne(doc);
 
     await tossupData.insertOne({ user_id: user._id, tossup_id: tossup1._id, pp: 100, difficulty: 2, category: 'Biology', isCorrect: true, pointValue: 4, multiplayer: false, setName: 'Set A', packetName: 'ROUND ONE', questionText: 'Tossup one?', answerText: 'One', recordedAt: new Date('2026-03-01T10:00:00Z') });
-    await tossupData.insertOne({ user_id: user._id, tossup_id: tossup2._id, pp: 0, difficulty: 5, category: 'Chemistry', isCorrect: false, pointValue: 0, multiplayer: false, setName: 'Set A', packetName: 'ROUND TWO', givenAnswer: 'wrong solo', recordedAt: new Date('2026-03-01T10:10:00Z') });
+    await tossupData.insertOne({ user_id: user._id, tossup_id: tossup2._id, pp: 0, difficulty: 5, category: 'Chemistry', isCorrect: false, pointValue: 0, multiplayer: false, setName: 'Set A', packetName: 'ROUND TWO', givenAnswer: 'wrong solo', buzzpointIndex: 12, recordedAt: new Date('2026-03-01T10:10:00Z') });
     await tossupData.insertOne({ user_id: user._id, tossup_id: tossup3._id, pp: 50, difficulty: 8, category: 'Physics', isCorrect: true, pointValue: 4, multiplayer: true, setName: 'Set B', packetName: 'Packet 2', recordedAt: new Date('2026-03-01T12:00:00Z') });
-    await tossupData.insertOne({ user_id: user._id, tossup_id: tossup4._id, pp: 0, difficulty: 5, category: 'Mathematics', isCorrect: false, pointValue: 0, multiplayer: true, setName: 'Set B', packetName: 'SEMIFINALS', givenAnswer: 'bad room', recordedAt: new Date('2026-03-01T12:05:00Z') });
+    await tossupData.insertOne({ user_id: user._id, tossup_id: tossup4._id, pp: 0, difficulty: 5, category: 'Mathematics', isCorrect: false, pointValue: 0, multiplayer: true, setName: 'Set B', packetName: 'SEMIFINALS', givenAnswer: 'bad room', buzzpointIndex: 30, recordedAt: new Date('2026-03-01T12:05:00Z') });
     await tossupData.insertOne({ user_id: other._id, tossup_id: otherTossup._id, pp: 10, difficulty: 5, category: 'Energy', isCorrect: false, pointValue: 0, multiplayer: false, setName: 'Other Set', packetName: 'ROUND ONE', questionText: 'Other secret question?', answerText: 'Other secret answer', givenAnswer: 'other secret wrong', recordedAt: new Date('2026-03-04T12:00:00Z') });
 
     const starredAtSeconds = seconds => new Date(seconds * 1000).toISOString();
@@ -362,7 +362,7 @@ describe('player link API', () => {
     }]);
 
     assert.equal(body.misses.length, 2);
-    assert.deepEqual(Object.keys(body.misses[0]).sort(), ['answerText', 'answeredAt', 'category', 'givenAnswer', 'id', 'mode', 'multiplayer', 'questionText', 'round', 'setName']);
+    assert.deepEqual(Object.keys(body.misses[0]).sort(), ['answerText', 'answeredAt', 'buzzpointIndex', 'category', 'difficulty', 'difficultyLabel', 'givenAnswer', 'id', 'mode', 'multiplayer', 'packetName', 'questionText', 'round', 'setName']);
     assert.deepEqual(body.misses[0], {
       id: String(tossup4._id),
       questionText: 'Tossup four?',
@@ -370,7 +370,11 @@ describe('player link API', () => {
       givenAnswer: 'bad room',
       category: 'Mathematics',
       setName: 'Set B',
+      packetName: 'SEMIFINALS',
       round: 'Semifinals',
+      difficulty: 5,
+      difficultyLabel: 'High School',
+      buzzpointIndex: 30,
       answeredAt: '2026-03-01T12:05:00.000Z',
       multiplayer: true,
       mode: 'room'
@@ -382,7 +386,11 @@ describe('player link API', () => {
       givenAnswer: 'wrong solo',
       category: 'Chemistry',
       setName: 'Set A',
+      packetName: 'ROUND TWO',
       round: 'Round 2',
+      difficulty: 5,
+      difficultyLabel: 'High School',
+      buzzpointIndex: 12,
       answeredAt: '2026-03-01T10:10:00.000Z',
       multiplayer: false,
       mode: 'solo'
@@ -460,6 +468,134 @@ describe('player link API', () => {
     assert.notInclude(serialized, '999');
     assert.notInclude(serialized, hashOf(link.body.token));
     assert.notInclude(serialized, PASSWORD);
+  });
+
+  it('records solo and room wrong answers as misses with full study data, and leaves correct plays out', async () => {
+    await makeUser('miss_user', 'Miss Tester');
+    const link = await postLink(base, 'miss_user', PASSWORD);
+    const tossup1 = { _id: new ObjectId(), question: '<em>What is the first organ?</em>', question_sanitized: 'What is the first organ?', answer: '<em>One raw</em>', answer_sanitized: 'One official', category: 'Biology', difficulty: 2, set: { name: 'Miss Set' }, packet: { name: 'ROUND ONE', number: 1 } };
+    const tossup2 = { _id: new ObjectId(), question: '<em>What is the second element?</em>', question_sanitized: 'What is the second element?', answer: '<em>Two raw</em>', answer_sanitized: 'Two official', category: 'Chemistry', difficulty: 5, set: { name: 'Miss Set' }, packet: { name: 'ROUND TWO', number: 2 } };
+    const tossup3 = { _id: new ObjectId(), question: 'Which planet is called the Red Planet?', question_sanitized: 'Which planet is called the Red Planet?', answer: 'Mars', answer_sanitized: 'Mars', category: 'Physics', difficulty: 8, set: { name: 'Miss Set' }, packet: { name: 'SEMIFINALS', number: 4 } };
+    const tossup4 = { _id: new ObjectId(), question: 'What is the correct answer?', question_sanitized: 'What is the correct answer?', answer: 'Right', answer_sanitized: 'Right', category: 'Mathematics', difficulty: 5, set: { name: 'Miss Set' }, packet: { name: 'ROUND ONE', number: 1 } };
+    for (const doc of [tossup1, tossup2, tossup3, tossup4]) await tossups.insertOne(doc);
+
+    const playServer = await listen(appWith(
+      recordTossupRouter,
+      '/auth/question-stats/record-tossup',
+      { username: 'miss_user', token: generateToken('miss_user') }
+    ));
+    const postPlay = async body => {
+      const res = await fetch(`${playServer.base}/auth/question-stats/record-tossup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      assert.equal(res.status, 200);
+    };
+    const waitTick = () => new Promise(resolve => setTimeout(resolve, 8));
+    try {
+      await postPlay({ tossup: { _id: String(tossup1._id) }, isCorrect: false, pointValue: 0, celerity: 0.4, multiplayer: false, buzzpointIndex: 4, givenAnswer: 'wrong solo' });
+      await waitTick();
+      await postPlay({ tossup: { _id: String(tossup2._id) }, isCorrect: false, pointValue: 0, celerity: 0.5, multiplayer: true, buzzpointIndex: 9, givenAnswer: 'wrong room' });
+      await waitTick();
+      // Solo lockout timeout: no buzz and no typed answer.
+      await postPlay({ tossup: { _id: String(tossup3._id) }, isCorrect: false, pointValue: 0, celerity: 0.9, multiplayer: false, buzzpointIndex: -1, givenAnswer: '' });
+      await waitTick();
+      await postPlay({ tossup: { _id: String(tossup4._id) }, isCorrect: true, pointValue: 4, celerity: 1, multiplayer: false, buzzpointIndex: 5, givenAnswer: 'Right' });
+
+      const { res, body } = await getActivity(base, link.body.token);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.equal(body.misses.length, 3);
+      assert.equal(body.correct, 1);
+      assert.equal(body.misses.some(miss => miss.id === String(tossup4._id)), false);
+      assert.deepEqual(body.misses.map(miss => miss.id), [String(tossup3._id), String(tossup2._id), String(tossup1._id)]);
+      for (let i = 1; i < body.misses.length; i++) {
+        assert.isAtLeast(new Date(body.misses[i - 1].answeredAt).getTime(), new Date(body.misses[i].answeredAt).getTime());
+      }
+      assert.deepEqual(body.misses[0], {
+        id: String(tossup3._id),
+        questionText: 'Which planet is called the Red Planet?',
+        answerText: 'Mars',
+        givenAnswer: null,
+        category: 'Physics',
+        setName: 'Miss Set',
+        packetName: 'SEMIFINALS',
+        round: 'Semifinals',
+        difficulty: 8,
+        difficultyLabel: 'College',
+        buzzpointIndex: null,
+        answeredAt: body.misses[0].answeredAt,
+        multiplayer: false,
+        mode: 'solo'
+      });
+      assert.isNotNull(body.misses[0].answeredAt);
+      assert.deepEqual(body.misses[1], {
+        id: String(tossup2._id),
+        questionText: 'What is the second element?',
+        answerText: 'Two official',
+        givenAnswer: 'wrong room',
+        category: 'Chemistry',
+        setName: 'Miss Set',
+        packetName: 'ROUND TWO',
+        round: 'Round 2',
+        difficulty: 5,
+        difficultyLabel: 'High School',
+        buzzpointIndex: 9,
+        answeredAt: body.misses[1].answeredAt,
+        multiplayer: true,
+        mode: 'room'
+      });
+      assert.deepEqual(body.misses[2], {
+        id: String(tossup1._id),
+        questionText: 'What is the first organ?',
+        answerText: 'One official',
+        givenAnswer: 'wrong solo',
+        category: 'Biology',
+        setName: 'Miss Set',
+        packetName: 'ROUND ONE',
+        round: 'Round 1',
+        difficulty: 2,
+        difficultyLabel: 'Middle School',
+        buzzpointIndex: 4,
+        answeredAt: body.misses[2].answeredAt,
+        multiplayer: false,
+        mode: 'solo'
+      });
+      assert.notInclude(JSON.stringify(body.misses), '<em>');
+    } finally {
+      playServer.server.close();
+    }
+  });
+
+  it('returns an empty misses list for a correct-only player', async () => {
+    await makeUser('correct_only', 'Correct Only');
+    const link = await postLink(base, 'correct_only', PASSWORD);
+    const tossup = { _id: new ObjectId(), question: 'Right?', question_sanitized: 'Right?', answer: 'Right', answer_sanitized: 'Right', category: 'Biology', difficulty: 5, set: { name: 'Correct Set' }, packet: { name: 'ROUND ONE', number: 1 } };
+    await tossups.insertOne(tossup);
+    const playServer = await listen(appWith(
+      recordTossupRouter,
+      '/auth/question-stats/record-tossup',
+      { username: 'correct_only', token: generateToken('correct_only') }
+    ));
+    try {
+      const played = await fetch(`${playServer.base}/auth/question-stats/record-tossup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tossup: { _id: String(tossup._id) }, isCorrect: true, pointValue: 4, celerity: 1, multiplayer: false, buzzpointIndex: 4, givenAnswer: 'Right' })
+      });
+      assert.equal(played.status, 200);
+      const { res, body } = await getActivity(base, link.body.token);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.isArray(body.misses);
+      assert.deepEqual(body.misses, []);
+      assert.equal(body.correct, 1);
+      assert.equal(body.questionsAnswered, 1);
+      assert.isFalse(body.textShortened);
+    } finally {
+      playServer.server.close();
+    }
   });
 
   it('rejects missing or bad activity tokens and disabled or banned linked players', async () => {

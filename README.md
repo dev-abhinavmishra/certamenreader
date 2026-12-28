@@ -141,12 +141,19 @@ the reader. The other app's server calls these endpoints; browsers do not need C
     timestamp, capped at 200 per list. Each item has `id`, `questionText`, `answerText`, `category`,
     `setName`, `round`, `starredAt` (ISO date from the star `_id`). Bonus text joins `leadin` and
     numbered `parts`/`answers` as `"Lead in (1) ... (2) ..."`; removed questions are skipped.
-  - `misses` is up to 100 of the player's tossup-data rows with `isCorrect: false`, newest first.
-    Each item has `id`, `questionText`, `answerText`, `givenAnswer` (the stored wrong answer, or
-    `null` when none was stored), `category`, `setName`, `round`, `answeredAt`, `multiplayer` and
+  - `misses` is up to 100 of the player's tossup-data rows with `isCorrect: false`, newest first
+    (the cap is applied after sorting). Each item has `id` (the question/toss-up id), `questionText`,
+    `answerText` (the official answer), `givenAnswer` (the stored wrong answer, or `null` when none
+    was stored), `category`, `setName`, `packetName`, `round` (the display label for the packet),
+    `difficulty` (stored number 1-10, or `null`), `difficultyLabel` (`"Middle School"`,
+    `"High School"`, `"College"`, or `null`), `buzzpointIndex` (zero-based character index in
+    `questionText`, or `null` when no buzz position was recorded), `answeredAt`, `multiplayer` and
     `mode`. `mode` is `"room"` when `multiplayer: true` and `"solo"` otherwise. Both solo and room
     misses are included; the stored data cannot separate a solo room from a team room. Unanswered
-    solo plays that the app recorded as incorrect are included with `givenAnswer: null`.
+    solo plays that the app recorded as incorrect (lockout timeout, or answer timeout after a buzz)
+    are included with `givenAnswer: null`. A room answer timeout after a buzz is also included with
+    `givenAnswer: null`; a room pass with no buzz does not create a tossup-data row and is not a
+    miss.
   - `sessions` is up to 30 sessions, newest first. Each item has `mode`, `format`, `startedAt`,
     `endedAt`, `questionsAnswered`, `correct`, `ppGained`, `score`, `setName`, `round`, `roundId`,
     `tournamentName` and `status`.
@@ -254,7 +261,11 @@ other totals and `categoryPp` are the normal `/stats` values):
       "givenAnswer": "bad room",
       "category": "Mathematics",
       "setName": "Set B",
+      "packetName": "SEMIFINALS",
       "round": "Semifinals",
+      "difficulty": 5,
+      "difficultyLabel": "High School",
+      "buzzpointIndex": 8,
       "answeredAt": "2026-03-01T12:05:00.000Z",
       "multiplayer": true,
       "mode": "room"

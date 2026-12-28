@@ -1864,7 +1864,6 @@ async function loadNextQuestion () {
   tossupRevealed = false;
   aiPlan = null;
   aiAttempted = false;
-  buzzpointIndex = -1;
   questionFullyRead = false;
   lockoutStarted = false;
   wasInterrupted = false;
@@ -1872,7 +1871,11 @@ async function loadNextQuestion () {
   tossupChoiceList.clear();
   if (setContextEl) setContextEl.hidden = true;
 
-  if (!previous.recorded && await account.getUsername() && answerEl.innerHTML) {
+  // A wrong answer in rebuzz mode does not reveal the answer. If the player
+  // skips before another try, record that wrong answer before moving on.
+  const unrecordedWrong = previous.recorded === false && previous.isCorrect === false &&
+    (previous.givenAnswer !== '' || buzzpointIndex >= 0);
+  if (!previous.recorded && await account.getUsername() && (answerEl.innerHTML || unrecordedWrong)) {
     const pointValue = previous.isCorrect ? SCORING.TOSS_UP : 0;
     questionStats.recordTossup(
       tossups[questionNumber - 1],
@@ -1886,6 +1889,7 @@ async function loadNextQuestion () {
   }
   previous.recorded = false;
   previous.givenAnswer = '';
+  buzzpointIndex = -1;
   if (!isGuest) questionStats.recordPresence();
 
   // Smoothly collapse previous answer & bonus cards

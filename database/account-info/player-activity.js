@@ -72,6 +72,17 @@ function numberOrZero (value) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function difficultyNumber (value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  return null;
+}
+
+function nonNegativeInteger (value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.floor(value);
+  return null;
+}
+
 function roundToHundredths (value) {
   return Math.round(value * 100) / 100;
 }
@@ -140,6 +151,7 @@ async function findTossupMap (ids) {
           answer: 1,
           answer_sanitized: 1,
           category: 1,
+          difficulty: 1,
           set: 1,
           packet: 1,
           packetName: 1,
@@ -280,14 +292,23 @@ async function getMisses (rows) {
     const question = id ? questionMap.get(id) : null;
     const hydrated = tossupText(question);
     const multiplayer = row.multiplayer === true;
+    const rawDifficulty = [row.difficulty, question?.difficulty, question?.set?.difficulty]
+      .find(value => value !== undefined && value !== null && value !== '');
+    const difficulty = difficultyNumber(rawDifficulty);
+    const packetName = nonEmpty(row.packetName) ??
+      nonEmpty(question?.packet?.name) ?? nonEmpty(question?.packetName);
     return {
       id,
-      questionText: nonEmpty(row.questionText) ?? hydrated.questionText,
-      answerText: nonEmpty(row.answerText) ?? hydrated.answerText,
+      questionText: hydrated.questionText ?? cleanText(row.questionText),
+      answerText: hydrated.answerText ?? cleanText(row.answerText),
       givenAnswer: nonEmpty(row.givenAnswer),
       category: nonEmpty(row.category) ?? nonEmpty(question?.category),
       setName: nonEmpty(row.setName) ?? setNameForQuestion(question),
-      round: roundForQuestion(question) ?? roundForPacketName(row.packetName),
+      packetName,
+      round: roundForQuestion(question) ?? roundForPacketName(packetName),
+      difficulty,
+      difficultyLabel: rawDifficulty === undefined ? null : nonEmpty(levelLabel(rawDifficulty)),
+      buzzpointIndex: nonNegativeInteger(row.buzzpointIndex),
       answeredAt: isoTimestamp(row.recordedAt ?? row._id),
       multiplayer,
       mode: multiplayer ? 'room' : 'solo'
