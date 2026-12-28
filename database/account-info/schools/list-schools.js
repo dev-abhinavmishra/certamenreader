@@ -95,12 +95,19 @@ async function listSchools ({ q = '', limit, skip = 0, includeStateSearch = fals
 
   if (includeStateSearch) {
     const lower = term.toLowerCase();
-    const stateCodes = Object.entries(US_STATE_NAMES)
-      .filter(([code, name]) => code.toLowerCase().includes(lower) || name.toLowerCase().includes(lower))
-      .map(([code]) => code);
-    match = stateCodes.length
-      ? { $or: [nameFilter, { state: { $in: stateCodes } }] }
-      : nameFilter;
+    const exactState = Object.entries(US_STATE_NAMES)
+      .find(([code, name]) => code.toLowerCase() === lower || name.toLowerCase() === lower);
+    if (exactState) {
+      // An exact state code or state name selects that state only.
+      match = { state: exactState[0] };
+    } else {
+      const stateCodes = Object.entries(US_STATE_NAMES)
+        .filter(([code, name]) => code.toLowerCase().includes(lower) || name.toLowerCase().includes(lower))
+        .map(([code]) => code);
+      match = stateCodes.length
+        ? { $or: [nameFilter, { state: { $in: stateCodes } }] }
+        : nameFilter;
+    }
   }
 
   const pipeline = [

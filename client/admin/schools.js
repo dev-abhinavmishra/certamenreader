@@ -46,7 +46,8 @@ const row = school => `<div class="admin-row">
 
 function render () {
   const term = search.value.trim();
-  renderList(list, schools, { row, empty: term ? 'No schools match that search.' : 'No schools yet. Add the first one.' });
+  // The server already pages by 50; show every loaded page so "Load more schools" reveals the next 50.
+  renderList(list, schools, { row, empty: term ? 'No schools match that search.' : 'No schools yet. Add the first one.', pageSize: schools.length || PAGE_SIZE });
   if (loadMore) loadMore.hidden = !hasMore;
 }
 

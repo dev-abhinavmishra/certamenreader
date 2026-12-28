@@ -138,6 +138,13 @@ mocha.describe('schools API', () => {
     ]);
     assert.isFalse(byState.hasMore);
 
+    const byStateCode = await (await fetch(`${adminBase}/admin/api/schools?q=ne&limit=10`)).json();
+    assert.deepEqual(labels(byStateCode.schools), [
+      'Lincoln East High School (NE)',
+      'Lincoln High School (NE)'
+    ]);
+    assert.isFalse(byStateCode.hasMore);
+
     const plain = await (await fetch(`${adminBase}/admin/api/schools`)).json();
     assert.equal(plain.schools.length, SEED.length);
     assert.isFalse(plain.hasMore);
