@@ -1,5 +1,5 @@
-// Solo play options: opponent difficulty knobs, opponent disabled path and
-// scoring disabled (practice mode) path.
+// Solo play options: opponent difficulty knobs, opponent disabled path and the
+// session-only scoreboard switch.
 import {
   AI_LEVELS,
   AI_LEVEL_HINTS,
@@ -13,7 +13,11 @@ import {
   resolveOpponentLevel,
   playerTossupAward,
   opponentTossupAward,
-  bonusPointsFor
+  bonusPointsFor,
+  DEFAULT_SCORING,
+  sessionReaderSettings,
+  resetSessionScoring,
+  persistedReaderSettings
 } from '../client/singleplayer/play-options.js';
 
 import { assert } from 'chai';
@@ -118,19 +122,21 @@ mocha.describe('solo play options', () => {
     });
   });
 
-  mocha.describe('scoring disabled path (practice mode)', () => {
-    mocha.it('is on by default and off only when scoring is false', () => {
+  mocha.describe('session scoreboard switch', () => {
+    mocha.it('shows the scoreboard by default and hides it only when scoring is false', () => {
+      assert.isTrue(DEFAULT_SCORING);
       assert.isTrue(scoringIsOn({}));
       assert.isTrue(scoringIsOn({ scoring: true }));
       assert.isFalse(scoringIsOn({ scoring: false }));
     });
 
-    mocha.it('keeps no points for toss-ups, bonus parts or opponent answers', () => {
-      const settings = { scoring: false, opponentEnabled: true, opponentLevel: 'hard' };
-      assert.equal(playerTossupAward({ isCorrect: true, interrupted: false, settings }).team, 0);
-      assert.equal(playerTossupAward({ isCorrect: true, interrupted: true, settings }).team, 0);
-      assert.deepEqual(opponentTossupAward({ correct: true, settings }), { playerPts: 0, opponentPts: 0 });
-      assert.equal(bonusPointsFor({ correct: true, settings }), 0);
+    mocha.it('keeps normal Science Bowl points when the scoreboard is hidden', () => {
+      const hidden = { scoring: false, opponentEnabled: true, opponentLevel: 'hard' };
+      assert.equal(playerTossupAward({ isCorrect: true, interrupted: false, settings: hidden }).team, 4);
+      assert.equal(playerTossupAward({ isCorrect: false, interrupted: true, settings: hidden }).opponent, 4);
+      assert.deepEqual(opponentTossupAward({ correct: true, settings: hidden }), { playerPts: 0, opponentPts: 4 });
+      assert.equal(bonusPointsFor({ correct: true, settings: hidden }), 10);
+      assert.equal(bonusPointsFor({ correct: false, settings: hidden }), 0);
     });
 
     mocha.it('keeps normal Science Bowl points when scoring is on', () => {
@@ -139,6 +145,24 @@ mocha.describe('solo play options', () => {
       assert.equal(playerTossupAward({ isCorrect: false, interrupted: true, settings }).opponent, 4);
       assert.equal(bonusPointsFor({ correct: true, settings }), 10);
       assert.equal(bonusPointsFor({ correct: false, settings }), 0);
+    });
+
+    mocha.it('ignores a saved scoring value on load and resets it when a session starts', () => {
+      const base = { readingSpeed: 50, opponentLevel: 'medium', scoring: true };
+      const loaded = sessionReaderSettings(base, { scoring: false, readingSpeed: 75 });
+      assert.isTrue(loaded.scoring);
+      assert.equal(loaded.readingSpeed, 75);
+
+      const session = resetSessionScoring({ scoring: false, readingSpeed: 75 });
+      assert.isTrue(session.scoring);
+      assert.equal(session.readingSpeed, 75);
+    });
+
+    mocha.it('does not save the scoreboard switch to localStorage', () => {
+      const persisted = persistedReaderSettings({ scoring: false, readingSpeed: 75, opponentEnabled: true });
+      assert.notProperty(persisted, 'scoring');
+      assert.equal(persisted.readingSpeed, 75);
+      assert.isTrue(persisted.opponentEnabled);
     });
   });
 });

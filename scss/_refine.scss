@@ -1588,7 +1588,7 @@ main .dash-card > #home-recent .empty-state { padding: 1.6rem 1rem; }
 }
 .buzz-morph__submit { min-height: 38px !important; padding-inline: 1rem !important; }
 
-// Solo play options: opponent row, practice mode and level hint.
+// Solo play options: opponent row, scoreboard switch and level hint.
 html body .sidebar .toggle-row,
 html body .mp-settings-body .toggle-row { position: relative; }
 // Keep the checkbox in the tab order: visually hidden, but focusable so
@@ -1644,9 +1644,12 @@ html body .sidebar .opponent-level-row .form-select:disabled {
 }
 .practice-note strong { color: var(--ink); font-weight: 600; }
 .practice-note[hidden] { display: none !important; }
-.reader-main.is-practice .sb-scoreboard,
-.reader-main.is-practice .sb-awards,
-.reader-main.is-practice .statline-grid { display: none !important; }
+.reader-main.is-scoreboard-hidden .sb-scoreboard,
+.reader-main.is-scoreboard-hidden .sb-awards,
+.reader-main.is-scoreboard-hidden .statline-grid,
+#scoreboard[hidden],
+#score-awards[hidden],
+#statline[hidden] { display: none !important; }
 .reader-main.is-no-opponent .hist-buzz--opponent { display: none !important; }
 html body .sb-scoreboard.is-no-opponent .sb-team--b { display: none !important; }
 html body .sb-awards.is-no-opponent .sb-awards__team--opponent { display: none !important; }

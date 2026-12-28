@@ -63,7 +63,9 @@ function writeJson (key, value) {
 }
 
 function getSettings () {
-  return readJson(SETTINGS_KEY, SETTINGS_DEFAULTS);
+  // The solo scoreboard switch is session-only; drop any old saved value.
+  const { scoring: _scoring, ...settings } = readJson(SETTINGS_KEY, SETTINGS_DEFAULTS);
+  return settings;
 }
 
 function getQuery () {

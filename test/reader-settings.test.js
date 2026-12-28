@@ -89,6 +89,17 @@ mocha.describe('reader settings', () => {
     assert.isUndefined(READER_TOGGLES.find(t => t.key === 'standardOnly'));
   });
 
+  mocha.it('drops a legacy saved scoring switch from persisted settings', () => {
+    const storage = new FakeStorage();
+    storage.data.set('singleplayer-tossup-settings', JSON.stringify({ scoring: false, readingSpeed: 75 }));
+    useWindow(storage);
+    const settings = getSettings();
+    assert.notProperty(settings, 'scoring');
+    assert.equal(settings.readingSpeed, 75);
+    setSetting('readingSpeed', 80);
+    assert.notProperty(JSON.parse(storage.getItem('singleplayer-tossup-settings')), 'scoring');
+  });
+
   mocha.it('keeps changing query-filter style toggles when storage refuses writes', () => {
     const storage = new FakeStorage({ failWrites: true });
     useWindow(storage);

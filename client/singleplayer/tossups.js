@@ -10,7 +10,7 @@ import { roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js
 import { levelLabel, levelValue } from '../utilities/levels.js';
 import { presentQuestion, stemWordCount, choiceRevealWordCounts, createChoiceList } from './question-display.js';
 import { AI_LEVEL_HINTS, normalizeAiLevel, createAiPlan, aiStealDecision, mainAnswer, pickWrongAnswer } from './ai-opponent.js';
-import { opponentIsOn, scoringIsOn, playerTossupAward, opponentTossupAward, bonusPointsFor } from './play-options.js';
+import { opponentIsOn, scoringIsOn, playerTossupAward, opponentTossupAward, bonusPointsFor, DEFAULT_SCORING, sessionReaderSettings, resetSessionScoring, persistedReaderSettings, applyScoreboardVisibility } from './play-options.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { formatAnswerline, formatAnswerReveal } from '../utilities/strings.js';
 import { revealPlainText, revealHTML, shouldAnimateText, TEXT_REVEAL_KINDS } from '../utilities/text-reveal.js';
@@ -412,12 +412,13 @@ const settings = (() => {
     gradingMode: 'regular',
     opponentEnabled: true,
     opponentLevel: 'medium',
-    scoring: true
+    scoring: DEFAULT_SCORING
   };
   try {
     const saved = window.localStorage.getItem('singleplayer-tossup-settings');
     if (!saved) return base;
-    return { ...base, ...JSON.parse(saved) };
+    // The scoreboard switch is session-only; a saved value is never restored.
+    return sessionReaderSettings(base, JSON.parse(saved));
   } catch {
     return base;
   }
@@ -426,7 +427,7 @@ const settings = (() => {
 // Storage can be blocked or full; keep the reader working without saving.
 function saveReaderSettings () {
   try {
-    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(settings));
+    window.localStorage.setItem('singleplayer-tossup-settings', JSON.stringify(persistedReaderSettings(settings)));
   } catch { /* keep the reader usable without storage */ }
 }
 
@@ -445,7 +446,7 @@ document.getElementById('toggle-rebuzz').disabled = !settings.typeToAnswer;
 document.getElementById('toggle-read-boni').checked = Boolean(settings.readBoni);
 document.getElementById('toggle-boni-on-drop').checked = Boolean(settings.boniOnDrop);
 settings.opponentEnabled = settings.opponentEnabled !== false;
-settings.scoring = settings.scoring !== false;
+settings.scoring = DEFAULT_SCORING;
 settings.opponentLevel = normalizeAiLevel(settings.opponentLevel);
 const opponentToggle = document.getElementById('toggle-opponent');
 const scoringToggle = document.getElementById('toggle-scoring');
@@ -1080,7 +1081,6 @@ function logBuzzResult (givenAnswer, directive) {
 
 function logBonusHistoryEntry () {
   if (!currentBonus) return;
-  const scoringOn = scoringIsOn(settings);
   const points = bonusPointsPerPart.reduce((sum, value) => sum + (Number(value) || 0), 0);
   const allCorrect = bonusTotal > 0 && bonusCorrect === bonusTotal;
 
@@ -1092,7 +1092,7 @@ function logBonusHistoryEntry () {
   resultBadge.textContent = allCorrect ? 'Correct' : 'Incorrect';
   const pointsBadge = document.createElement('span');
   pointsBadge.className = 'hist-tag';
-  pointsBadge.textContent = scoringOn ? `+${points} pts` : 'Practice';
+  pointsBadge.textContent = `+${points} pts`;
 
   const head = document.createElement('div');
   head.className = 'hist-buzz__head';
@@ -1423,16 +1423,12 @@ function applyPlayOptionsUI () {
   const opponentOn = opponentIsOn(settings);
   const scoreOn = scoringIsOn(settings);
   const main = document.getElementById('main-content');
-  if (main) {
-    main.classList.toggle('is-practice', !scoreOn);
-    main.classList.toggle('is-no-opponent', !opponentOn);
-  }
+  if (main) main.classList.toggle('is-no-opponent', !opponentOn);
+  applyScoreboardVisibility(document, scoreOn);
   const scoreboard = document.getElementById('scoreboard');
   if (scoreboard) scoreboard.classList.toggle('is-no-opponent', !opponentOn);
   const awards = document.getElementById('score-awards');
   if (awards) awards.classList.toggle('is-no-opponent', !opponentOn);
-  const practiceNote = document.getElementById('practice-note');
-  if (practiceNote) practiceNote.hidden = scoreOn;
   const levelSelect = document.getElementById('opponent-level');
   if (levelSelect) {
     levelSelect.disabled = !opponentOn;
@@ -1453,7 +1449,7 @@ function applyPlayOptionsUI () {
 }
 
 function addPlayerTossupPoints (points) {
-  if (!scoringIsOn(settings) || !points) return;
+  if (!points) return;
   stats.tossupPoints += points;
   stats.points += points;
   updateStatDisplay();
@@ -1461,7 +1457,7 @@ function addPlayerTossupPoints (points) {
 }
 
 function addOpponentTossupPoints (points) {
-  if (!scoringIsOn(settings) || !opponentIsOn(settings) || !points) return;
+  if (!opponentIsOn(settings) || !points) return;
   stats.opponentTossupPoints += points;
   stats.opponentPoints += points;
   updateStatDisplay();
@@ -1830,6 +1826,9 @@ async function startSession () {
     if (window.matchMedia('(max-width: 991.98px)').matches) {
       applyOptionsVisibility(true);
     }
+    resetSessionScoring(settings);
+    if (scoringToggle) scoringToggle.checked = settings.scoring;
+    applyPlayOptionsUI();
     started = true;
     await loadNextQuestion();
   } catch {
@@ -1873,7 +1872,7 @@ async function loadNextQuestion () {
   tossupChoiceList.clear();
   if (setContextEl) setContextEl.hidden = true;
 
-  if (!previous.recorded && scoringIsOn(settings) && await account.getUsername() && answerEl.innerHTML) {
+  if (!previous.recorded && await account.getUsername() && answerEl.innerHTML) {
     const pointValue = previous.isCorrect ? SCORING.TOSS_UP : 0;
     questionStats.recordTossup(
       tossups[questionNumber - 1],
@@ -2127,11 +2126,6 @@ function tickTossupReader (now) {
 // ── Smooth Single-Pass Answer Reveal ────────────────────────────────────────
 async function recordAndRenderPP (t) {
   if (!t || previous.recorded) return;
-  // Practice mode keeps no stats and no PP, so nothing is sent to the server.
-  if (!scoringIsOn(settings)) {
-    previous.recorded = true;
-    return;
-  }
   let result = null;
   try {
     if (!(await account.getUsername())) return;
@@ -2517,12 +2511,10 @@ async function giveBonusAnswer (givenAnswer) {
   if (wasCorrect) {
     bonusCorrect++;
     bonusPointsPerPart[currentBonusPart] = bonusPointsFor({ correct: true, settings });
-    if (scoringIsOn(settings)) {
-      stats.bonusPoints += bonusPointsPerPart[currentBonusPart];
-      stats.points += bonusPointsPerPart[currentBonusPart];
-      updateStatDisplay();
-      persistStats();
-    }
+    stats.bonusPoints += bonusPointsPerPart[currentBonusPart];
+    stats.points += bonusPointsPerPart[currentBonusPart];
+    updateStatDisplay();
+    persistStats();
     if (audio.soundEffects) audio.correct.play();
   } else {
     if (audio.soundEffects) audio.incorrect.play();
@@ -2575,12 +2567,10 @@ function markBonusPart (wasCorrect) {
   if (wasCorrect) {
     bonusCorrect++;
     bonusPointsPerPart[currentBonusPart] = bonusPointsFor({ correct: true, settings });
-    if (scoringIsOn(settings)) {
-      stats.bonusPoints += bonusPointsPerPart[currentBonusPart];
-      stats.points += bonusPointsPerPart[currentBonusPart];
-      updateStatDisplay();
-      persistStats();
-    }
+    stats.bonusPoints += bonusPointsPerPart[currentBonusPart];
+    stats.points += bonusPointsPerPart[currentBonusPart];
+    updateStatDisplay();
+    persistStats();
     if (audio.soundEffects) audio.correct.play();
   } else if (audio.soundEffects) {
     audio.incorrect.play();
@@ -2613,23 +2603,20 @@ function advanceBonusPart () {
 
 async function finishBonusPhase () {
   stopBonusTimer();
-  const scoringOn = scoringIsOn(settings);
-  if (scoringOn && bonusTotal > 0) {
+  if (bonusTotal > 0) {
     stats.bonusCorrect += bonusCorrect;
     stats.bonusTotal += bonusTotal;
     persistStats();
     updateStatDisplay();
   }
   logBonusHistoryEntry();
-  bonusScoreEl.textContent = scoringOn
-    ? `Bonus complete: ${bonusCorrect}/${bonusTotal} correct (${bonusCorrect * scoreBonus({ correct: true }).team} pts)`
-    : `Bonus complete: ${bonusCorrect}/${bonusTotal} correct · practice mode`;
+  bonusScoreEl.textContent = `Bonus complete: ${bonusCorrect}/${bonusTotal} correct (${bonusCorrect * scoreBonus({ correct: true }).team} pts)`;
   setBarPhase('resolved');
 
   const bonusSnapshot = currentBonus;
   const pointsSnapshot = bonusPointsPerPart.slice();
   const tossup = tossups[questionNumber - 1];
-  if (scoringOn && bonusSnapshot && await account.getUsername()) {
+  if (bonusSnapshot && await account.getUsername()) {
     const enrichedBonus = {
       ...bonusSnapshot,
       tossupNumber: tossup?.questionNumber || tossup?.number,
@@ -2833,7 +2820,6 @@ function enterEditMode (tossup) {
 
 // ── Score & Statline ────────────────────────────────────────────────────────
 function persistStats () {
-  if (!scoringIsOn(settings)) return;
   try {
     window.sessionStorage.setItem('tossup-stats', JSON.stringify(stats));
   } catch { /* keep playing without storage */ }
@@ -2852,9 +2838,6 @@ function updateScore (isCorrect, { interrupted = false } = {}) {
   previous.isCorrect = isCorrect;
   previous.interrupted = interrupted;
   previous.penalty = result.penalty;
-
-  // Practice mode: keep the reader flow but change no scores and save nothing.
-  if (!scoringIsOn(settings)) return 0;
 
   if (isCorrect) {
     stats.tens += 1;
@@ -2893,7 +2876,6 @@ function syncTeamNameInputs () {
 }
 
 function updateStatDisplay () {
-  if (!scoringIsOn(settings)) return;
   const { tens, dead, bonusCorrect, bonusTotal } = stats;
   const numTossups = tens + dead;
   const includePlural = (numTossups === 1) ? '' : 's';
@@ -2943,7 +2925,6 @@ function updateStatDisplay () {
 // Scorekeeper buttons: award a toss-up (+4) or bonus (+10) to either team by
 // hand. They change only the scoreboard, not the reader's accuracy counters.
 function manualAward (side, kind) {
-  if (!scoringIsOn(settings)) return;
   if (!opponentIsOn(settings) && side === 'opponent') return;
   const delta = awardDelta(side, kind);
   if (!delta) return;
@@ -2956,7 +2937,6 @@ function manualAward (side, kind) {
 }
 
 function undoAward () {
-  if (!scoringIsOn(settings)) return;
   const last = awardHistory.pop();
   if (!last) return;
   stats[last.field] = Math.max(0, (Number(stats[last.field]) || 0) - last.value);
@@ -3201,10 +3181,9 @@ opponentLevelInput?.addEventListener('change', function () {
 
 scoringToggle?.addEventListener('click', function (event) {
   if (event.detail) this.blur();
+  // Session-only switch: hide or show the top scoreboard; nothing is saved.
   settings.scoring = this.checked;
-  saveReaderSettings();
   applyPlayOptionsUI();
-  if (this.checked) persistStats();
 });
 
 let shortcutCharGuard = null;
