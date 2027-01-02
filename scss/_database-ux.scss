@@ -906,6 +906,45 @@
   color: var(--ink);
 }
 
+/* Book and page of each clue */
+.db-sources__list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.75rem 1.15rem 0.9rem 2.4rem;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.round-bonus .db-sources__list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.db-sources__part {
+  padding: 0.45rem 0.85rem 0;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.db-sources__clue,
+.db-sources__cite {
+  display: block;
+}
+
+.db-sources__cite {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.db-sources__none {
+  font-style: italic;
+}
+
+.round-item-meta .round-sources-btn {
+  margin-left: 0;
+}
+
 .db-card__round-cta {
   color: var(--ink-muted);
   text-decoration: none;

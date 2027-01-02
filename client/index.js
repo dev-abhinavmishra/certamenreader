@@ -1,127 +1,49 @@
 import account from './accounts.js';
+import { drawGraph, profileCard, profileDetails, wireDetails } from './user/profile-view.js';
 import { clearLoadingTimer, renderLoadError, renderLoading } from './utilities/motion.js';
 import { roundPageUrl } from './utilities/rounds.js';
 import { escapeHTML as escapeHtml } from './utilities/strings.js';
-import { dayLabel, weekOf } from './utilities/play-days.js';
+import { dayLabel } from './utilities/play-days.js';
 
-// ── Dashboard header ──────────────────────────────────────────────────────
-let username = null;
-try {
-  username = await account.getUsername();
-} catch (_err) {
-  /* Fall through to the un-personalised greeting. */
-}
-const welcomeEl = document.getElementById('dash-username');
-if (welcomeEl && username) {
-  welcomeEl.textContent = `, ${username}`;
-}
-
-const CATEGORY_VAR = {
-  Mythology: '--c-mythology',
-  'Roman History': '--c-roman-history',
-  'Latin Literature': '--c-latin-literature',
-  Language: '--c-language',
-  Culture: '--c-culture'
-};
-
-const pct = n => `${Math.round(n * 100)}%`;
 const setText = (id, value) => {
   const el = document.getElementById(id);
   if (el) el.textContent = value;
 };
 
-function sparkline (svg, values) {
-  if (!svg || values.length < 2) return;
-  const w = 120;
-  const h = 36;
-  const max = Math.max(...values);
-  const min = Math.min(...values);
-  const span = max - min;
-  const y = v => (span === 0 ? h / 2 : h - ((v - min) / span) * (h - 4) - 2);
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${y(v)}`).join(' ');
-  const last = values[values.length - 1];
-  svg.innerHTML =
-    `<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" ` +
-    'stroke-linecap="round" stroke-linejoin="round"/>' +
-    `<circle cx="${w}" cy="${y(last)}" r="3" fill="var(--accent)"/>`;
-}
+const ACTIONS = `
+  <a class="btn btn-primary" href="/singleplayer/tossups">Continue reading</a>
+  <a class="btn btn-outline-secondary" href="/multiplayer">Join a room</a>`;
 
-function trend (el, current, previous, format) {
-  if (!el || previous == null || !Number.isFinite(previous) || !Number.isFinite(current)) return;
-  const delta = current - previous;
-  if (delta === 0) { el.textContent = 'no change vs last week'; return; }
-  el.dataset.trend = delta > 0 ? 'up' : 'down';
-  el.textContent = `${delta > 0 ? '↑' : '↓'} ${format(Math.abs(delta))} vs last week`;
-}
-
-async function loadTossupSummary () {
-  const catsEl = document.getElementById('dash-cats');
-  if (catsEl) renderLoading(catsEl, 'rows', 4);
+/** The same profile other players see, for the person signed in. */
+async function loadProfile () {
+  const cardEl = document.getElementById('home-profile');
+  const detailsEl = document.getElementById('home-details');
+  renderLoading(cardEl, 'profile-card', 1);
   try {
-    const stats = await fetch('/auth/user-stats/tossup').then(r => {
-      if (!r.ok) throw new Error(`user-stats/tossup ${r.status}`);
-      return r.json();
-    });
-    const cats = stats['category-stats'] ?? [];
-
-    const heard = cats.reduce((a, c) => a + (c.count ?? 0), 0);
-    const correct = cats.reduce((a, c) => a + (c.numCorrect ?? 0), 0);
-    const celNumerator = cats.reduce((a, c) => a + (c.averageCorrectCelerity ?? 0) * (c.numCorrect ?? 0), 0);
-
-    if (heard > 0) {
-      setText('tile-heard', heard.toLocaleString());
-      setText('tile-accuracy', pct(correct / heard));
-      setText('tile-celerity', correct > 0 ? pct(celNumerator / correct) : '—');
-    } else {
-      setText('tile-heard', '0');
-      setText('tile-accuracy', '—');
-      setText('tile-celerity', '—');
+    const username = await account.getUsername();
+    const response = await fetch(`/auth/profile/${encodeURIComponent(username)}`);
+    clearLoadingTimer(cardEl);
+    // Someone who hasn't chosen a username yet has no profile.
+    if (response.status === 404) {
+      cardEl.innerHTML = `<div class="profile-actions">${ACTIONS}</div>`;
+      return;
     }
-
-    if (catsEl) {
-      clearLoadingTimer(catsEl);
-      const rows = cats
-        .filter(c => CATEGORY_VAR[c._id] && (c.count ?? 0) > 0)
-        .sort((a, b) => b.count - a.count);
-
-      catsEl.innerHTML = rows.length === 0
-        ? '<div class="empty-state"><span>No category stats yet.</span></div>'
-        : rows.map(c => {
-          const colour = `var(${CATEGORY_VAR[c._id]})`;
-          const acc = c.count ? Math.round((c.numCorrect / c.count) * 100) : 0;
-          const cel = Math.round((c.averageCorrectCelerity ?? 0) * 100);
-          return `
-            <div class="dash-cat">
-              <div class="dash-cat-top">
-                <div class="dash-cat-name">
-                  <span class="dash-cat-dot" style="background:${colour}"></span>${c._id}
-                </div>
-                <div class="dash-cat-nums">
-                  <span>${c.count}q</span><span>${cel}% cel</span>
-                  <span class="dash-cat-acc">${acc}%</span>
-                </div>
-              </div>
-              <div class="dash-bar">
-                <span style="width:${acc}%;background:${colour}"></span>
-              </div>
-            </div>`;
-        }).join('');
-    }
+    if (!response.ok) throw new Error(`profile ${response.status}`);
+    const profile = await response.json();
+    cardEl.innerHTML = profileCard(profile, ACTIONS);
+    detailsEl.innerHTML = profileDetails(profile);
+    wireDetails(detailsEl, profile.topBuzzes);
+    drawGraph(profile);
   } catch (_err) {
-    setText('tile-heard', '—');
-    setText('tile-accuracy', '—');
-    setText('tile-celerity', '—');
-    if (catsEl) {
-      renderLoadError(catsEl, {
-        title: 'Could not load category stats',
-        message: 'Check your connection and try again.',
-        onRetry: loadTossupSummary
-      });
-    }
+    renderLoadError(cardEl, {
+      title: 'Could not load your profile',
+      message: 'Check your connection and try again.',
+      onRetry: loadProfile
+    });
   }
 }
 
-async function loadRecentAndSparklines () {
+async function loadRecent () {
   const recentEl = document.getElementById('home-recent');
   if (recentEl) renderLoading(recentEl, 'rows', 3);
   try {
@@ -129,40 +51,6 @@ async function loadRecentAndSparklines () {
       if (!r.ok) throw new Error(`tossup-graph ${r.status}`);
       return r.json();
     });
-
-    const thisWeek = weekOf(stats);
-    const lastWeek = weekOf(stats, 1);
-    const played = thisWeek.reduce((a, d) => a + (d.count ?? 0), 0);
-    const heardSub = document.getElementById('tile-heard-sub');
-    if (heardSub && played > 0) {
-      heardSub.dataset.trend = 'up';
-      heardSub.textContent = `+${played.toLocaleString()} this week`;
-    }
-
-    if (stats.length >= 2) {
-      const days = stats.slice(-30);
-      sparkline(document.getElementById('spark-heard'), days.map(d => d.count ?? 0));
-      sparkline(document.getElementById('spark-accuracy'),
-        days.map(d => (d.count ? (d.correct / d.count) * 100 : 0)));
-      sparkline(document.getElementById('spark-celerity'),
-        days.map(d => (d.averageCorrectCelerity ?? 0) * 100));
-
-      const rate = rows => {
-        const c = rows.reduce((a, d) => a + (d.count ?? 0), 0);
-        return c ? (rows.reduce((a, d) => a + (d.correct ?? 0), 0) / c) * 100 : null;
-      };
-      trend(document.getElementById('tile-accuracy-sub'),
-        rate(thisWeek), rate(lastWeek), n => `${Math.round(n)}%`);
-
-      const cel = rows => {
-        const c = rows.reduce((a, d) => a + (d.correct ?? 0), 0);
-        return c
-          ? (rows.reduce((a, d) => a + (d.averageCorrectCelerity ?? 0) * (d.correct ?? 0), 0) / c) * 100
-          : null;
-      };
-      trend(document.getElementById('tile-celerity-sub'),
-        cel(thisWeek), cel(lastWeek), n => `${Math.round(n)}%`);
-    }
 
     if (recentEl) {
       clearLoadingTimer(recentEl);
@@ -191,28 +79,9 @@ async function loadRecentAndSparklines () {
       renderLoadError(recentEl, {
         title: 'Could not load recent activity',
         message: 'Check your connection and try again.',
-        onRetry: loadRecentAndSparklines
+        onRetry: loadRecent
       });
     }
-  }
-}
-
-async function loadPpTile () {
-  try {
-    const { leaderboard = [] } = await fetch('/auth/leaderboard?limit=100').then(r => {
-      if (!r.ok) throw new Error(`leaderboard ${r.status}`);
-      return r.json();
-    });
-    const mine = leaderboard.find(row => row.username === username);
-    if (mine) {
-      setText('tile-pp', Math.round(mine.weightedPP).toLocaleString());
-      setText('tile-pp-sub', `#${mine.rank} of ${leaderboard.length} ranked`);
-    } else {
-      setText('tile-pp', '0');
-      setText('tile-pp-sub', 'Unranked');
-    }
-  } catch (_err) {
-    setText('tile-pp', '—');
   }
 }
 
@@ -246,9 +115,4 @@ async function loadStarred () {
   }
 }
 
-const tasks = [];
-if (document.getElementById('dash-tiles')) {
-  tasks.push(loadTossupSummary(), loadRecentAndSparklines(), loadPpTile());
-}
-tasks.push(loadStarred());
-await Promise.allSettled(tasks);
+await Promise.allSettled([loadProfile(), loadRecent(), loadStarred()]);

@@ -1,4 +1,5 @@
 import { avatarHTML } from '../utilities/avatar.js';
+import { devBadge } from '../utilities/dev-badge.js';
 import { clearLoadingTimer, initSegmented, renderLoadError, renderLoading } from '../utilities/motion.js';
 
 const listEl = document.getElementById('lb-list');
@@ -41,7 +42,7 @@ async function load (category) {
           <div class="lb-player">
             ${avatarHTML('lb-avatar', display, row.picture)}
             <span class="lb-player-text">
-              <span class="lb-player-name">${escapeHtml(display)}</span>
+              <span class="lb-player-name">${escapeHtml(display)}${devBadge(row.dev)}</span>
             </span>
           </div>
           <div class="num lb-cell">${row.buzzes.toLocaleString()}</div>

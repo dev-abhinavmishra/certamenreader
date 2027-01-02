@@ -19,6 +19,8 @@ tossupData.createIndex({ user_id: 1, tossup_id: 1 }).catch(() => {});
 tossupData.createIndex({ user_id: 1, pp: -1 }).catch(() => {});
 // Everything the leaderboard reads, so it never has to open the records.
 tossupData.createIndex({ user_id: 1, pp: -1, category: 1 }).catch(() => {});
+// A player's latest buzzes, for the accuracy and wrong-guess parts of PP.
+tossupData.createIndex({ user_id: 1, recordedAt: -1, pp: 1, ppLoss: 1 }).catch(() => {});
 bonusData.createIndex({ user_id: 1 }).catch(() => {});
 tossupStars.createIndex({ user_id: 1, tossup_id: 1 }).catch(() => {});
 bonusStars.createIndex({ user_id: 1, bonus_id: 1 }).catch(() => {});

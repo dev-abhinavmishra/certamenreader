@@ -7,9 +7,10 @@ import path from 'path';
 //
 //   PROFILE_PICTURE_BUCKET set   - that Google Cloud Storage bucket. It stays
 //                                  private; routes/profile-pictures.js serves it.
-//   not set, running locally     - a folder under tools/out (gitignored).
-//   not set, in production       - no store: uploads are switched off and
-//                                  everyone keeps their initial.
+//   PROFILE_PICTURES_LOCAL=true   - on a local run, a folder under tools/out
+//                                  (gitignored).
+//   neither                      - no store: pictures are switched off and
+//                                  nothing on the site mentions them.
 //
 // A name is "<user id>/<random>.webp". Every upload gets a new random part, so
 // browsers can keep a picture without ever showing an outdated one, and
@@ -69,12 +70,12 @@ export function folderStore (folder) {
   };
 }
 
-async function openStore ({ PROFILE_PICTURE_BUCKET: bucketName, NODE_ENV } = process.env) {
+async function openStore ({ PROFILE_PICTURE_BUCKET: bucketName, PROFILE_PICTURES_LOCAL, NODE_ENV } = process.env) {
   if (bucketName) {
     const { Storage } = await import('@google-cloud/storage');
     return bucketStore(new Storage().bucket(bucketName));
   }
-  return NODE_ENV === 'production' ? null : folderStore(LOCAL_FOLDER);
+  return PROFILE_PICTURES_LOCAL === 'true' && NODE_ENV !== 'production' ? folderStore(LOCAL_FOLDER) : null;
 }
 
 /** The store in use, or null when pictures are switched off. */

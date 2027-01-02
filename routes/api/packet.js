@@ -1,4 +1,5 @@
 import getPacket from '../../database/certamenreader/get-packet.js';
+import attachClueSources from '../../database/certamenreader/attach-clue-sources.js';
 import { canAccessSet } from '../../database/certamenreader/set-privacy.js';
 import { getVerifiedUsername } from '../../server/authentication.js';
 
@@ -20,6 +21,7 @@ router.get('/', async (req, res) => {
   if (packet.tossups.length === 0 && packet.bonuses.length === 0) {
     res.statusCode = 404;
   }
+  if (req.query.sources === 'true' && !modaq) await attachClueSources([...packet.tossups, ...packet.bonuses]);
   res.json(packet);
 });
 

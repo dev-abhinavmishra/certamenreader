@@ -19,7 +19,13 @@ const SETTINGS_DEFAULTS = {
   showHistory: true,
   typeToAnswer: true,
   readBoni: true,
-  boniOnDrop: false
+  boniOnDrop: false,
+  voiceMode: false,
+  readAnswerAloud: true,
+  voiceURI: '',
+  voiceRate: 1,
+  voicePitch: 1,
+  voiceInput: false
 };
 
 // One description of every toggle, so the home card and the settings page
@@ -33,7 +39,10 @@ const READER_TOGGLES = [
   { key: 'typeToAnswer', store: 'settings', label: 'Type to answer', hint: 'Type your answer after buzzing instead of self-grading.' },
   { key: 'rebuzz', store: 'settings', label: 'Allow rebuzzes', hint: 'Buzz again on the same tossup after a wrong answer.', requires: 'typeToAnswer' },
   { key: 'readBoni', store: 'settings', label: 'Read boni after tossups', hint: 'Follow each tossup with its bonus.' },
-  { key: 'boniOnDrop', store: 'settings', label: 'Read boni on drops', hint: 'Read the bonus even when nobody converts the tossup.' }
+  { key: 'boniOnDrop', store: 'settings', label: 'Read boni on drops', hint: 'Read the bonus even when nobody converts the tossup.' },
+  { key: 'voiceMode', store: 'settings', label: 'Read questions aloud', hint: 'Use your browser\'s speech to read questions like a reader.' },
+  { key: 'readAnswerAloud', store: 'settings', label: 'Read answers aloud', hint: 'Speak the answer after it is revealed.' },
+  { key: 'voiceInput', store: 'settings', label: 'Answer by voice', hint: 'Use speech recognition to fill in an answer. Typing still works.' }
 ];
 
 function readJson (key, fallback) {
@@ -43,6 +52,14 @@ function readJson (key, fallback) {
   } catch {
     return { ...fallback };
   }
+}
+
+function writeJson (key, value) {
+  // Storage can be blocked or full (private browsing, tight quotas). The
+  // in-page change still goes through; only saving for next visit is lost.
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch { /* keep the app usable without storage */ }
 }
 
 function getSettings () {
@@ -59,16 +76,28 @@ function getToggle (toggle) {
   return Boolean(source[toggle.key]);
 }
 
-function setToggle (toggle, value) {
-  const key = toggle.store === 'query' ? QUERY_KEY : SETTINGS_KEY;
-  const current = toggle.store === 'query' ? getQuery() : getSettings();
-  current[toggle.key] = Boolean(value);
-  window.localStorage.setItem(key, JSON.stringify(current));
+function setSetting (key, value) {
+  const current = getSettings();
+  current[key] = value;
+  writeJson(SETTINGS_KEY, current);
   // localStorage's own "storage" event only fires in *other* tabs, so notify
   // this one explicitly. Both the home card and the settings page listen.
   window.dispatchEvent(new CustomEvent('reader-settings-change', {
-    detail: { key: toggle.key, value: Boolean(value) }
+    detail: { key, value }
   }));
+}
+
+function setToggle (toggle, value) {
+  if (toggle.store === 'query') {
+    const current = getQuery();
+    current[toggle.key] = Boolean(value);
+    writeJson(QUERY_KEY, current);
+    window.dispatchEvent(new CustomEvent('reader-settings-change', {
+      detail: { key: toggle.key, value: Boolean(value) }
+    }));
+  } else {
+    setSetting(toggle.key, Boolean(value));
+  }
 }
 
 /** Fires for changes made in this tab and in other tabs alike. */
@@ -88,5 +117,6 @@ export {
   getQuery,
   getToggle,
   setToggle,
+  setSetting,
   onSettingsChange
 };

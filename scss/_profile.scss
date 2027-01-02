@@ -1,0 +1,278 @@
+// Public profile page (client/user/profile.js).
+
+@mixin category-colors($property) {
+  &[data-cat="Mythology"] { #{$property}: var(--c-mythology); }
+  &[data-cat="Roman History"] { #{$property}: var(--c-roman-history); }
+  &[data-cat="Latin Literature"] { #{$property}: var(--c-latin-literature); }
+  &[data-cat="Language"] { #{$property}: var(--c-language); }
+  &[data-cat="Culture"] { #{$property}: var(--c-culture); }
+}
+
+.profile-page {
+  font-family: var(--font-sans);
+  ul, ol, dl { list-style: none; margin: 0; padding: 0; }
+  dt, dd { margin: 0; font-weight: inherit; }
+}
+
+// ── Header card ─────────────────────────────────────────────────────────
+
+.profile-card {
+  overflow: hidden;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+
+.profile-cover {
+  --cat: var(--ink-muted);
+  @include category-colors(--cat);
+  position: relative;
+  height: 112px;
+  background: color-mix(in oklab, var(--cat) 26%, var(--bg-sunken));
+  // A Greek key border along the bottom edge.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 10px;
+    height: 24px;
+    background: var(--cat);
+    opacity: 0.4;
+    $key: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M0 21H21V3H5V15H13V9'/%3E%3Cpath d='M21 21H24'/%3E%3C/svg%3E");
+    -webkit-mask: $key repeat-x;
+    mask: $key repeat-x;
+  }
+}
+
+.profile-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1.25rem;
+  padding: 0 var(--s-5);
+}
+.profile-who { flex: 1; min-width: 0; padding-top: 0.75rem; }
+.profile-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--t-3xl);
+  font-weight: 680;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--ink);
+}
+.profile-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-top: 0.35rem;
+  font-size: var(--t-md);
+  color: var(--ink-muted);
+}
+
+.profile-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.profile-page .profile-badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0.75rem 1rem;
+  margin-top: var(--s-5);
+  padding: 0 var(--s-5);
+}
+.profile-badge {
+  --metal: #a9683a;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  font-size: var(--t-md);
+  line-height: 1.3;
+  color: var(--ink);
+  &[data-tier="2"] { --metal: #7d8794; }
+  &[data-tier="3"] { --metal: #c08a12; }
+  b { display: block; font-weight: 600; }
+  small { display: block; font-size: var(--t-sm); color: var(--ink-muted); }
+}
+.profile-badge__coin {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--metal);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--metal) 20%, var(--bg-card));
+  color: color-mix(in oklab, var(--metal) 70%, var(--ink));
+  svg { width: 20px; height: 20px; fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+}
+
+.profile-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--s-5);
+  margin-top: var(--s-5);
+  padding: var(--s-5);
+  border-top: 1px solid var(--border-soft);
+}
+.profile-standing { position: relative; min-width: 0; }
+.profile-big {
+  display: flex;
+  gap: 2.5rem;
+  span { display: block; font-size: var(--t-md); color: var(--ink-muted); }
+  b { font-size: 2.25rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .is-pp { color: var(--accent); }
+}
+.profile-graph-tabs { position: absolute; top: 0; right: 0; }
+.profile-graph { position: relative; height: 210px; margin-top: 1rem; }
+.profile-none { margin: 1rem 0 0; color: var(--ink-muted); }
+
+.profile-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0;
+  font-size: var(--t-md);
+  dt { color: var(--ink-muted); }
+  dd { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+}
+
+// Darker means harder, on both themes.
+[data-clue] { --clue: var(--ink-muted); }
+[data-clue="medium"] { --clue: var(--c-language); }
+[data-clue="hard"] { --clue: var(--c-culture); }
+[data-clue="very hard"] { --clue: var(--c-mythology); }
+
+.profile-clues-title { margin: 0.9rem 0 0.5rem; font-size: var(--t-md); color: var(--ink-muted); }
+.profile-clues {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.4rem;
+  > div {
+    display: flex;
+    flex-direction: column-reverse;
+    padding: 0.4rem 0;
+    border-top: 3px solid var(--clue);
+    text-align: center;
+  }
+  dt { font-size: var(--t-sm); white-space: nowrap; color: var(--ink-muted); }
+  dd { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+}
+
+// On the homepage, the cards for recent plays and stars sit under this one.
+#home-profile { margin-bottom: 1.25rem; }
+
+// ── Sections ────────────────────────────────────────────────────────────
+
+.profile-section {
+  margin-top: 2rem;
+  h2 { margin: 0 0 0.75rem; font-family: var(--font-serif); font-size: var(--t-xl); font-weight: 600; color: var(--ink); }
+}
+.profile-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--s-6);
+}
+
+.profile-buzz {
+  --cat: var(--border);
+  @include category-colors(--cat);
+  margin-bottom: 0.4rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--cat);
+  border-radius: var(--r-md);
+}
+.profile-buzz__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 6.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.55rem 1rem 0.55rem 0.85rem;
+  font-size: var(--t-md);
+  small { font-size: var(--t-sm); font-weight: 400; color: var(--ink-muted); }
+}
+summary.profile-buzz__row {
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--r-md);
+  &::-webkit-details-marker { display: none; }
+  &:hover { background: var(--bg-raised); }
+}
+.profile-buzz__main {
+  b, small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  b { font-family: var(--font-serif); font-size: var(--t-lg); font-weight: 600; color: var(--ink); }
+  time { margin-left: 0.75rem; }
+}
+.profile-buzz__how { display: flex; align-items: center; justify-content: flex-end; gap: 0.35rem; }
+.profile-mod {
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+.profile-clue { font-size: var(--t-sm); font-weight: 600; white-space: nowrap; color: var(--clue); }
+.profile-buzz__pp {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  b { display: block; font-size: var(--t-xl); font-weight: 600; line-height: 1.2; color: var(--accent); }
+}
+.profile-buzz__question {
+  padding: 0.25rem 1rem 0.9rem 0.85rem;
+  color: var(--ink-dim);
+  p { max-width: 70ch; margin: 0 0 0.5rem; font-family: var(--font-serif); line-height: 1.55; }
+  .profile-buzz__more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0; font-family: var(--font-sans); font-size: var(--t-sm); color: var(--ink-muted); }
+}
+.profile-more { margin-top: 0.35rem; }
+
+.profile-cats li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 5.5rem;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.45rem 0;
+  font-variant-numeric: tabular-nums;
+  .cat-badge { justify-self: start; }
+}
+.profile-cat__rank { font-weight: 600; color: var(--ink); }
+.profile-cat__pp { text-align: right; font-weight: 600; color: var(--ink); small { font-weight: 400; color: var(--ink-muted); } }
+.profile-cat__track {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-raised);
+  span { display: block; height: 100%; border-radius: 3px; @include category-colors(background); }
+}
+
+.profile-page .profile-months {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 230px;
+  font-size: var(--t-sm);
+  text-align: center;
+  color: var(--ink-muted);
+  li { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; max-width: 72px; height: 100%; min-width: 0; }
+  b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+  i { flex: 0 1 auto; margin: 0.2rem 15% 0.35rem; min-height: 1px; border-radius: 4px 4px 0 0; background: var(--chart-1); }
+}
+
+// ── Smaller windows ─────────────────────────────────────────────────────
+
+@media (max-width: 839.98px) {
+  .profile-body, .profile-pair { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 599.98px) {
+  .profile-cover { height: 80px; }
+  .profile-id, .profile-page .profile-badges { padding-inline: var(--s-4); }
+  .profile-body { padding: var(--s-4); }
+  .profile-page .profile-badges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-big { gap: 1.5rem; b { font-size: 1.75rem; } }
+  .profile-buzz__row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.75rem; }
+  .profile-buzz__pp { grid-row: 1 / span 2; grid-column: 2; }
+  .profile-buzz__how { justify-content: flex-start; }
+  .profile-buzz__main small { white-space: normal; }
+}

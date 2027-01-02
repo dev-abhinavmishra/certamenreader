@@ -9,6 +9,7 @@ import getRandomTossups from '../../database/certamenreader/get-random-tossups.j
 import getSet from '../../database/certamenreader/get-set.js';
 import getSetList from '../../database/certamenreader/get-set-list.js';
 import getNumPackets from '../../database/certamenreader/get-num-packets.js';
+import { isDevAccount } from '../../database/account-info/dev-accounts.js';
 import { isPrivateSetOwner, privateSetOwner } from '../../database/certamenreader/set-privacy.js';
 
 import { insertTokensIntoHTML } from '../../client/utilities/insert-tokens-into-html.js';
@@ -199,6 +200,7 @@ export default class TossupRoom {
     this.verifiedUsernames[userId] = verifiedUsername;
     username = this.players[userId].updateUsername(username);
     this.players[userId].isOnline = true;
+    this.players[userId].dev = isDevAccount(verifiedUsername);
 
     console.log(
       `Connection in room ${HEADER}${

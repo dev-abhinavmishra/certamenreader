@@ -265,7 +265,7 @@ const pills = widths => `<div class="m-skeleton-pills">${widths
 
 /**
  * Build editorial skeleton HTML for common CertamenReader surfaces.
- * @param {'cards'|'rows'|'stage'|'table'|'table-rows'|'set-grid'|'pills'|'stats'|'breakdown'|'charts'|'tournament-cards'|'search'|'settings'|'profile'} variant
+ * @param {'cards'|'rows'|'stage'|'table'|'table-rows'|'set-grid'|'pills'|'stats'|'breakdown'|'charts'|'tournament-cards'|'search'|'settings'|'profile'|'profile-card'} variant
  * @param {number} [count=4]
  * The server draws these into the page too: an empty element marked
  * data-skeleton="rows 8" arrives already filled (renderPage() in
@@ -402,22 +402,22 @@ export function skeletonMarkup (variant = 'cards', count = 4) {
     return `<div class="settings-grid" role="status" aria-label="Loading settings">${items}</div>`;
   }
 
-  if (variant === 'profile') {
+  if (variant === 'profile' || variant === 'profile-card') {
     return `
-      <header class="c-page-head profile-page-head" role="status" aria-label="Loading profile">
-        <span class="c-page-head__eyebrow">Player profile</span>
-        <div class="profile-hdr-row" style="margin-top:0.75rem">
-          <div class="profile-hdr-left">
-            <span class="m-skeleton m-skeleton--circle" style="width:52px;height:52px;flex-shrink:0"></span>
-            <div style="display:flex;flex-direction:column;gap:0.45rem;min-width:160px">
-              <span class="m-skeleton m-skeleton--title" style="width:180px"></span>
-              <span class="m-skeleton m-skeleton--line" style="width:110px"></span>
-            </div>
+      <section class="profile-card" role="status" aria-label="Loading profile">
+        <div class="profile-cover"></div>
+        <div class="profile-id">
+          <div class="profile-who">
+            <span class="m-skeleton m-skeleton--title" style="width:180px"></span>
+            <span class="m-skeleton m-skeleton--line" style="width:110px;margin-top:0.6rem"></span>
           </div>
         </div>
-      </header>
-      <div style="margin-bottom:1.5rem">${skeletonMarkup('stats', 4)}</div>
-      ${skeletonMarkup('cards', n)}
+        <div class="profile-body">
+          <span class="m-skeleton" style="display:block;height:260px;border-radius:var(--r-md)"></span>
+          <span class="m-skeleton" style="display:block;height:260px;border-radius:var(--r-md)"></span>
+        </div>
+      </section>
+      ${variant === 'profile' ? skeletonMarkup('cards', n) : ''}
     `;
   }
 

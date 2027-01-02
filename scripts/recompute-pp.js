@@ -17,15 +17,19 @@
  *                      after typed answers started being stored;
  *   - before-question  a listening passage answered before its question was
  *                      read (judged on the question text saved with the row);
+ *   - before-clue      buzzed before the first clue started (a wrong one there
+ *                      loses a little instead: ppLoss);
  *   - private          a private (uploaded) set.
  * A "correct" buzz whose typed answer has no letters or digits ("." "?") was
  * the answer-checker hole: it becomes incorrect.
  *
- * Old rows keep the celerity they were recorded with; the buzz-position
- * cross-check only applies to new buzzes.
+ * Each buzz is scored on the clue profile of its tossup
+ * (certamenreader.clueDifficulty, from tools/build-clue-difficulty.js), at the
+ * position its recorded celerity gives. Build the profiles first.
  *
  * Usage:
  *   node scripts/recompute-pp.js                 # dry run against MONGO_URI
+ *   node scripts/recompute-pp.js --local         # the same against the local database
  *   node scripts/recompute-pp.js --apply         # write (saves an undo file first)
  *   node scripts/recompute-pp.js --undo <file>   # restore from an undo file
  *
@@ -36,14 +40,16 @@ import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
 import { MongoClient, ObjectId } from 'mongodb';
-import { computePP, totalPP } from '../lib/performance-points.js';
+import { buzzDifficulty, defaultProfile, isBeforeFirstClue, usableProfile } from '../lib/clue-difficulty.js';
+import { ACCURACY_WINDOW, computePP, GUESS_LOSS, isWrongBuzz, LOSS_WINDOW, recentAccuracy, recentLosses, totalPP } from '../lib/performance-points.js';
 import { GIVEN_ANSWER_LOGGED_SINCE, plainText, ppBlockReason } from '../lib/pp-rules.js';
 
 const args = process.argv.slice(2);
 const APPLY = args.includes('--apply');
 const UNDO = args.includes('--undo') ? args[args.indexOf('--undo') + 1] : null;
 
-const uri = process.env.MONGO_URI;
+const LOCAL = args.includes('--local');
+const uri = LOCAL ? (process.env.LOCAL_MONGO_URI || 'mongodb://127.0.0.1:27017') : process.env.MONGO_URI;
 if (!uri) {
   console.error('MONGO_URI is not set.');
   process.exit(1);
@@ -77,6 +83,12 @@ async function main () {
   const users = client.db('account-info').collection('users');
   const setRows = await sets.find({}, { projection: { _id: 1, difficulty: 1 } }).toArray();
   const setDifficulty = new Map(setRows.map(s => [String(s._id), s.difficulty]));
+  const profiles = new Map((await client.db('certamenreader').collection('clueDifficulty').find({}).toArray())
+    .map(p => [String(p._id), p]));
+  if (!profiles.size) throw new Error('No clue profiles in this database. Build them first (npm run pp:difficulty).');
+  const texts = new Map((await client.db('certamenreader').collection('tossups')
+    .find({}, { projection: { question_sanitized: 1, question: 1 } }).toArray())
+    .map(t => [String(t._id), t.question_sanitized || plainText(t.question)]));
   const usernames = new Map((await users.find({}, { projection: { username: 1 } }).toArray())
     .map(u => [String(u._id), u.username]));
 
@@ -87,7 +99,7 @@ async function main () {
         _id: 1, isCorrect: 1, celerity: 1, difficulty: 1, packetName: 1,
         user_id: 1, tossup_id: 1, set_id: 1, recordedAt: 1, privateSet: 1,
         givenAnswer: 1, buzzpointIndex: 1, questionText: 1,
-        pp: 1, replay: 1, ppReason: 1, selfGraded: 1, gradedIncorrect: 1, pointValue: 1
+        pp: 1, ppLoss: 1, mods: 1, clueDifficulty: 1, replay: 1, ppReason: 1, selfGraded: 1, gradedIncorrect: 1, pointValue: 1
       }
     })
     .toArray();
@@ -95,18 +107,23 @@ async function main () {
   const playedAt = row => row.recordedAt ? new Date(row.recordedAt).getTime() : 0;
   plays.sort((a, b) => playedAt(a) - playedAt(b) || (String(a._id) < String(b._id) ? -1 : 1));
 
+  const latest = new Map(); // user → their newest buzzes first, right or wrong
   const seen = new Set();
   const reasons = {};
-  const before = new Map(); // user → { pps, correct }
+  const before = new Map(); // user → { pps, correct, losses }
   const after = new Map();
   const changes = [];
   let processed = 0;
 
-  const tally = (map, user, pp, correct) => {
-    if (!map.has(user)) map.set(user, { pps: [], correct: 0 });
+  const tally = (map, user, pp, loss) => {
+    if (!map.has(user)) map.set(user, { pps: [], correct: 0, losses: [] });
     const m = map.get(user);
     m.pps.push(pp);
-    if (correct) m.correct++;
+    if (pp > 0) m.correct++;
+    if (pp > 0 || loss > 0) {
+      m.losses.unshift(loss || 0);
+      m.losses.length = Math.min(m.losses.length, LOSS_WINDOW);
+    }
   };
 
   for await (const row of plays) {
@@ -122,7 +139,7 @@ async function main () {
     const loggedAnswers = row.recordedAt && new Date(row.recordedAt) >= GIVEN_ANSWER_LOGGED_SINCE;
     const selfGraded = isCorrect && given === '' && !!loggedAnswers;
 
-    const reason = ppBlockReason({
+    let reason = ppBlockReason({
       isCorrect,
       selfGraded,
       seenBefore,
@@ -130,27 +147,50 @@ async function main () {
       buzzpointIndex: row.buzzpointIndex,
       questionText: plainText(row.questionText)
     });
+    const wrongBuzz = row.privateSet !== true && isWrongBuzz({ isCorrect, celerity: row.celerity });
+    let buzz;
+    let ppLoss;
+    if (!reason || wrongBuzz) {
+      const text = texts.get(String(row.tossup_id)) ?? plainText(row.questionText);
+      const profile = usableProfile(profiles.get(String(row.tossup_id)), text) ?? defaultProfile(text);
+      const buzzedAt = Math.floor((1 - (row.celerity || 0)) * text.length + 1e-6);
+      buzz = buzzDifficulty(profile, buzzedAt, text.length);
+      if (isBeforeFirstClue(profile, buzzedAt)) {
+        if (!wrongBuzz) reason = 'before-clue';
+        else if (!seenBefore) ppLoss = GUESS_LOSS;
+      }
+    }
+    if (!latest.has(user)) latest.set(user, []);
+    const buzzes = latest.get(user);
+    if (!reason || wrongBuzz) {
+      buzzes.unshift(isCorrect);
+      buzzes.length = Math.min(buzzes.length, ACCURACY_WINDOW);
+    }
     let pp = 0;
+    let clueDifficulty;
     if (!reason) {
       const setDiff = row.set_id ? setDifficulty.get(String(row.set_id)) : undefined;
-      pp = computePP({ isCorrect: true, celerity: row.celerity, difficulty: setDiff ?? row.difficulty, packetName: row.packetName });
+      clueDifficulty = Math.round(buzz.difficulty * 1000) / 1000;
+      pp = computePP({ isCorrect: true, clueDifficulty: buzz.difficulty, speed: buzz.speed, accuracy: recentAccuracy(buzzes), difficulty: setDiff ?? row.difficulty, packetName: row.packetName, mods: row.mods });
     }
     const label = punctuationOnly ? 'punctuation-answer' : (reason ?? 'scored');
     reasons[label] = reasons[label] || { rows: 0, ppBefore: 0 };
     reasons[label].rows++;
     reasons[label].ppBefore += row.pp || 0;
 
-    tally(before, user, row.pp || 0, !!row.isCorrect);
-    tally(after, user, pp, isCorrect);
+    tally(before, user, row.pp || 0, row.ppLoss);
+    tally(after, user, pp, ppLoss);
 
     const next = {
       pp,
+      ...(clueDifficulty !== undefined ? { clueDifficulty } : {}),
+      ...(ppLoss ? { ppLoss } : {}),
       replay: reason === 'replay',
       ...(isCorrect && reason ? { ppReason: reason } : {}),
       ...(selfGraded ? { selfGraded: true } : {}),
       ...(punctuationOnly ? { isCorrect: false, gradedIncorrect: true, pointValue: 0 } : {})
     };
-    const unsetKeys = ['ppReason', 'selfGraded'].filter(k => row[k] !== undefined && next[k] === undefined);
+    const unsetKeys = ['ppReason', 'selfGraded', 'clueDifficulty', 'ppLoss'].filter(k => row[k] !== undefined && next[k] === undefined);
     const differs = Object.entries(next).some(([k, v]) => (row[k] ?? (k === 'replay' ? false : undefined)) !== v) || unsetKeys.length;
     if (differs) {
       const old = {};
@@ -165,7 +205,7 @@ async function main () {
     console.log(`  ${k.padEnd(20)}${String(v.rows).padStart(6)}  ${String(v.ppBefore).padStart(10)}`);
   }
 
-  const totals = map => new Map([...map].map(([u, m]) => [u, totalPP(m.pps, m.correct)]));
+  const totals = map => new Map([...map].map(([u, m]) => [u, totalPP(m.pps, m.correct, recentLosses(m.losses))]));
   const tb = totals(before);
   const ta = totals(after);
   const rank = t => new Map([...t].sort((a, b) => b[1] - a[1]).map(([u], i) => [u, i + 1]));

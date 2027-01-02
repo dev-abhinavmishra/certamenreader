@@ -18,7 +18,9 @@
         "db:local": "docker start certamen-mongo 2>/dev/null || docker run -d --name certamen-mongo -p 127.0.0.1:27017:27017 -v certamen-mongo:/data/db mongo:7",
         "db:pull": "node tools/pull-db.js",
         "questions:add": "node tools/add-questions.js",
-        "questions:push": "node tools/push-new-sets.js"
+        "questions:push": "node tools/push-new-sets.js",
+        "pp:difficulty": "node --no-warnings tools/build-clue-difficulty.js",
+        "clues:source": "node --no-warnings tools/build-clue-sources.js"
     },
     "dependencies": {
         "@google-cloud/storage": "^9.1.0",

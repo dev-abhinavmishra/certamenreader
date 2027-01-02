@@ -6,6 +6,7 @@ import star from '../auth/star.js';
 import api from '../api/index.js';
 import audio from '../audio/index.js';
 import CategoryManager from '../utilities/category-manager.js';
+import { devBadge } from '../utilities/dev-badge.js';
 import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { arrayToRange } from '../utilities/index.js';
@@ -491,7 +492,7 @@ function renderPlayerStrip () {
 
     chip.innerHTML = `
       ${lamp}
-      <span class="mp-player-chip__name">${escapeHTML(player.username)}${isSelf ? ' <small>(you)</small>' : ''}</span>
+      <span class="mp-player-chip__name">${escapeHTML(player.username)}${devBadge(player.dev)}${isSelf ? ' <small>(you)</small>' : ''}</span>
       <span class="mp-player-chip__score">${player.points ?? 0}</span>
       ${typingBubble}
     `;
@@ -570,6 +571,7 @@ function logChat (senderName, message, isLive = false, senderId = null) {
   b.textContent = senderName;
   const span = document.createElement('span');
   span.textContent = message;
+  if (players[senderId]?.dev) b.insertAdjacentHTML('beforeend', devBadge(true));
   li.append(b, span);
   appendChatNode(li);
 

@@ -156,6 +156,26 @@ function toggleOthers (answer) {
   answer.setAttribute('aria-expanded', String(nextOpen));
 }
 
+// The book and page each clue was found on, opened by a "Sources" button.
+function sourcesHTML (question) {
+  if (!question?.clueSources) return '';
+  const rows = question.clueSources.map(({ text, part, sources }) => `
+    <li>
+      <span class="db-sources__clue">${text ? escapeHTML(text) : `B${part + 1}`}</span>
+      ${sources.length ? sources.map(s => `<span class="db-sources__cite">${escapeHTML(s)}</span>`).join('') : '<span class="db-sources__none">No source found</span>'}
+    </li>`).join('');
+  return `
+    <div class="m-reveal round-sources" id="sources-${question._id}" data-open="false" aria-hidden="true" inert>
+      <div class="m-reveal__inner"><ol class="db-sources__list">${rows}</ol></div>
+    </div>`;
+}
+
+function sourcesButton (question) {
+  return question?.clueSources
+    ? `<button class="round-copy round-sources-btn m-pressable" type="button" data-sources="${question._id}" aria-expanded="false" aria-controls="sources-${question._id}">Sources</button>`
+    : '';
+}
+
 function bonusHTML (bonus, number) {
   const parts = bonus.parts.map((part, i) => `
     <div class="round-bonus-part">
@@ -169,6 +189,8 @@ function bonusHTML (bonus, number) {
       ${bonus.leadin ? `<p class="round-bonus-leadin">${bonus.leadin}</p>` : ''}
       ${parts}
       <button class="round-copy m-pressable" type="button" data-copy="bonus" data-id="${bonus._id}" aria-label="Copy bonus ${number}">Copy boni</button>
+      ${sourcesButton(bonus)}
+      ${sourcesHTML(bonus)}
     </div>`;
 }
 
@@ -184,6 +206,7 @@ function itemHTML ({ tossup, boni, number }, index) {
       <div class="round-tossup">
         <p class="round-question">${tossup.question}</p>
         ${answerHTML(tossup.answer, tossup.acceptedAnswers, tossup.promptAnswers)}
+        ${sourcesHTML(tossup)}
       </div>`
     : '<p class="round-missing">No tossup stored for this number.</p>';
 
@@ -193,7 +216,7 @@ function itemHTML ({ tossup, boni, number }, index) {
       <div class="round-item-body">
         <div class="round-item-meta">
           ${catChip}
-          ${tossup ? `<button class="round-copy m-pressable" type="button" data-copy="tossup" data-id="${tossup._id}" aria-label="Copy tossup ${n}">Copy</button>` : ''}
+          ${tossup ? `<button class="round-copy m-pressable" type="button" data-copy="tossup" data-id="${tossup._id}" aria-label="Copy tossup ${n}">Copy</button>${sourcesButton(tossup)}` : ''}
         </div>
         ${tossupBlock}
         ${boni.length ? `<div class="round-boni">${boni.map(b => bonusHTML(b, n)).join('')}</div>` : ''}
@@ -272,6 +295,15 @@ function attachDelegatedListeners () {
       return;
     }
 
+    const sourcesBtn = event.target.closest('.round-sources-btn');
+    if (sourcesBtn) {
+      const panel = document.getElementById(`sources-${sourcesBtn.dataset.sources}`);
+      const open = panel.dataset.open !== 'true';
+      setReveal(panel, open);
+      sourcesBtn.setAttribute('aria-expanded', String(open));
+      return;
+    }
+
     const copyBtn = event.target.closest('.round-copy');
     if (copyBtn) {
       const question = questionsById.get(copyBtn.dataset.id);
@@ -338,7 +370,7 @@ async function loadRound () {
 
     const wanted = wholeSet ? packets.map(p => p.number) : [roundNumber];
     const loaded = await Promise.all(wanted.map(number =>
-      fetchJson('/api/packet?' + new URLSearchParams({ setName, packetNumber: number }))));
+      fetchJson('/api/packet?' + new URLSearchParams({ setName, packetNumber: number, sources: 'true' }))));
     const rounds = loaded
       .map((packet, i) => ({ number: wanted[i], packet }))
       .filter(r => r.packet && (r.packet.tossups.length > 0 || r.packet.bonuses.length > 0));

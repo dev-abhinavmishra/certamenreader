@@ -1,8 +1,10 @@
 import { tossupData } from '../collections.js';
-import { tossups } from '../../certamenreader/collections.js';
+import { clueDifficulty, tossups } from '../../certamenreader/collections.js';
 import getUserId from '../get-user-id.js';
-import { computePP } from '../../../lib/performance-points.js';
-import { celerityAt, gradeTossupAnswer, plainText, ppBlockReason } from '../../../lib/pp-rules.js';
+import { buzzDifficulty, defaultProfile, difficultyLabel, isBeforeFirstClue, usableProfile } from '../../../lib/clue-difficulty.js';
+import { ACCURACY_WINDOW, computePP, GUESS_LOSS, isWrongBuzz, recentAccuracy, totalChange } from '../../../lib/performance-points.js';
+import { gradeTossupAnswer, plainText, ppBlockReason } from '../../../lib/pp-rules.js';
+import { countedMods, modLabels } from '../../../lib/pp-mods.js';
 import { clampNumber, parseObjectId } from '../../../server/validate.js';
 
 const MAX_GIVEN_ANSWER = 500;
@@ -27,6 +29,7 @@ const MAX_GIVEN_ANSWER = 500;
  * @param {boolean} data.multiplayer
  * @param {number} [data.buzzpointIndex]
  * @param {string} [data.givenAnswer]
+ * @param {string[]} [data.mods] - names from lib/pp-mods.js, singleplayer only
  */
 async function recordTossupData (username, data) {
   if (!data || typeof data !== 'object') {
@@ -88,7 +91,7 @@ async function recordTossupData (username, data) {
   const buzzpointIndex = typeof data.buzzpointIndex === 'number' && Number.isFinite(data.buzzpointIndex)
     ? Math.floor(data.buzzpointIndex)
     : undefined;
-  const ppReason = ppBlockReason({
+  let ppReason = ppBlockReason({
     isCorrect,
     selfGraded,
     seenBefore: !!seenBefore,
@@ -97,17 +100,55 @@ async function recordTossupData (username, data) {
     questionText: readText
   });
 
-  // Celerity for PP comes from where the buzz landed, never more than the
-  // browser reported.
-  const ppCelerity = Math.min(newData.celerity, celerityAt(buzzpointIndex, readText) ?? 0);
+  // PP depends on how hard the clues read by then were. The buzz is placed
+  // where the browser says it landed, or later if the celerity it reported
+  // points later.
+  let buzz = null;
+  let accuracy = 0;
+  let mods = [];
+  const wrongBuzz = isWrongBuzz(newData) && !seenBefore && !isPrivateSet;
+  if (!ppReason || wrongBuzz) {
+    const profile = usableProfile(await clueDifficulty.findOne({ _id: tossupId }), readText) ?? defaultProfile(readText);
+    const buzzedAt = Math.max(buzzpointIndex ?? 0, Math.floor((1 - newData.celerity) * readText.length));
+    buzz = buzzDifficulty(profile, buzzedAt, readText.length);
+    if (!newData.multiplayer) mods = countedMods(data.mods, buzzedAt < readText.length);
+    if (isBeforeFirstClue(profile, buzzedAt)) {
+      // A guess. The loss is kept apart from pp, which stays 0, and fades after
+      // 100 more buzzes.
+      if (wrongBuzz) newData.ppLoss = GUESS_LOSS;
+      else ppReason = 'before-clue';
+    }
+  }
+  if (!ppReason) {
+    // Earlier buzzes that earned PP, and wrong ones. Replays and self-graded
+    // answers earn none, so they can't be used to raise accuracy.
+    const earlier = await tossupData.find(
+      { user_id: userId, privateSet: { $ne: true }, $or: [{ pp: { $gt: 0 } }, { isCorrect: false, celerity: { $gt: 0.01 } }] },
+      { projection: { isCorrect: 1 } }
+    ).sort({ recordedAt: -1 }).limit(ACCURACY_WINDOW - 1).toArray();
+    accuracy = recentAccuracy([true, ...earlier.map(b => b.isCorrect === true)]);
+    newData.clueDifficulty = Math.round(buzz.difficulty * 1000) / 1000;
+  }
   newData.pp = ppReason
     ? 0
     : computePP({
       isCorrect,
-      celerity: ppCelerity,
+      clueDifficulty: buzz.difficulty,
+      speed: buzz.speed,
+      accuracy,
       difficulty: tossup.set?.difficulty ?? tossup.difficulty,
-      packetName: tossup.packet?.name || tossup.packetName
+      packetName: tossup.packet?.name || tossup.packetName,
+      mods
     });
+  if (newData.pp > 0 && mods.length) newData.mods = mods;
+  let change = 0;
+  if (newData.pp > 0 || newData.ppLoss > 0) {
+    const counted = await tossupData.find(
+      { user_id: userId, $or: [{ pp: { $gt: 0 } }, { ppLoss: { $gt: 0 } }] },
+      { projection: { _id: 0, pp: 1, ppLoss: 1 } }
+    ).sort({ recordedAt: -1 }).toArray();
+    change = totalChange(counted, newData);
+  }
   if (isCorrect && ppReason) newData.ppReason = ppReason;
   if (ppReason === 'replay') newData.replay = true;
   if (selfGraded) newData.selfGraded = true;
@@ -142,7 +183,7 @@ async function recordTossupData (username, data) {
   const result = await tossupData.insertOne(newData);
   // Echo PP back so the client can display "+NNN pp" without recomputing.
   // `replay` / `ppReason` let the client tell the user why PP is 0.
-  return { ...result, pp: newData.pp, replay: !!newData.replay, ppReason: newData.ppReason ?? null };
+  return { ...result, pp: newData.pp, replay: !!newData.replay, ppReason: newData.ppReason ?? null, ppLoss: newData.ppLoss ?? 0, totalChange: change, mods: modLabels(newData.mods), clueLabel: difficultyLabel(newData.clueDifficulty) };
 }
 
 export default recordTossupData;

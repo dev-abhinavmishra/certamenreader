@@ -17,7 +17,7 @@ mocha.describe('loading placeholders', () => {
     for (const file of pages) {
       const html = fs.readFileSync(`client/${file}`, 'utf8');
       const asked = html.match(/data-skeleton="/g)?.length ?? 0;
-      const drawn = renderPage(html).match(/data-skeleton="[^"]+"[^>]*>\s*<[^>]*(m-skeleton|settings-grid|profile-page-head|aria-hidden)/g)?.length ?? 0;
+      const drawn = renderPage(html).match(/data-skeleton="[^"]+"[^>]*>\s*<[^>]*(m-skeleton|settings-grid|profile-card|aria-hidden)/g)?.length ?? 0;
       assert.equal(drawn, asked, file);
     }
   });

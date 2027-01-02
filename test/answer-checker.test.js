@@ -340,4 +340,50 @@ mocha.describe('answer-checker', () => {
       accepts('Marcus Tullius Cicero', 'cicero');
     });
   });
+
+  mocha.describe('answers that are a list', () => {
+    const check = (line, given, options = {}) => checkAnswer(line, given, { acceptedAnswers: [line], ...options }).directive;
+
+    mocha.it('accepts a pair joined by a comma, "and" or "&", in either order', () => {
+      for (const line of ['Nestor, Theseus', 'Nestor & Theseus', 'Nestor And Theseus']) {
+        for (const given of ['nestor and theseus', 'nestor, theseus', 'Nestor & Theseus', 'nestor theseus', 'theseus and nestor', 'theseus, nestor']) {
+          assert.equal(check(line, given), 'accept', `${line} ← ${given}`);
+        }
+      }
+      assert.equal(checkAnswer('Pompey, Crassus', 'Pompey and Crassus').directive, 'accept');
+    });
+    mocha.it('accepts longer lists however they are joined', () => {
+      for (const given of ['Lepidus, Marc Antony and Octavian', 'octavian, lepidus, and marc antony', 'Lepidus & Marc Antony & Octavian']) {
+        assert.equal(check('Lepidus, Marc Antony, Octavian', given), 'accept', given);
+      }
+    });
+    mocha.it('accepts any of the alternatives printed for each item', () => {
+      assert.equal(check('Red/Russata, White/Albata', 'red and white'), 'accept');
+      assert.equal(check('Red/Russata, White/Albata', 'albata & russata'), 'accept');
+      assert.notEqual(check('Red/Russata, White/Albata', 'red and russata'), 'accept');
+    });
+    mocha.it('accepts the asked-for number from an "any two of" list', () => {
+      const line = 'Any Two Of: Lēx Iūlia / Lēx Plautia Papīria / Lex Pompeia';
+      assert.equal(check(line, 'lex pompeia and lex iulia'), 'accept');
+      assert.equal(check('Any two of: Medea / Thyestes / The Trojan Women', 'Thyestes and the Trojan Women'), 'accept');
+      assert.equal(check('Any two of: Marius, Victorinus, Quietus/Quintus', 'victorinus, marius'), 'accept');
+      assert.notEqual(check(line, 'lex pompeia'), 'accept');
+      assert.notEqual(check(line, 'lex pompeia, lex pompeia'), 'accept');
+      assert.notEqual(check(line, 'lex pompeia and lex julia agraria'), 'accept');
+    });
+    mocha.it('rejects a wrong or extra item', () => {
+      assert.notEqual(check('Romulus And Titus Tatius', 'Remus and Titus Tatius'), 'accept');
+      assert.notEqual(check('Otus & Ephialtes', 'Otus and Polyphemus'), 'accept');
+      assert.notEqual(check('Marius & Sulla', 'Marcus and Sulla'), 'accept');
+      assert.notEqual(check('Lepidus, Marc Antony, Octavian', 'Lepidus, Lepidus and Octavian'), 'accept');
+      assert.notEqual(check('Otus & Ephialtes', 'Otus and Ephialtes and Orion'), 'accept');
+    });
+    mocha.it('keeps the printed order when the question asks for one', () => {
+      const question = 'Put these emperors in chronological order: Otho, Claudius.';
+      assert.equal(check('Claudius, Otho', 'Claudius and Otho', { question }), 'accept');
+      assert.notEqual(check('Claudius, Otho', 'Otho and Claudius', { question }), 'accept');
+      assert.notEqual(check('Aeneas, Turnus (respectively)', 'Turnus and Aeneas'), 'accept');
+      assert.notEqual(checkAnswer('Aeneas, Turnus (respectively)', 'Turnus and Aeneas', { acceptedAnswers: ['Aeneas, Turnus'] }).directive, 'accept');
+    });
+  });
 });

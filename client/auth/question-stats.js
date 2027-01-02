@@ -14,11 +14,11 @@ export default class questionStats {
     });
   }
 
-  static async recordTossup (tossup, isCorrect, pointValue, celerity, multiplayer, buzzpointIndex, givenAnswer) {
+  static async recordTossup (tossup, isCorrect, pointValue, celerity, multiplayer, buzzpointIndex, givenAnswer, mods) {
     const response = await fetch('/auth/question-stats/record-tossup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tossup, isCorrect, pointValue, celerity, multiplayer, buzzpointIndex, givenAnswer })
+      body: JSON.stringify({ tossup, isCorrect, pointValue, celerity, multiplayer, buzzpointIndex, givenAnswer, mods })
     });
     if (response.status === 401) {
       account.deleteUsername();

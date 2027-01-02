@@ -2,6 +2,7 @@ import account from './accounts.js';
 import { showAnnouncementOnce } from './utilities/announcement.js';
 import { avatarHTML } from './utilities/avatar.js';
 import { watchMaintenance } from './utilities/maintenance-notice.js';
+import { showSearchButton } from './utilities/site-search.js';
 import { escapeHTML } from './utilities/strings.js';
 
 // Javascript code common to *all* pages of the site.
@@ -172,6 +173,7 @@ function buildAccountDropdown ({ authed, name, username, admin, picture }) {
         <a class="btn btn-sm btn-primary" href="${signupHref}">Sign up</a>
       </li>
     `;
+    showSearchButton(false);
     lockMembersOnlyNav();
     document.body.classList.add('account-nav-ready');
     return;
@@ -180,10 +182,11 @@ function buildAccountDropdown ({ authed, name, username, admin, picture }) {
   const label = username || name || 'Account';
   const display = escapeHTML(label);
 
-  // Your profile and starred questions live on the home page now, which the
-  // logo links to, so the menu only carries what isn't there.
+  // Starred questions live on the home page, which the logo links to, so the
+  // menu only carries what isn't there.
   const authedItems = `
     <li class="ed-user-menu-hdr">Signed in as <b>${display}</b></li>
+    ${username ? `<li><a class="dropdown-item" href="/user/profile/${encodeURIComponent(username)}">Your profile</a></li>` : ''}
     <li><a class="dropdown-item" href="/user/stats/tossups">Stats &amp; progress</a></li>
     <li><a class="dropdown-item" href="/upload">Upload packet</a></li>
     <li><a class="dropdown-item" href="/settings">Settings</a></li>
@@ -205,6 +208,8 @@ function buildAccountDropdown ({ authed, name, username, admin, picture }) {
       </ul>
     </li>
   `;
+
+  showSearchButton(true);
 
   const toggle = document.getElementById('login-link');
   if (toggle && window.bootstrap?.Dropdown) {

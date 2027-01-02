@@ -4,6 +4,7 @@ import account from '../accounts.js';
 import api from '../api/index.js';
 import audio from '../audio/index.js';
 import CategoryManager from '../utilities/category-manager.js';
+import { devBadge } from '../utilities/dev-badge.js';
 import { roundLabel, roundPageUrl } from '../utilities/rounds.js';
 import { initSetSelector } from '../utilities/set-selector.js';
 import { escapeHTML, formatAnswerList, removeParentheses } from '../utilities/strings.js';
@@ -256,7 +257,7 @@ function renderTeams () {
     const t = state.teams[uid];
     if (typeof t !== 'number' || t < 0 || t >= state.teamCount) continue;
     sums[t] += p.points || 0;
-    members[t].push({ uid, name: p.username || uid, points: p.points || 0 });
+    members[t].push({ uid, name: p.username || uid, points: p.points || 0, dev: p.dev });
   }
 
   for (let i = 0; i < state.teamCount; i++) {
@@ -277,7 +278,7 @@ function renderTeams () {
       : '';
 
     const memberHtml = members[i].length > 0
-      ? members[i].map(m => `<span class="mp-team-member${m.uid === USER_ID ? ' is-self' : ''}">${escapeHTML(m.name)} <small>${m.points}</small></span>`).join('')
+      ? members[i].map(m => `<span class="mp-team-member${m.uid === USER_ID ? ' is-self' : ''}">${escapeHTML(m.name)}${devBadge(m.dev)} <small>${m.points}</small></span>`).join('')
       : '<span class="mp-team-empty">No players yet</span>';
 
     tile.innerHTML = `
@@ -681,6 +682,7 @@ function logChat (senderName, message, isLive = false, senderId = null) {
   b.textContent = senderName;
   const span = document.createElement('span');
   span.textContent = message;
+  if (state.players[senderId]?.dev) b.insertAdjacentHTML('beforeend', devBadge(true));
   li.append(b, span);
   appendChatNode(li);
   if (senderId !== USER_ID) {

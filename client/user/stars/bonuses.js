@@ -1,5 +1,6 @@
 import star from '../../auth/star.js';
 import { getBonusPartLabel } from '../../utilities/index.js';
+import { listenButtonHTML, toggleBonusListen } from '../../utilities/listen.js';
 import { clearLoadingTimer, renderLoadError, renderLoading, showToast } from '../../utilities/motion.js';
 import { formatAnswerline } from '../../utilities/strings.js';
 import { roundLabel } from '../../utilities/rounds.js';
@@ -50,9 +51,12 @@ async function loadStarredBonuses () {
             <b class="clickable" data-bs-toggle="collapse" data-bs-target="#question-${bonus._id}" aria-expanded="true">
               ${bonus.set.name} | ${bonus.category} | ${bonus.subcategory} ${bonus.alternate_subcategory ? ' (' + bonus.alternate_subcategory + ')' : ''} | ${bonus.difficulty}
             </b>
-            <button type="button" class="btn btn-link p-1 clickable selected star-toggle-btn" id="star-bonus-${bonus._id}" aria-label="Unstar bonus">
-              ${STAR_FILLED}
-            </button>
+            <div class="d-flex align-items-center gap-1">
+              ${listenButtonHTML({ key: `star-bonus-${bonus._id}`, className: 'btn btn-sm btn-outline-secondary m-pressable' })}
+              <button type="button" class="btn btn-link p-1 clickable selected star-toggle-btn" id="star-bonus-${bonus._id}" aria-label="Unstar bonus">
+                ${STAR_FILLED}
+              </button>
+            </div>
           </div>
           <div class="card-container collapse show" id="question-${bonus._id}">
             <div class="card-body">
@@ -71,6 +75,15 @@ async function loadStarredBonuses () {
     }).join('');
 
     for (const bonus of bonuses) {
+      const listenKey = `star-bonus-${bonus._id}`;
+      bonusList.querySelector(`[data-listen-key="${listenKey}"]`)?.addEventListener('click', () => {
+        toggleBonusListen(listenKey, {
+          leadin: bonus.leadin,
+          parts: bonus.parts,
+          answers: bonus.answers
+        });
+      });
+
       document.getElementById(`star-bonus-${bonus._id}`).addEventListener('click', async function () {
         if (this.classList.contains('selected')) {
           this.innerHTML = STAR_EMPTY;

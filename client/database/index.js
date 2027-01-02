@@ -5,6 +5,7 @@ import api from '../api/index.js';
 import star from '../auth/star.js';
 import { getBonusPartLabel } from '../utilities/index.js';
 import { insertTokensIntoHTML } from '../utilities/insert-tokens-into-html.js';
+import { activeListenKey, listenSupported, onListenChange, stopListening, toggleBonusListen, toggleTossupListen } from '../utilities/listen.js';
 import { initSegmented, showToast } from '../utilities/motion.js';
 import { ROUNDS, roundLabel, roundPageUrl, sanitizeRounds } from '../utilities/rounds.js';
 import { setsInSeries } from '../utilities/set-series.js';
@@ -608,6 +609,40 @@ const CheckIcon = () => /*#__PURE__*/React.createElement("svg", {
 }, /*#__PURE__*/React.createElement("path", {
   d: "M3 8.5 6.5 12 13 4.5"
 }));
+
+// Toggles the shared Listen reader for one card. All cards use the same
+// controller, so starting one question stops whichever question was reading.
+function ListenButton({
+  listenKey,
+  title = 'Listen to question',
+  onToggle,
+  className = 'db-act-btn m-pressable'
+}) {
+  const [listening, setListening] = React.useState(() => activeListenKey() === listenKey);
+  React.useEffect(() => {
+    const update = () => setListening(activeListenKey() === listenKey);
+    update();
+    const unsubscribe = onListenChange(update);
+    return () => {
+      unsubscribe();
+      if (activeListenKey() === listenKey) stopListening();
+    };
+  }, [listenKey]);
+  if (!listenSupported()) return null;
+  const label = listening ? 'Stop reading' : title;
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `${className} ${listening ? 'db-act-btn--accent' : ''}`.trim(),
+    onClick: e => {
+      e.preventDefault();
+      e.stopPropagation();
+      onToggle();
+    },
+    title: label,
+    "aria-label": label,
+    "aria-pressed": listening ? 'true' : 'false'
+  }, /*#__PURE__*/React.createElement("span", null, listening ? 'Stop' : 'Listen'));
+}
 function RoundLink({
   question
 }) {
@@ -619,6 +654,73 @@ function RoundLink({
 }
 
 // ── Editorial Tossup Card ─────────────────────────────────────────────────
+function Citations({
+  sources
+}) {
+  return sources.length ? sources.map(s => /*#__PURE__*/React.createElement("span", {
+    className: "db-sources__cite",
+    key: s
+  }, s)) : /*#__PURE__*/React.createElement("span", {
+    className: "db-sources__none"
+  }, "No source found");
+}
+
+// The book and page each clue was found on, from `clueSources` in the API.
+function TossupSources({
+  clues,
+  open
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "m-reveal",
+    "data-open": open ? 'true' : 'false'
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "m-reveal__inner"
+  }, /*#__PURE__*/React.createElement("ol", {
+    className: "db-sources__list"
+  }, clues.map(({
+    text,
+    sources
+  }, i) => /*#__PURE__*/React.createElement("li", {
+    key: i
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "db-sources__clue"
+  }, text), /*#__PURE__*/React.createElement(Citations, {
+    sources: sources
+  }))))));
+}
+function PartSources({
+  bonus,
+  part,
+  open
+}) {
+  const clue = bonus.clueSources?.find(c => c.part === part);
+  if (!clue) return null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "m-reveal",
+    "data-open": open ? 'true' : 'false'
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "m-reveal__inner"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "db-sources__part"
+  }, /*#__PURE__*/React.createElement(Citations, {
+    sources: clue.sources
+  }))));
+}
+function SourcesToggle({
+  open,
+  onToggle
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "db-boni-toggle m-pressable",
+    onClick: e => {
+      e.preventDefault();
+      e.stopPropagation();
+      onToggle();
+    },
+    "aria-expanded": open ? 'true' : 'false'
+  }, open ? 'Hide sources' : 'Show sources');
+}
 function TossupCard({
   tossup,
   highlightedTossup,
@@ -637,6 +739,7 @@ function TossupCard({
   const [copied, setCopied] = React.useState(false);
   const [revealed, setRevealed] = React.useState(false);
   const [othersOpen, setOthersOpen] = React.useState(false);
+  const [sourcesOpen, setSourcesOpen] = React.useState(false);
   const [boniOpen, setBoniOpen] = React.useState(false);
   const [boniLoading, setBoniLoading] = React.useState(false);
   const [boniError, setBoniError] = React.useState(null);
@@ -647,6 +750,8 @@ function TossupCard({
   React.useEffect(() => {
     setRevealed(false);
     setBoniRevealed({});
+    // Do not let already-queued answers play after Quiz mode turns on.
+    if (hideAnswerline && activeListenKey() === `db-tossup-${_id}`) stopListening();
   }, [hideAnswerline]);
   React.useEffect(() => {
     if (revealGeneration > 0) {
@@ -808,7 +913,14 @@ function TossupCard({
     "data-d": tossup.difficulty
   }, diffLabel)), /*#__PURE__*/React.createElement("div", {
     className: "db-card__actions"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(ListenButton, {
+    listenKey: `db-tossup-${_id}`,
+    title: "Listen to question",
+    onToggle: () => toggleTossupListen(`db-tossup-${_id}`, {
+      question: tossup.question_sanitized || tossup.question,
+      answer: !hideAnswerline || revealed ? tossup.answer_sanitized || tossup.answer : ''
+    })
+  }), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: `db-act-btn m-pressable ${copied ? 'is-copied' : ''}`,
     onClick: handleCopy,
@@ -876,10 +988,16 @@ function TossupCard({
     "aria-expanded": boniOpen ? 'true' : 'false'
   }, /*#__PURE__*/React.createElement("span", null, boniOpen ? 'Hide linked boni' : 'Show linked boni'), /*#__PURE__*/React.createElement("span", {
     className: "db-boni-toggle__kbd"
-  }, /*#__PURE__*/React.createElement("kbd", null, "B"))), /*#__PURE__*/React.createElement("a", {
+  }, /*#__PURE__*/React.createElement("kbd", null, "B"))), tossup.clueSources && /*#__PURE__*/React.createElement(SourcesToggle, {
+    open: sourcesOpen,
+    onToggle: () => setSourcesOpen(prev => !prev)
+  }), /*#__PURE__*/React.createElement("a", {
     className: "db-card__round-cta",
     href: roundPageUrl(tossup.set.name, tossup.packet.number)
-  }, "Read whole round \u2192")), /*#__PURE__*/React.createElement("div", {
+  }, "Read whole round \u2192")), tossup.clueSources && /*#__PURE__*/React.createElement(TossupSources, {
+    clues: tossup.clueSources,
+    open: sourcesOpen
+  }), /*#__PURE__*/React.createElement("div", {
     className: "m-reveal db-linked-boni",
     "data-open": boniOpen ? 'true' : 'false'
   }, /*#__PURE__*/React.createElement("div", {
@@ -958,6 +1076,10 @@ function TossupCard({
       [`more-${idx}`]: !prev[`more-${idx}`]
     })),
     hasSearchQuery: false
+  }), /*#__PURE__*/React.createElement(PartSources, {
+    bonus: linkedBonus,
+    part: idx,
+    open: sourcesOpen
   }))))))));
 }
 
@@ -978,10 +1100,13 @@ function BonusCard({
 }) {
   const _id = bonus._id;
   const [copied, setCopied] = React.useState(false);
+  const [sourcesOpen, setSourcesOpen] = React.useState(false);
   const [revealedParts, setRevealedParts] = React.useState({});
   const [othersOpenParts, setOthersOpenParts] = React.useState({});
   React.useEffect(() => {
     setRevealedParts({});
+    // Do not let already-queued answers play after Quiz mode turns on.
+    if (hideAnswerline && activeListenKey() === `db-bonus-${_id}`) stopListening();
   }, [hideAnswerline]);
   React.useEffect(() => {
     if (revealGeneration > 0) {
@@ -1120,7 +1245,15 @@ function BonusCard({
     "data-d": bonus.difficulty
   }, diffLabel)), /*#__PURE__*/React.createElement("div", {
     className: "db-card__actions"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(ListenButton, {
+    listenKey: `db-bonus-${_id}`,
+    title: "Listen to bonus",
+    onToggle: () => toggleBonusListen(`db-bonus-${_id}`, {
+      leadin: bonus.leadin,
+      parts: bonus.parts,
+      answers: bonus.answers.map((answer, i) => !hideAnswerline || revealedParts[i] ? answer : '')
+    })
+  }), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: `db-act-btn m-pressable ${copied ? 'is-copied' : ''}`,
     onClick: handleCopy,
@@ -1196,11 +1329,18 @@ function BonusCard({
       [i]: !prev[i]
     })),
     hasSearchQuery: hasSearchQuery
+  }), /*#__PURE__*/React.createElement(PartSources, {
+    bonus: bonus,
+    part: i,
+    open: sourcesOpen
   })))), /*#__PURE__*/React.createElement("footer", {
     className: "db-card__foot"
   }, /*#__PURE__*/React.createElement("span", {
     className: "db-card__submeta"
-  }, bonus.parts.length, " bonus parts"), /*#__PURE__*/React.createElement("a", {
+  }, bonus.parts.length, " bonus parts"), bonus.clueSources && /*#__PURE__*/React.createElement(SourcesToggle, {
+    open: sourcesOpen,
+    onToggle: () => setSourcesOpen(prev => !prev)
+  }), /*#__PURE__*/React.createElement("a", {
     className: "db-card__round-cta",
     href: roundPageUrl(bonus.set.name, bonus.packet.number)
   }, "Read whole round \u2192")));

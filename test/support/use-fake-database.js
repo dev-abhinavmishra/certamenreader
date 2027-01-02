@@ -8,3 +8,6 @@ register('data:text/javascript,' + encodeURIComponent(`
     return specifier.endsWith('/databases.js') ? { url: ${JSON.stringify(fake)}, shortCircuit: true } : next(specifier, context);
   }
 `));
+
+// Pictures are switched off unless a run asks for them; their tests need them.
+process.env.PROFILE_PICTURES_LOCAL = 'true';

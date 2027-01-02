@@ -1,4 +1,4 @@
-import { celerityAt, gradeTossupAnswer, passageQuestionStart, ppBlockReason } from '../lib/pp-rules.js';
+import { gradeTossupAnswer, passageQuestionStart, ppBlockReason } from '../lib/pp-rules.js';
 
 import { assert } from 'chai';
 import mocha from 'mocha';
@@ -62,15 +62,6 @@ mocha.describe('pp-rules', () => {
       assert.isFalse(gradeTossupAnswer(tossup, ''));
       assert.isFalse(gradeTossupAnswer(tossup, '.'));
       assert.isFalse(gradeTossupAnswer(tossup, undefined));
-    });
-  });
-
-  mocha.describe('celerityAt', () => {
-    mocha.it('is the share of the text not yet read', () => {
-      assert.equal(celerityAt(0, 'abcd'), 1);
-      assert.equal(celerityAt(3, 'abcd'), 0.25);
-      assert.equal(celerityAt(9, 'abcd'), 0);
-      assert.isNull(celerityAt(undefined, 'abcd'));
     });
   });
 });

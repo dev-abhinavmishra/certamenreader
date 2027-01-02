@@ -1,4 +1,5 @@
 import { DEFAULT_QUERY_RETURN_LENGTH, MAX_QUERY_RETURN_LENGTH } from '../../constants.js';
+import attachClueSources from '../../database/certamenreader/attach-clue-sources.js';
 import getQuery from '../../database/certamenreader/get-query.js';
 import { sanitizeRounds } from '../../client/utilities/rounds.js';
 import { getVerifiedUsername } from '../../server/authentication.js';
@@ -90,6 +91,7 @@ router.get('/', async (req, res) => {
 
   try {
     const queryResult = await getQuery(req.query);
+    await attachClueSources([...queryResult.tossups.questionArray, ...queryResult.bonuses.questionArray]);
     res.header('Access-Control-Allow-Origin', '*');
     res.json(queryResult);
   } catch (error) {

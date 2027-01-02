@@ -1,3 +1,4 @@
+import attachClueSources from '../../database/certamenreader/attach-clue-sources.js';
 import getBonusForTossup from '../../database/certamenreader/get-bonus-for-tossup.js';
 import { canAccessSet } from '../../database/certamenreader/set-privacy.js';
 import { getVerifiedUsername } from '../../server/authentication.js';
@@ -19,6 +20,7 @@ router.get('/', async (req, res) => {
 
   const bonus = await getBonusForTossup({ setName, packetNumber, tossupNumber });
 
+  if (bonus) await attachClueSources([bonus]);
   res.json({ bonus });
 });
 

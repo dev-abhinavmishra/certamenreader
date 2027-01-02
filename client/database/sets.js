@@ -244,6 +244,8 @@ listEl.addEventListener('click', (event) => {
 });
 
 filterEl.addEventListener('input', render);
+// "See all sets" in the top bar's search.
+filterEl.value = new URLSearchParams(window.location.search).get('q') ?? '';
 
 async function loadSets () {
   countEl.textContent = 'Loading…';

@@ -443,43 +443,6 @@ button.land-demo-buzz.is-buzzed {
   overflow-x: auto;
 }
 
-/* --- Profile Editorial Head & Private Redacted Badge ------------ */
-.profile-page-head .profile-hdr-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-top: 0.55rem;
-}
-
-.profile-page-head .profile-name {
-  margin: 0;
-}
-
-.profile-private-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.12rem 0.52rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-sunken);
-  color: var(--ink-muted);
-  font-family: var(--font-sans);
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.profile-buzz--redacted .profile-buzz-redacted {
-  margin-top: 0.35rem;
-  font-family: var(--font-sans);
-  font-size: 0.85rem;
-  font-style: italic;
-  color: var(--ink-muted);
-}
-
 /* --- User Stars & Stats Sub-Navigation -------------------------- */
 .user-page-head__row {
   display: flex;
@@ -654,8 +617,5 @@ button.land-demo-buzz.is-buzzed {
   object-fit: cover;
 }
 
-.profile-avatar { flex-shrink: 0; }
-.profile-favorite { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.4rem; font-size: 0.8rem; color: var(--ink-muted); }
-.profile-hdr-links { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .picture-field { display: flex; align-items: flex-start; gap: 1rem; margin: 0.35rem 0 1.1rem; }
 .admin-picture { display: flex; align-items: center; gap: 1rem; }
